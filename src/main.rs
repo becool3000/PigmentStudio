@@ -1821,6 +1821,43 @@ impl Studio {
         }
     }
 
+    fn load_uhd_mixing_matrix_demo(&mut self) {
+        self.end_stroke();
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let mut candidates = Vec::new();
+        if let Some(dir) = exe_dir {
+            candidates.push(dir.join("demos/uhd_mixing_matrix_4k.pigment"));
+            candidates.push(dir.join("projects/uhd_mixing_matrix_4k.pigment"));
+            candidates.push(dir.join("../../projects/uhd_mixing_matrix_4k.pigment"));
+        }
+        candidates.push(std::path::PathBuf::from(
+            "demos/uhd_mixing_matrix_4k.pigment",
+        ));
+        candidates.push(std::path::PathBuf::from(
+            "projects/uhd_mixing_matrix_4k.pigment",
+        ));
+        let Some(found) = candidates.into_iter().find(|p| p.is_file()) else {
+            self.status = "4K UHD Mixing Matrix demo not found (expected demos/uhd_mixing_matrix_4k.pigment).".into();
+            return;
+        };
+        match project::read_project(&found) {
+            Ok((meta, bytes)) => {
+                self.apply_loaded_project(
+                    meta,
+                    bytes,
+                    None,
+                    "Loaded 4K UHD Mixing Matrix demo (3840×2160) — try Splatter → Matrix Plow!"
+                        .into(),
+                );
+            }
+            Err(err) => {
+                self.status = format!("4K demo load failed: {err}");
+            }
+        }
+    }
+
     fn open_project_dialog(&mut self) {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
@@ -1988,6 +2025,10 @@ impl Studio {
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Equals));
             let zoom_out_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Minus));
+            let shrink_brush = !typing
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::OpenBracket));
+            let grow_brush = !typing
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::CloseBracket));
             let f12_pressed =
                 ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12));
 
@@ -2036,6 +2077,21 @@ impl Studio {
                     self.update_canvas();
                 }
             }
+            if shrink_brush || grow_brush {
+                let dir = if grow_brush { 1.0 } else { -1.0 };
+                let step_size = |val: &mut f32, min_v: f32, max_v: f32| {
+                    let delta = (*val * 0.15).clamp(2.0, 24.0).round();
+                    *val = (*val + dir * delta).clamp(min_v, max_v).round();
+                };
+                if self.paint.layers.active == gpu::ActiveLayer::Sketch {
+                    step_size(&mut self.charcoal_size, 2.0, 48.0);
+                } else if self.splatter_selected {
+                    step_size(&mut self.splatter.droplet_size, 4.0, 128.0);
+                } else if !self.ink_selected {
+                    let idx = self.brush.size_index();
+                    step_size(&mut self.workbench.sizes[idx], 4.0, 300.0);
+                }
+            }
             if f12_pressed {
                 if let Some(cursor_pos) = self.cursor {
                     if let Some(pt) = self.to_surface(Surface::Canvas, cursor_pos) {
@@ -2077,13 +2133,28 @@ impl Studio {
                         self.open_project_dialog();
                         ui.close_menu();
                     }
-                    if ui
-                        .add_enabled(can_export, egui::Button::new("Load Mixing Matrix Demo"))
-                        .clicked()
-                    {
-                        self.load_mixing_matrix_demo();
-                        ui.close_menu();
-                    }
+                    ui.menu_button("Open Demo", |ui| {
+                        if ui
+                            .add_enabled(
+                                can_export,
+                                egui::Button::new("Studio Essentials Mixing Matrix (1024×1024)"),
+                            )
+                            .clicked()
+                        {
+                            self.load_mixing_matrix_demo();
+                            ui.close_menu();
+                        }
+                        if ui
+                            .add_enabled(
+                                can_export,
+                                egui::Button::new("4K UHD Mixing Matrix (3840×2160)"),
+                            )
+                            .clicked()
+                        {
+                            self.load_uhd_mixing_matrix_demo();
+                            ui.close_menu();
+                        }
+                    });
                     if ui
                         .add_enabled(can_export, egui::Button::new("Save Project\tCtrl+S"))
                         .clicked()
@@ -2532,6 +2603,7 @@ impl Studio {
                                 ("N", "Toggle Pin Note tool"),
                                 ("F12", "Quick diagnostic dump at cursor"),
                                 ("Ctrl+0 / Ctrl+= / Ctrl+-", "Fit / Zoom In / Zoom Out"),
+                                ("[ / ]", "Decrease / Increase brush size"),
                                 ("Right-drag / Scroll", "Pan / Zoom canvas"),
                             ] {
                                 ui.strong(key);
@@ -2589,6 +2661,33 @@ impl Studio {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 } else if ui.rect_contains_pointer(canvas.intersect(room)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                    if let Some(hover) = ctx.pointer_hover_pos() {
+                        let diameter = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
+                            self.charcoal_size
+                        } else if self.splatter_selected {
+                            self.splatter.droplet_size
+                        } else if self.ink_selected {
+                            12.0
+                        } else {
+                            self.workbench.sizes[self.brush.size_index()]
+                        };
+                        let px_per_canvas = canvas.width() / self.paint.dims.width.max(1) as f32;
+                        let r = (diameter * 0.5 * px_per_canvas).max(2.0);
+                        let painter = ui.painter().with_clip_rect(room);
+                        painter.circle_stroke(
+                            hover,
+                            r + 0.75,
+                            egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 0, 0, 140)),
+                        );
+                        painter.circle_stroke(
+                            hover,
+                            r,
+                            egui::Stroke::new(
+                                1.1,
+                                Color32::from_rgba_unmultiplied(245, 248, 255, 210),
+                            ),
+                        );
+                    }
                 }
                 let note_popup_rect = self.draw_note_pins(ui, room, canvas);
                 if let Some(nr) = note_popup_rect {
@@ -2597,16 +2696,20 @@ impl Studio {
                 if self.show_fps_hud {
                     let ms = self.paint_ms_ema.max(0.4);
                     let fps = (1000.0 / ms).min(999.0);
-                    let tool = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
+                    let tool: String = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
                         if self.charcoal_erase {
-                            "Eraser"
+                            "Eraser".into()
                         } else {
-                            "Charcoal"
+                            "Charcoal".into()
                         }
                     } else if self.splatter_selected {
-                        "Splatter"
+                        if let Some(preset) = self.splatter.matching_preset() {
+                            format!("Splatter ({})", preset.label())
+                        } else {
+                            "Splatter".into()
+                        }
                     } else if self.ink_selected {
-                        "Ink"
+                        "Ink".into()
                     } else {
                         match self.brush {
                             Brush::Round => "Round",
@@ -2616,9 +2719,15 @@ impl Studio {
                             Brush::PaletteKnife => "Knife",
                             Brush::SoftMop => "Soft Mop",
                         }
+                        .into()
+                    };
+                    let gravity_tag = if self.gravity.enabled {
+                        "  ·  Gravity"
+                    } else {
+                        ""
                     };
                     let text = format!(
-                        "⚡ {fps:.0} FPS  ·  {ms:.2} ms  ·  {}×{}  ·  {tool}",
+                        "⚡ {fps:.0} FPS  ·  {ms:.2} ms  ·  {}×{}  ·  {tool}{gravity_tag}",
                         self.paint.dims.width, self.paint.dims.height
                     );
                     let pos = room.min + egui::vec2(12.0, 12.0);
