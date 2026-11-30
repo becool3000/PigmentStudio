@@ -134,3 +134,9 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Defer samples following a UI release until layout applies the selected control before painting.
 - [ ] User validation of brush selection, Clean Brush, jars, menus, drag controls and text entry at 100%/150% DPI.
 - Native UI validation: 9 pen tests and 11 sequential DX12 tests passed. Release 120 Hz benchmark p95 2.33 ms. Reopened with input tracing for physical control-tap verification.
+
+## Rack scrolling and diagnostic feedback
+- [x] Disable content drag/momentum scrolling in the Atelier Rack, matching the tools scroll area. Wheel and scrollbar scrolling remain available.
+- [x] Show input trace save success/failure in the top toolbar area so F12 feedback is visible regardless of workbench scroll position.
+- [ ] User verification of pigment taps and scrollbar behavior with the physical pen.
+- Rack feedback validation: formatting, 9 pen tests and focused DX12 undo-history test passed. Release benchmark p95 1.81 ms at 120 Hz. Physical pen rack-scroll check pending.

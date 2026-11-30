@@ -2674,6 +2674,9 @@ impl Studio {
                     .clicked()
                     .then(|| self.show_fps_hud = !self.show_fps_hud);
             });
+            if self.status.starts_with("Input trace") {
+                ui.label(&self.status);
+            }
             ui.add_space(2.);
         });
 
@@ -2863,6 +2866,7 @@ impl Studio {
         ui.heading("Atelier Rack");
         egui::ScrollArea::vertical()
             .id_salt("atelier_rack")
+            .drag_to_scroll(false)
             .min_scrolled_height(0.)
             .auto_shrink([false, false])
             .show(ui, |ui| {
