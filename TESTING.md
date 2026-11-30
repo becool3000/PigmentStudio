@@ -67,3 +67,6 @@ Run these hands-on checks with a pen tablet or mouse:
 - **Direct3D 12 adapter initialization fails:** Check graphics driver updates. Ensure the Windows display adapter supports Direct3D 12 Feature Level 11_0 or higher.
 - **Tablet pressure not recognized:** Ensure the tablet driver supports Windows Ink / `WM_POINTER` APIs. If input falls back to mouse mode, strokes will use default mouse pressure (65% for oil, 87% for ink).
 - **Shader compilation error:** Inspect WGSL syntax in `src/paint.wgsl`. If validation errors occur, run with `RUST_BACKTRACE=1` to pinpoint the failing pipeline descriptor.
+
+## Pen input diagnostic trace
+Launch with the environment variable PIGMENT_INPUT_TRACE=1. The session retains the latest 4,096 input diagnostic entries in memory. Hover without touching, draw and lift, then press F12 to write %TEMP%/pigment-input-trace.txt. Closing the app also writes the trace. Disable the variable for ordinary sessions. Test rapid jar-to-canvas taps and undo while touching, then lift and hover again. Verify a real mouse can still paint and widget presses receive their releases.

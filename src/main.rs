@@ -1242,6 +1242,10 @@ impl Studio {
     }
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
+        self.pen.trace(format_args!(
+            "start source={source:?} point={position:?} pressure={pressure} existing={:?}",
+            self.stroke.as_ref().map(|s| s.source)
+        ));
         if pressure <= 0.0 {
             return;
         }
@@ -1437,6 +1441,10 @@ impl Studio {
     }
 
     fn move_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
+        self.pen.trace(format_args!(
+            "move source={source:?} point={position:?} pressure={pressure} existing={:?}",
+            self.stroke.as_ref().map(|s| s.source)
+        ));
         if pressure <= 0.0 {
             self.end_stroke();
             return;
@@ -1489,6 +1497,10 @@ impl Studio {
     }
 
     fn end_stroke(&mut self) {
+        self.pen.trace(format_args!(
+            "end source={:?}",
+            self.stroke.as_ref().map(|s| s.source)
+        ));
         self.rag_gesture = None;
         if let Some(stroke) = self.stroke.take() {
             let before = self.commands.len();
@@ -2146,6 +2158,10 @@ impl Studio {
                 }
             }
             if f12_pressed {
+                match self.pen.save_trace() {
+                    Ok(path) => self.status = format!("Input trace saved to {}", path.display()),
+                    Err(error) => self.status = format!("Input trace save failed: {error}"),
+                }
                 if let Some(cursor_pos) = self.cursor {
                     if let Some(pt) = self.to_surface(Surface::Canvas, cursor_pos) {
                         let diag = self.paint.sample_diagnostics(

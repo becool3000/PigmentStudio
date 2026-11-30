@@ -44,3 +44,6 @@
 
 ## Desktop undo reliability, phase 1
 The desktop undo stack is bounded to the GPU snapshots retained for its canvas dimensions. Older actions expire rather than invoking a full recording rebuild on the UI thread. New Canvas, resizing and project opening establish a new history boundary. Stroke-region storage and recording controls are deferred to phase 2 and later.
+
+## Pen mouse promotion ownership
+Promoted mouse gestures retain their press-time route through release. Promoted presses starting on paint surfaces are suppressed even when native pen delivery arrives later. Presses on UI controls retain their mouse release across canvas boundaries. Native paint begins only when both message and pen-record contact flags agree. Input tracing is opt-in and bounded in memory, with disk writes on F12 or exit.

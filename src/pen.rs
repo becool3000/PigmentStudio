@@ -1,5 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     mem::MaybeUninit,
 };
 use windows_sys::Win32::{
@@ -39,6 +40,9 @@ struct Input {
     active: Cell<Option<u32>>,
     pressed: Cell<bool>,
     native_press: Cell<bool>,
+    promoted_gesture: Cell<Option<bool>>,
+    trace_enabled: bool,
+    trace: RefCell<VecDeque<String>>,
     last_sample: Cell<Option<SampleKey>>,
     samples: RefCell<Vec<PenSample>>,
 }
@@ -55,7 +59,10 @@ impl PenInput {
             return Err("The painting window does not expose a Win32 handle.".into());
         };
         let hwnd = handle.hwnd.get() as HWND;
-        let input = Box::<Input>::default();
+        let input = Box::new(Input {
+            trace_enabled: std::env::var_os("PIGMENT_INPUT_TRACE").is_some(),
+            ..Input::default()
+        });
         // The window and the boxed state are owned on the UI thread. Drop removes
         // the callback before it frees the pointer passed to comctl32.
         let installed = unsafe {
@@ -81,7 +88,31 @@ impl PenInput {
         self.input.samples.take()
     }
 
+    pub fn trace(&self, message: std::fmt::Arguments<'_>) {
+        trace(&self.input, message);
+    }
+
+    pub fn save_trace(&self) -> Result<std::path::PathBuf, String> {
+        let path = std::env::temp_dir().join("pigment-input-trace.txt");
+        if !self.input.trace_enabled {
+            return Err("Input tracing is disabled for this session.".into());
+        }
+        let text = self
+            .input
+            .trace
+            .borrow()
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        Ok(path)
+    }
+
     pub fn reset_contact(&self) {
+        // Retain promoted gesture ownership until its release, even when undo
+        // cancels native paint contact. The release must follow its press.
+        trace(&self.input, format_args!("reset contact"));
         self.input.active.set(None);
         self.input.pressed.set(false);
         self.input.last_sample.set(None);
@@ -91,6 +122,9 @@ impl PenInput {
 
 impl Drop for PenInput {
     fn drop(&mut self) {
+        if self.input.trace_enabled {
+            let _ = self.save_trace();
+        }
         unsafe {
             RemoveWindowSubclass(self.hwnd, Some(window_proc), 1);
         }
@@ -142,7 +176,14 @@ unsafe extern "system" fn window_proc(
             // crosses from a widget to the canvas before lifting.
             let extra = unsafe { GetMessageExtraInfo() } as u32;
             let promoted_pen = (extra & 0xffff_ff80) == 0xff51_5700;
-            if promoted_pen && suppress_promoted(input, message) {
+            let point = egui::pos2(
+                (lparam as u32 & 0xffff) as i16 as f32,
+                ((lparam as u32 >> 16) & 0xffff) as i16 as f32,
+            );
+            let suppress =
+                promoted_pen && route_promoted(input, message, hit_surface(input, point));
+            trace(input, format_args!("mouse msg={message:#x} promoted={promoted_pen} suppress={suppress} point={point:?}"));
+            if suppress {
                 if message == WM_LBUTTONUP && input.active.get().is_some() {
                     end_contact(input, None);
                     unsafe { PostMessageW(hwnd, WM_NULL, 0, 0) };
@@ -165,11 +206,35 @@ fn hit_surface(input: &Input, point: egui::Pos2) -> bool {
             .any(|rect| rect.contains(point))
 }
 
-fn suppress_promoted(input: &Input, message: u32) -> bool {
+fn trace(input: &Input, message: std::fmt::Arguments<'_>) {
+    if !input.trace_enabled {
+        return;
+    }
+    let mut trace = input.trace.borrow_mut();
+    if trace.len() == 4096 {
+        trace.pop_front();
+    }
+    trace.push_back(format!("{} {message}", unsafe { GetMessageTime() }));
+}
+
+// Decide ownership once at press, including presses promoted before native pen
+// delivery. Moving between chrome and canvas must not change release routing.
+fn route_promoted(input: &Input, message: u32, on_surface: bool) -> bool {
     match message {
-        WM_LBUTTONUP => input.native_press.replace(false),
-        WM_MOUSEMOVE => input.active.get().is_some(),
-        _ => input.native_press.get(),
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            let suppress = input.active.get().is_some() || on_surface;
+            input.promoted_gesture.set(Some(suppress));
+            suppress
+        }
+        WM_LBUTTONUP => {
+            let fallback = input.native_press.replace(false);
+            input.promoted_gesture.take().unwrap_or(fallback)
+        }
+        WM_MOUSEMOVE => input
+            .promoted_gesture
+            .get()
+            .unwrap_or(input.active.get().is_some()),
+        _ => false,
     }
 }
 
@@ -209,6 +274,16 @@ unsafe fn read_pointer(
 ) -> bool {
     let active = input.active.get() == Some(id);
     if message != WM_POINTERDOWN && !active {
+        if input.trace_enabled {
+            let mut hover = MaybeUninit::uninit();
+            if unsafe { GetPointerPenInfo(id, hover.as_mut_ptr()) } != 0 {
+                let hover = unsafe { hover.assume_init() };
+                trace(input, format_args!(
+                    "unowned pen msg={message:#x} id={id} flags={:#x} message_contact={message_contact} pressure={} mask={:#x}",
+                    hover.pointerInfo.pointerFlags, hover.pressure, hover.penMask
+                ));
+            }
+        }
         return false;
     }
 
@@ -227,7 +302,14 @@ unsafe fn read_pointer(
         }
         return active;
     }
+    trace(input, format_args!(
+        "pen msg={message:#x} id={id} flags={flags:#x} message_contact={message_contact} pressure={} mask={:#x} active={active} history={}",
+        current.pressure, current.penMask, current.pointerInfo.historyCount
+    ));
     if message == WM_POINTERDOWN {
+        if input.promoted_gesture.get() == Some(false) {
+            return false;
+        }
         if active {
             end_contact(input, None);
         }
@@ -238,7 +320,7 @@ unsafe fn read_pointer(
         let Some(pos) = client_position(hwnd, current.pointerInfo.ptPixelLocation) else {
             return false;
         };
-        if !hit_surface(input, pos) || !in_contact(flags) {
+        if !hit_surface(input, pos) || !message_contact || !in_contact(flags) {
             return false;
         }
         input.active.set(Some(id));
@@ -349,11 +431,11 @@ mod tests {
     #[test]
     fn lift_closes_contact_and_suppresses_its_promoted_release() {
         let input = Input::default();
-        assert!(!suppress_promoted(&input, WM_LBUTTONDOWN));
-        assert!(!suppress_promoted(&input, WM_LBUTTONUP));
+        assert!(!route_promoted(&input, WM_LBUTTONDOWN, false));
+        assert!(!route_promoted(&input, WM_LBUTTONUP, false));
         input.active.set(Some(1));
         input.native_press.set(true);
-        assert!(suppress_promoted(&input, WM_LBUTTONDOWN));
+        assert!(route_promoted(&input, WM_LBUTTONDOWN, false));
         assert_eq!(contact_phase(&input, 0.3), Some(Phase::Down));
 
         end_contact(&input, Some((egui::pos2(160., 20.), 10)));
@@ -362,8 +444,8 @@ mod tests {
         assert_eq!(samples.len(), 1);
         assert_eq!(samples[0].phase, Phase::Up);
         assert_eq!(samples[0].pressure, 0.);
-        assert!(suppress_promoted(&input, WM_LBUTTONUP));
-        assert!(!suppress_promoted(&input, WM_LBUTTONDOWN));
+        assert!(route_promoted(&input, WM_LBUTTONUP, false));
+        assert!(!route_promoted(&input, WM_LBUTTONDOWN, false));
     }
 
     #[test]
@@ -372,5 +454,48 @@ mod tests {
         assert!(!in_contact(POINTER_FLAG_UPDATE));
         assert!(!in_contact(POINTER_FLAG_INCONTACT | POINTER_FLAG_UP));
         assert!(!in_contact(POINTER_FLAG_INCONTACT | POINTER_FLAG_CANCELED));
+    }
+
+    #[test]
+    fn promoted_canvas_press_stays_suppressed_after_lift_and_reset() {
+        let input = Input::default();
+        assert!(route_promoted(&input, WM_LBUTTONDOWN, true));
+        // Native input can arrive after the promoted press.
+        input.active.set(Some(7));
+        input.native_press.set(true);
+        assert_eq!(contact_phase(&input, 0.8), Some(Phase::Down));
+        end_contact(&input, None);
+        // Hover and release outside the surface remain with this gesture.
+        assert!(route_promoted(&input, WM_MOUSEMOVE, false));
+        assert!(route_promoted(&input, WM_LBUTTONUP, false));
+        assert!(!route_promoted(&input, WM_MOUSEMOVE, false));
+        assert_eq!(input.promoted_gesture.get(), None);
+        assert!(!input.native_press.get());
+    }
+
+    #[test]
+    fn promoted_widget_press_keeps_its_release_when_crossing_canvas() {
+        let input = Input::default();
+        assert!(!route_promoted(&input, WM_LBUTTONDOWN, false));
+        assert_eq!(input.promoted_gesture.get(), Some(false));
+        assert!(!route_promoted(&input, WM_MOUSEMOVE, true));
+        assert!(!route_promoted(&input, WM_LBUTTONUP, true));
+        assert_eq!(input.promoted_gesture.get(), None);
+        assert!(route_promoted(&input, WM_LBUTTONDOWN, true));
+        assert!(route_promoted(&input, WM_LBUTTONUP, true));
+    }
+
+    #[test]
+    fn native_contact_before_promoted_press_retains_release_ownership() {
+        let input = Input::default();
+        input.active.set(Some(1));
+        input.native_press.set(true);
+        assert!(route_promoted(&input, WM_LBUTTONDOWN, false));
+        input.active.set(None);
+        input.pressed.set(false);
+        input.samples.borrow_mut().clear();
+        assert!(route_promoted(&input, WM_LBUTTONUP, false));
+        assert!(!route_promoted(&input, WM_MOUSEMOVE, false));
+        assert!(!route_promoted(&input, WM_LBUTTONDOWN, false));
     }
 }

@@ -3,7 +3,7 @@ use crate::splatter::{SplatterEngine, SplatterSettings};
 use egui::Pos2;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Mouse,
     Pen,
