@@ -121,3 +121,9 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Add opt-in bounded input trace (PIGMENT_INPUT_TRACE), saved to the Windows temp folder with F12 or on app exit. Includes native contact/pressure, promoted mouse routing and active stroke source.
 - [ ] User verification of hover, lift, rapid jar taps and undo with the physical tablet.
 - Pen-routing validation: all 6 pen tests and 11 sequential DX12 tests passed. Release 120 Hz benchmark p95 2.67 ms. Physical tablet hover/lift and 100%/150% DPI checks remain pending.
+
+## Captured hover pressure and note placement
+- [x] Use a 16/1024 start and 8/1024 release dead zone for native pen pressure. Captured hover was falsely flagged as contact with pressure 1–8/1024.
+- [x] Map note pins, popovers and pan-to-note using actual canvas width and height rather than a fixed 1024 scale.
+- [ ] Physical tablet verification of hover suppression and very light strokes. These thresholds intentionally reject the lowest pressure values.
+- Residual-pressure validation: 7 pen tests and 11 sequential DX12 tests passed. Release benchmark p95 2.02 ms. Reopened with tracing for physical tablet verification.

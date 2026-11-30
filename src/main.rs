@@ -3559,11 +3559,12 @@ impl Studio {
 
     fn draw_note_pins(&mut self, ui: &mut egui::Ui, room: Rect, canvas: Rect) -> Option<Rect> {
         let mut clicked_pin = None;
-        let scale = canvas.width() / 1024.0;
+        let scale =
+            canvas.size() / egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
         let mut hovered_tip = None;
 
         for note in &self.notes {
-            let screen_pos = canvas.min + egui::vec2(note.x * scale, note.y * scale);
+            let screen_pos = canvas.min + egui::vec2(note.x, note.y) * scale;
             if !room.contains(screen_pos) {
                 continue;
             }
@@ -3654,12 +3655,13 @@ impl Studio {
     }
 
     fn note_popover(&mut self, ctx: &egui::Context, canvas: Rect) -> Option<Rect> {
-        let scale = canvas.width() / 1024.0;
+        let scale =
+            canvas.size() / egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
         let mut overlay_rect = None;
 
         // 1. Window for creating a new note at active_note_at
         if let Some(pt) = self.active_note_at {
-            let screen_pos = canvas.min + egui::vec2(pt.x * scale, pt.y * scale);
+            let screen_pos = canvas.min + pt.to_vec2() * scale;
             let popup_id = egui::Id::new("create_note_popup");
             let mut pin_action = false;
             let mut cancel_action = false;
@@ -3741,7 +3743,7 @@ impl Studio {
         // 2. Window for viewing/editing selected_note
         if let Some(id) = self.selected_note {
             if let Some(note) = self.notes.iter().find(|n| n.id == id).cloned() {
-                let screen_pos = canvas.min + egui::vec2(note.x * scale, note.y * scale);
+                let screen_pos = canvas.min + egui::vec2(note.x, note.y) * scale;
                 let popup_id = egui::Id::new("view_note_popup");
                 let mut toggle_done = false;
                 let mut delete_note = false;
@@ -3988,7 +3990,11 @@ impl Studio {
         if let Some((x, y)) = pan_to_coord {
             if let Some(viewport) = self.viewport {
                 let rect = self.view.rect(viewport);
-                let current_point = rect.min + egui::vec2(x / 1024.0, y / 1024.0) * rect.size();
+                let current_point = rect.min
+                    + egui::vec2(
+                        x / self.paint.dims.width as f32,
+                        y / self.paint.dims.height as f32,
+                    ) * rect.size();
                 let delta = viewport.center() - current_point;
                 self.pan_by(delta);
             }

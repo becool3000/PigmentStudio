@@ -11,8 +11,8 @@ pub const DEFAULT_NOTES_FILE: &str = "notes.json";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Note {
     pub id: u32,
-    pub x: f32, // Canvas x coordinate (0.0 .. 1024.0)
-    pub y: f32, // Canvas y coordinate (0.0 .. 1024.0)
+    pub x: f32, // Canvas x coordinate in native canvas pixels
+    pub y: f32, // Canvas y coordinate in native canvas pixels
     pub text: String,
     pub author: String,
     pub created_at: String,

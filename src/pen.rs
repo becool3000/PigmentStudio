@@ -239,7 +239,10 @@ fn route_promoted(input: &Input, message: u32, on_surface: bool) -> bool {
 }
 
 fn contact_phase(input: &Input, pressure: f32) -> Option<Phase> {
-    let pressed = pressure > 0.;
+    // Ignore the 1–8/1024 residual pressure captured during tablet hover.
+    // A higher start threshold prevents chatter around the release threshold.
+    let threshold = if input.pressed.get() { 8.0 } else { 16.0 } / 1024.0;
+    let pressed = pressure > threshold;
     match (input.pressed.replace(pressed), pressed) {
         (false, true) => Some(Phase::Down),
         (true, true) => Some(Phase::Move),
@@ -420,7 +423,8 @@ mod tests {
         let input = Input::default();
         input.active.set(Some(1));
         assert_eq!(contact_phase(&input, 0.), None);
-        assert_eq!(contact_phase(&input, 0.001), Some(Phase::Down));
+        assert_eq!(contact_phase(&input, 0.001), None);
+        assert_eq!(contact_phase(&input, 0.02), Some(Phase::Down));
         assert_eq!(contact_phase(&input, 0.2), Some(Phase::Move));
         assert_eq!(contact_phase(&input, 0.), Some(Phase::Cancel));
         assert_eq!(input.active.get(), Some(1));
@@ -497,5 +501,20 @@ mod tests {
         assert!(route_promoted(&input, WM_LBUTTONUP, false));
         assert!(!route_promoted(&input, WM_MOUSEMOVE, false));
         assert!(!route_promoted(&input, WM_LBUTTONDOWN, false));
+    }
+
+    #[test]
+    fn captured_hover_pressure_cannot_start_or_extend_a_stroke() {
+        let input = Input::default();
+        for raw in [1, 2, 5, 8, 12, 16, 3, 0] {
+            assert_eq!(contact_phase(&input, raw as f32 / 1024.0), None);
+        }
+        assert_eq!(contact_phase(&input, 32.0 / 1024.0), Some(Phase::Down));
+        assert_eq!(contact_phase(&input, 12.0 / 1024.0), Some(Phase::Move));
+        assert_eq!(contact_phase(&input, 8.0 / 1024.0), Some(Phase::Cancel));
+        for raw in [7, 2, 14, 8, 0] {
+            assert_eq!(contact_phase(&input, raw as f32 / 1024.0), None);
+        }
+        assert_eq!(contact_phase(&input, 24.0 / 1024.0), Some(Phase::Down));
     }
 }

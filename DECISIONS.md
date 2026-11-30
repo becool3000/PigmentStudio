@@ -47,3 +47,6 @@ The desktop undo stack is bounded to the GPU snapshots retained for its canvas d
 
 ## Pen mouse promotion ownership
 Promoted mouse gestures retain their press-time route through release. Promoted presses starting on paint surfaces are suppressed even when native pen delivery arrives later. Presses on UI controls retain their mouse release across canvas boundaries. Native paint begins only when both message and pen-record contact flags agree. Input tracing is opt-in and bounded in memory, with disk writes on F12 or exit.
+
+## Native pen residual-pressure dead zone
+A physical-tablet trace reported contact at pressure 1–8/1024 during user-reported hovering. Native pen strokes now start above 16/1024 and end at or below 8/1024. Accepted sample pressure remains unchanged. The hysteresis avoids low-pressure chatter while preserving smooth pressure response above the thresholds. Further tuning depends on the user's physical tablet check.
