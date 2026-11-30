@@ -106,3 +106,4 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 
 - [x] Remove the separately rendered brush circle so the native canvas crosshair follows mouse and Windows pen cursor directly.
 - Cursor removal verified with formatting, 10 sequential DX12 tests, and the 120 Hz benchmark (p95 2.33 ms). Initial parallel suite had GPU memory exhaustion; pen hover and lift tests passed. Hands-on mouse and stylus checks at 100% and 150% DPI remain.
+- [x] Native hover dot with light center and dark rim, hidden during painting. User verified mouse/stylus behavior.

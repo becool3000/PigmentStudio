@@ -383,7 +383,25 @@ impl ApplicationHandler for App {
                 pollster::block_on(Studio::new(Arc::new(window), ref_path, rep_path))
             });
         match result {
-            Ok(studio) => {
+            Ok(mut studio) => {
+                let mut rgba = vec![0; 9 * 9 * 4];
+                for y in 0..9_i32 {
+                    for x in 0..9_i32 {
+                        let distance = (x - 4).pow(2) + (y - 4).pow(2);
+                        let color = if distance <= 2 {
+                            [250, 250, 250, 255]
+                        } else if distance <= 8 {
+                            [20, 24, 28, 255]
+                        } else {
+                            [0, 0, 0, 0]
+                        };
+                        let offset = ((y * 9 + x) * 4) as usize;
+                        rgba[offset..offset + 4].copy_from_slice(&color);
+                    }
+                }
+                if let Ok(source) = winit::window::CustomCursor::from_rgba(rgba, 9, 9, 4, 4) {
+                    studio.paint_cursor = Some(event_loop.create_custom_cursor(source));
+                }
                 studio.window.set_visible(true);
                 if placement.is_some() {
                     self.normal_placement = WindowPlacement::capture(&studio.window);
@@ -805,6 +823,7 @@ struct Studio {
     view: CanvasView,
     pan_drag: Option<Pos2>,
     cursor: Option<Pos2>,
+    paint_cursor: Option<winit::window::CustomCursor>,
     stroke: Option<Stroke>,
     palette: Option<Rect>,
     palette_clip: Option<Rect>,
@@ -961,6 +980,7 @@ impl Studio {
             view: CanvasView::default(),
             pan_drag: None,
             cursor: None,
+            paint_cursor: None,
             stroke: None,
             palette: None,
             palette_clip: None,
@@ -4044,8 +4064,16 @@ impl Studio {
         if std::mem::take(&mut self.pen_waits_for_ui) && self.drain_pen() {
             self.window.request_redraw();
         }
+        let paint_pointer = output.platform_output.cursor_icon == egui::CursorIcon::Crosshair;
         self.egui_state
             .handle_platform_output(&self.window, output.platform_output);
+        if paint_pointer {
+            if let Some(cursor) = &self.paint_cursor {
+                self.window.set_cursor(cursor.clone());
+            }
+        }
+        self.window
+            .set_cursor_visible(!(paint_pointer && self.stroke.is_some()));
         let jobs = ctx.tessellate(output.shapes, output.pixels_per_point);
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: [self.surface_config.width, self.surface_config.height],
