@@ -8,6 +8,8 @@ pub const MAX_UNDO: usize = 64;
 pub struct Session {
     pub loads: [f32; BRUSH_COUNT],
     pub jars: [bool; CUSTOM_JAR_COUNT],
+    pub auto_flow: [bool; BRUSH_COUNT],
+    pub feed_ready: [bool; BRUSH_COUNT],
 }
 
 impl Default for Session {
@@ -15,6 +17,8 @@ impl Default for Session {
         Self {
             loads: [0.0; BRUSH_COUNT],
             jars: [false; CUSTOM_JAR_COUNT],
+            auto_flow: [false; BRUSH_COUNT],
+            feed_ready: [false; BRUSH_COUNT],
         }
     }
 }

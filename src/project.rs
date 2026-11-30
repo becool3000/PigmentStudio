@@ -294,11 +294,61 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<V
         gpu_bytes.reserve_exact(BRUSH_LOAD_BYTES - 4 * 32 + tail.len());
         gpu_bytes.resize(brush_offset + BRUSH_LOAD_BYTES, 0);
         gpu_bytes.extend(tail);
+        gpu_bytes.resize(PROJECT_BYTES as usize, 0);
         gpu_bytes
     } else {
         let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
-        rle_decode_u32(payload, expected as usize)?
+        let mut pos = 0;
+        let mut decoded = 0usize;
+        while pos < payload.len() {
+            let header = payload.get(pos..pos + 4).ok_or("Truncated project block")?;
+            let count = i32::from_le_bytes(header.try_into().unwrap());
+            if count == 0 {
+                return Err("Invalid project block".into());
+            }
+            decoded = decoded
+                .checked_add(count.unsigned_abs() as usize * 4)
+                .ok_or("Project size overflow")?;
+            pos = pos
+                .checked_add(
+                    4 + if count > 0 {
+                        4
+                    } else {
+                        count.unsigned_abs() as usize * 4
+                    },
+                )
+                .ok_or("Project offset overflow")?;
+        }
+        if decoded != expected as usize
+            && decoded
+                != expected as usize - (BRUSH_BYTES - crate::gpu::PRE_FLOW_BRUSH_BYTES) as usize
+        {
+            return Err("Project buffer size mismatch".into());
+        }
+        let mut bytes = rle_decode_u32(payload, decoded)?;
+        if decoded == expected as usize - (BRUSH_BYTES - crate::gpu::PRE_FLOW_BRUSH_BYTES) as usize
+        {
+            bytes.resize(expected as usize, 0);
+        }
+        bytes
     };
     meta.loads = reservoir_loads(&gpu_bytes);
     Ok((meta, std::sync::Arc::new(gpu_bytes)))
+}
+
+pub fn auto_flow_state(gpu_bytes: &[u8]) -> ([bool; BRUSH_COUNT], [bool; BRUSH_COUNT]) {
+    let start = gpu_bytes.len() - BRUSH_BYTES as usize + crate::gpu::PRE_FLOW_BRUSH_BYTES as usize;
+    let enabled = std::array::from_fn(|i| {
+        u32::from_le_bytes(
+            gpu_bytes[start + i * 48 + 32..start + i * 48 + 36]
+                .try_into()
+                .unwrap(),
+        ) != 0
+    });
+    let ready = std::array::from_fn(|i| {
+        gpu_bytes[start + i * 48..start + i * 48 + 32]
+            .chunks_exact(4)
+            .any(|v| f32::from_le_bytes(v.try_into().unwrap()) > 0.0)
+    });
+    (enabled, ready)
 }

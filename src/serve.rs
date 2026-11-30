@@ -442,18 +442,27 @@ impl ServeSession {
                     "Palette knife",
                     "Soft mop",
                 ];
-                let brushes: Vec<serde_json::Value> = d
-                    .brush_loads
-                    .iter()
+                let brushes: Vec<serde_json::Value> = crate::gpu::Brush::ALL
+                    .into_iter()
                     .enumerate()
                     .filter(|&(idx, _)| target_idx.is_none_or(|t| idx == t))
-                    .map(|(idx, ch)| {
-                        let load: f32 = ch.iter().sum();
+                    .map(|(idx, brush)| {
+                        let mut channels = [0.0; 8];
+                        for lane in brush.load_lanes() {
+                            for (total, value) in
+                                channels.iter_mut().zip(d.brush_loads[lane as usize])
+                            {
+                                *total += value;
+                            }
+                        }
+                        let load: f32 = channels.iter().sum();
                         serde_json::json!({
-                            "brush": NAMES.get(idx).copied().unwrap_or("Unknown"),
+                            "brush": NAMES[idx],
                             "load": load,
-                            "channels": ch,
-                            "srgb": crate::pigment::rgb(*ch),
+                            "channels": channels,
+                            "srgb": crate::pigment::rgb(channels),
+                            "auto_flow": d.auto_flow[idx],
+                            "feed_recipe": d.feed_recipes[idx],
                         })
                     })
                     .collect();

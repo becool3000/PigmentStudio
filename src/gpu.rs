@@ -13,7 +13,8 @@ const PAINT_BYTES: u64 = SIDE as u64 * ATLAS_HEIGHT as u64 * 32;
 pub const BRUSH_COUNT: usize = 6;
 pub const BRUSH_LANES: usize = 14;
 pub const BRUSH_LOAD_BYTES: usize = BRUSH_LANES * 32;
-pub const BRUSH_BYTES: u64 = BRUSH_LOAD_BYTES as u64 + 144;
+pub const PRE_FLOW_BRUSH_BYTES: u64 = BRUSH_LOAD_BYTES as u64 + 144;
+pub const BRUSH_BYTES: u64 = PRE_FLOW_BRUSH_BYTES + 6 * 48;
 pub const LEGACY_BRUSH_BYTES: usize = 272;
 const INK_BYTES: u64 = SIDE as u64 * SIDE as u64 * 8;
 const DRY_BYTES: u64 = SIDE as u64 * SIDE as u64 * 32;
@@ -609,6 +610,7 @@ pub enum Command {
     SaveSwatch(usize, Surface, [u32; 2]),
     RemoveSwatch(usize),
     EquipRack(usize, [f32; 8]),
+    AutoFlow(Brush, bool),
     DryCanvas,
     ImportUnderlayer(std::sync::Arc<Vec<u32>>),
     ImportReference(std::sync::Arc<Vec<u32>>),
@@ -1570,6 +1572,13 @@ impl PaintGpu {
                 }
                 Command::Tubes => Dab::operation([0, self.dims.height, PALETTE_WIDTH, 64], 2),
                 Command::SeedBenchmark => Dab::operation(self.dims.canvas_bounds(), 7),
+                Command::AutoFlow(brush, enabled) => {
+                    preview_needed = true;
+                    let mut dab = Dab::operation([0; 4], 19);
+                    dab.mode[1] = brush.load_start();
+                    dab.mode[2] = u32::from(enabled);
+                    dab
+                }
                 Command::Service(brush, ref action) => {
                     preview_needed = true;
                     let mut dab = Dab::operation([0; 4], 5);
@@ -1661,7 +1670,7 @@ impl PaintGpu {
                     offset,
                     [dab.bounds[2].div_ceil(8), dab.bounds[3].div_ceil(8)],
                 ),
-                5 | 6 | 11 | 12 => {
+                5 | 6 | 11 | 12 | 19 => {
                     self.dispatch(encoder, &self.service, offset, [1, 1]);
                     continue;
                 }
@@ -1741,12 +1750,7 @@ impl PaintGpu {
             dirty
                 .into_iter()
                 .flatten()
-                .chain((preview_needed || placement).then_some([
-                    512,
-                    self.dims.height,
-                    BRUSH_LANES as u32,
-                    1,
-                ])),
+                .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1])),
         );
         if !upload.is_empty() {
             queue.write_buffer(&self.uniforms, 0, &upload);
@@ -2058,7 +2062,7 @@ impl PaintGpu {
 
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Diagnostic sample staging"),
-            size: 1024,
+            size: 1536,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -2073,6 +2077,7 @@ impl PaintGpu {
         const SUBSTRATE_END: usize = LOAD_END + 64;
         const PIXEL_START: usize = SUBSTRATE_END.next_multiple_of(256);
         encoder.copy_buffer_to_buffer(&self.state, 0, &staging, 72, BRUSH_LOAD_BYTES as u64);
+        encoder.copy_buffer_to_buffer(&self.state, PRE_FLOW_BRUSH_BYTES, &staging, 1024, 288);
         encoder.copy_buffer_to_buffer(
             &self.dry_substrate,
             sub_offset,
@@ -2116,6 +2121,22 @@ impl PaintGpu {
         let wet_channels: [f32; 8] = *bytemuck::from_bytes(&slice[0..32]);
         let dry_channels: [f32; 8] = *bytemuck::from_bytes(&slice[32..64]);
         let ink: [f32; 2] = *bytemuck::from_bytes(&slice[64..72]);
+        let auto_flow = std::array::from_fn(|i| {
+            u32::from_le_bytes(
+                slice[1024 + i * 48 + 32..1024 + i * 48 + 36]
+                    .try_into()
+                    .unwrap(),
+            ) != 0
+        });
+        let feed_recipes = std::array::from_fn(|i| {
+            std::array::from_fn(|c| {
+                f32::from_le_bytes(
+                    slice[1024 + i * 48 + c * 4..1024 + i * 48 + c * 4 + 4]
+                        .try_into()
+                        .unwrap(),
+                )
+            })
+        });
         let brush_loads = bytemuck::cast_slice::<u8, [f32; 8]>(&slice[72..LOAD_END]).to_vec();
         let substrate_words: [u32; 16] = *bytemuck::from_bytes(&slice[LOAD_END..SUBSTRATE_END]);
         let display_srgb = slice[PIXEL_START..PIXEL_START + 3].try_into().unwrap();
@@ -2148,6 +2169,8 @@ impl PaintGpu {
             display_srgb,
             optical,
             brush_loads,
+            auto_flow,
+            feed_recipes,
         }
     }
 }

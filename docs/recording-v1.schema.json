@@ -128,6 +128,16 @@
     },
     "RecordedEvent": {
       "oneOf": [
+          {
+            "type": "object",
+            "required": ["type", "brush", "enabled"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "const": "auto_flow" },
+              "brush": { "$ref": "#/$defs/BrushKind" },
+              "enabled": { "type": "boolean" }
+            }
+          },
         {
           "type": "object",
           "required": ["type", "brush", "action"],

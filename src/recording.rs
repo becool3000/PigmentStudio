@@ -156,6 +156,10 @@ pub struct RecordedSample {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RecordedEvent {
+    AutoFlow {
+        brush: BrushKind,
+        enabled: bool,
+    },
     Service {
         brush: BrushKind,
         action: ServiceAction,
@@ -428,6 +432,9 @@ pub fn compile_events_dims(
                     commands.push(Command::Service(reservoir, BrushService::Wipe(0.0)));
                 }
                 commands.push(Command::Service(reservoir, service));
+            }
+            RecordedEvent::AutoFlow { brush, enabled } => {
+                commands.push(Command::AutoFlow((*brush).into(), *enabled));
             }
             RecordedEvent::EquipRack { slot, recipe } => {
                 commands.push(Command::EquipRack(*slot, *recipe));

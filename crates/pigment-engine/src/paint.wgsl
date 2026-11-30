@@ -8,6 +8,7 @@ struct Dab {
 }
 struct Pigments { lo: vec4<f32>, hi: vec4<f32> }
 struct Band { k0: vec4<f32>, k1: vec4<f32>, s0: vec4<f32>, s1: vec4<f32>, xyz: vec4<f32> }
+struct AutoFlow { recipe: Pigments, enabled: u32, pad0: u32, pad1: u32, pad2: u32 }
 struct BrushState {
     loads: array<Pigments, 14>,
     transfer: array<Pigments, 3>,
@@ -16,6 +17,7 @@ struct BrushState {
     canvas_w: u32,
     canvas_h: u32,
     atlas_w: u32,
+    flow: array<AutoFlow, 6>,
 }
 @group(0) @binding(0) var<storage, read_write> canvas: array<Pigments>;
 @group(0) @binding(1) var<storage, read_write> state: BrushState;
@@ -297,8 +299,16 @@ fn gather(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) work: 
     }
     if (i == 0u) {
         let load_index = dab.mode.y + group;
-        let mixed = add(state.loads[load_index], sampled[0]);
         let area_sum = weights[0];
+        let flow = state.flow[(dab.mode.y + 2u) / 3u];
+        let feed = flow.recipe;
+        let capacity = select(61333.333, 184000.0, dab.mode.y == 0u || dab.mode.y == 13u);
+        let feeding = flow.enabled != 0u && amount(feed) > 0.0 && area_sum > 0.0;
+        var load = state.loads[load_index];
+        if (feeding) {
+            load = add(load, scale(feed, max(0.0, capacity - amount(load))));
+        }
+        let mixed = add(load, sampled[0]);
         let pressure = select(dab.brush.w, 0.5 * (dab.brush.w + dab.sweep.w), dab.sweep.z > 0.0);
         let deposit_rate = select(
             mix(0.085, 0.25, pressure),
@@ -311,7 +321,13 @@ fn gather(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) work: 
         }
         let deposit = min(area_sum * deposit_rate, amount(mixed) * load_fraction);
         let used_fraction = deposit / max(amount(mixed), 0.00000001);
-        state.loads[load_index] = scale(mixed, 1.0 - used_fraction);
+        var remaining = scale(mixed, 1.0 - used_fraction);
+        if (feeding) {
+            // This is paint supplied externally by Auto Flow. Canvas pickup and
+            // deposition remain conservative; incoming supply replaces only lost load.
+            remaining = add(remaining, scale(feed, max(0.0, capacity - amount(remaining))));
+        }
+        state.loads[load_index] = remaining;
         state.transfer[group] = scale(mixed, used_fraction / max(area_sum, 0.00000001));
     }
 }
@@ -949,7 +965,19 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     if (lane >= count) { return; }
     if ((dab.mode.x == 11u || dab.mode.x == 12u) && dab.mode.w != 0u && lane + 1u != dab.mode.w) { return; }
     let i = first + lane;
+    let flow_index = (first + 2u) / 3u;
+    let capacity = select(61333.333, 184000.0, single);
+    if (dab.mode.x == 19u) {
+        if (lane == 0u) { state.flow[flow_index].enabled = dab.mode.z; }
+        if (dab.mode.z != 0u) {
+            let feed = state.flow[flow_index].recipe;
+            state.loads[i] = add(state.loads[i], scale(feed, max(0.0, capacity - amount(state.loads[i]))));
+        }
+        return;
+    }
+    var supply = zero();
     if (dab.mode.x == 5u) {
+        supply = pure(dab.mode.z, 1.0);
         state.loads[i] = add(state.loads[i], pure(dab.mode.z, dab.brush.w / f32(count)));
         let capacity = select(61333.3, 184000.0, single);
         let cur = amount(state.loads[i]);
@@ -959,6 +987,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     } else if (dab.mode.x == 11u) {
         let source_paint = canvas[index(vec2<u32>(544u + dab.mode.z, ch()))];
         let src_amt = amount(source_paint);
+        supply = scale(source_paint, 1.0 / max(src_amt, 0.0001));
         if (src_amt > 0.0001) {
             let added = scale(source_paint, (dab.brush.w / f32(count)) / src_amt);
             state.loads[i] = add(state.loads[i], added);
@@ -971,6 +1000,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     } else if (dab.mode.x == 12u) {
         let source_paint = canvas[index(vec2<u32>(608u + dab.mode.z, ch()))];
         let src_amt = amount(source_paint);
+        supply = scale(source_paint, 1.0 / max(src_amt, 0.0001));
         if (src_amt > 0.0001) {
             let added = scale(source_paint, (dab.brush.w / f32(count)) / src_amt);
             state.loads[i] = add(state.loads[i], added);
@@ -983,11 +1013,27 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     } else {
         state.loads[i] = scale(state.loads[i], dab.brush.w);
     }
+    if (amount(supply) > 0.0) {
+        if (lane == 0u || dab.mode.w == lane + 1u) {
+            state.flow[flow_index].recipe = supply;
+        }
+        if (state.flow[flow_index].enabled != 0u) {
+            state.loads[i] = add(state.loads[i], scale(supply, max(0.0, capacity - amount(state.loads[i]))));
+        }
+    }
 }
 
 @compute @workgroup_size(16)
 fn preview(@builtin(local_invocation_index) lane: u32) {
     if (lane >= 14u) { return; }
+    if (lane < 6u) {
+        let feed = state.flow[lane].recipe;
+        var color = vec4<f32>(0.0);
+        if (amount(feed) > 0.0) {
+            color = vec4<f32>(srgb(composite_linear_color(scale(feed, 2.0), 0u, false)), 1.0);
+        }
+        textureStore(output, vec2<i32>(532 + i32(lane), i32(ch())), color);
+    }
     let paint = state.loads[lane];
     let mass = amount(paint);
     var swatch = vec4<f32>(0.0);

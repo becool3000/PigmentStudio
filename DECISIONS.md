@@ -53,3 +53,6 @@ A physical-tablet trace reported contact at pressure 1–8/1024 during user-repo
 
 ## Direct native pen UI events
 Native pen contacts starting outside paint surfaces now deliver egui pointer events directly. The previous UI path relied on Windows mouse promotion, which was absent during the captured native contact sequences. Gesture ownership remains fixed through release. The existing 16/1024 start and 8/1024 release pressure filter also applies to UI contacts, and pending paint samples wait until the control release has been processed by layout.
+
+## Auto Flow paint supply
+Auto Flow is independent for each of the six oil brushes and defaults off. A deliberate dip captures a normalized supply recipe. Refill adds externally supplied paint only up to working capacity, preserving pigment already picked up by the brush. The GPU snapshot contains each recipe and toggle; project migration appends disabled empty supplies to earlier brush-state payloads. Desktop session history mirrors the toggles for undo. Clean Brush wipes contamination and explicitly primes the stored supply.

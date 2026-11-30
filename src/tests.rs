@@ -4503,3 +4503,122 @@ fn dx12_clearing_undo_history_prevents_old_canvas_restores() {
     rig.canvas(&[Command::Undo]);
     assert!(!rig.paint.can_undo());
 }
+
+#[test]
+fn dx12_auto_flow_preserves_dirty_pickup_and_independent_supplies() {
+    let mut rig = Rig::new();
+    for brush in Brush::ALL {
+        let mut setup = vec![Command::Initialize, Command::AutoFlow(brush, true)];
+        let (_, empty) = rig.state(&setup);
+        assert!(values(&empty[..gpu::BRUSH_LOAD_BYTES]).all(|p| p.iter().all(|v| *v == 0.)));
+        setup = vec![
+            Command::Service(Brush::Round, BrushService::Dip(6)),
+            mark(400., 400., Surface::Canvas, Brush::Round),
+            Command::Service(brush, BrushService::Wipe(0.)),
+            Command::Service(brush, BrushService::Dip(1)),
+            Command::AutoFlow(brush, true),
+            Command::Snapshot,
+        ];
+        let (_, full) = rig.state(&setup);
+        let lanes = brush.load_lanes();
+        let mass = |bytes: &[u8]| {
+            values(&bytes[..gpu::BRUSH_LOAD_BYTES])
+                .skip(lanes.start as usize)
+                .take(lanes.len())
+                .flatten()
+                .sum::<f32>()
+        };
+        assert!((mass(&full) - 184_000.).abs() < 10., "{brush:?}");
+        let (_, dirty) = rig.state(&[mark(400., 400., Surface::Canvas, brush)]);
+        let picked_red: f32 = values(&dirty[..gpu::BRUSH_LOAD_BYTES])
+            .skip(lanes.start as usize)
+            .take(lanes.len())
+            .map(|p| p[6])
+            .sum();
+        assert!(picked_red > 0.01, "{brush:?} must retain wet pickup");
+        assert!(mass(&dirty) >= 183_990., "{brush:?}");
+        let (enabled, ready) = crate::project::auto_flow_state(&dirty);
+        assert!(enabled[brush.index()] && ready[brush.index()]);
+        let (_, off) = rig.state(&[
+            Command::AutoFlow(brush, false),
+            mark(700., 700., Surface::Canvas, brush),
+        ]);
+        assert!(mass(&off) < mass(&dirty));
+        let (_, restored) = rig.state(&[Command::Undo]);
+        assert_eq!(restored, full);
+        // A newly dipped color changes only the selected brush's remembered supply.
+        let (_, changed) = rig.state(&[Command::Service(brush, BrushService::Dip(0))]);
+        let feed = gpu::PRE_FLOW_BRUSH_BYTES as usize + brush.index() * 48;
+        assert!(f32::from_le_bytes(changed[feed..feed + 4].try_into().unwrap()) > 0.99);
+    }
+}
+
+#[test]
+fn auto_flow_recordings_and_old_projects_are_compatible() {
+    let recording = Recording::parse(r#"{"format":"pigment-studio-recording-v2","events":[{"type":"auto_flow","brush":"filbert","enabled":true}]}"#).unwrap();
+    assert!(matches!(
+        recording::compile_events(&recording.events, &mut false).as_slice(),
+        [Command::AutoFlow(Brush::Filbert, true)]
+    ));
+    let (_, bytes) = crate::project::read_project_bytes(include_bytes!(
+        "../demos/studio-essentials-mixing-matrix.pigment"
+    ))
+    .unwrap();
+    assert_eq!(
+        crate::project::auto_flow_state(&bytes),
+        ([false; 6], [false; 6])
+    );
+}
+
+#[test]
+fn dx12_auto_flow_project_roundtrip_clean_and_custom_feed() {
+    let mut rig = Rig::new();
+    let recipe = [0.35, 0.65, 0., 0., 0., 0., 0., 0.];
+    rig.canvas(&[
+        Command::Initialize,
+        Command::EquipRack(19, recipe),
+        Command::Service(Brush::Flat, BrushService::DipRack(19)),
+        Command::AutoFlow(Brush::Flat, true),
+        Command::Service(Brush::Round, BrushService::Dip(6)),
+        Command::AutoFlow(Brush::Round, true),
+        Command::AutoFlow(Brush::Round, false),
+    ]);
+    let raw = rig
+        .paint
+        .readback_project_bytes(&rig.device, &rig.queue)
+        .unwrap();
+    let (mut meta, _) = crate::project::read_project_bytes(include_bytes!(
+        "../demos/studio-essentials-mixing-matrix.pigment"
+    ))
+    .unwrap();
+    meta.canvas_width = SIDE;
+    meta.canvas_height = SIDE;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flow.pigment");
+    crate::project::write_project(&path, meta, &raw).unwrap();
+    let (_, saved) = crate::project::read_project(&path).unwrap();
+    assert_eq!(&*saved, &raw);
+    let (enabled, ready) = crate::project::auto_flow_state(&saved);
+    assert!(!enabled[Brush::Round.index()] && enabled[Brush::Flat.index()]);
+    assert!(ready[Brush::Flat.index()] && ready[Brush::Round.index()]);
+    rig.canvas(&[Command::Initialize, Command::LoadProject(saved)]);
+    let (_, cleaned) = rig.state(&[
+        Command::Service(Brush::Flat, BrushService::Wipe(0.)),
+        Command::AutoFlow(Brush::Flat, true),
+    ]);
+    let load: [f32; 8] = values(&cleaned[..gpu::BRUSH_LOAD_BYTES])
+        .skip(1)
+        .take(3)
+        .fold([0.; 8], |mut total, lane| {
+            for i in 0..8 {
+                total[i] += lane[i];
+            }
+            total
+        });
+    assert!((load.iter().sum::<f32>() - 184_000.).abs() < 10.);
+    assert!((load[0] / load.iter().sum::<f32>() - recipe[0]).abs() < 0.0001);
+    assert!(load[6] == 0., "clean must remove picked-up red");
+    let diagnostics = rig.paint.sample_diagnostics(&rig.device, &rig.queue, 0, 0);
+    assert!(diagnostics.auto_flow[1] && !diagnostics.auto_flow[0]);
+    assert!((diagnostics.feed_recipes[1][0] - 0.35).abs() < 0.0001);
+}

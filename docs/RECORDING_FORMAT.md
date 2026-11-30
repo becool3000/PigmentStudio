@@ -181,3 +181,12 @@ Set `"mop_sweep": true` on a Soft Mop stroke to use the continuous swept radial 
 
 * `splatter`: Velocity- and whip-driven ballistic paint splatter (`brush`, `settings`: `{ viscosity, sling_throw, droplet_size, spray_density }`, optional `tile`, `samples`).
 * `gravity_step`: Coalesced GPU gravity simulation steps (`strength`, `viscosity`, `angle_deg`, `steps`).
+
+## Auto Flow
+Each oil brush remembers the last deliberately dipped supply independently. Enable or disable it through an event in a recording or the serve API apply command.
+
+~~~json
+{"type":"auto_flow","brush":"filbert","enabled":true}
+~~~
+
+Dip into a rack/custom jar, or use set_mix, to select the supply. Enabling Auto Flow primes available space and replenishes paint lost during oil transfer. Wet paint picked up from the canvas remains in the bristles. Disabling it retains the current load. No selected supply means no refill. A service wipe clears paint; reapplying auto_flow with enabled=true primes the saved supply immediately. The brush_state query reports the combined load, auto_flow and feed_recipe for each brush. Auto Flow state and supply recipes are preserved in new project files and GPU undo snapshots. Earlier project files open with Auto Flow off.

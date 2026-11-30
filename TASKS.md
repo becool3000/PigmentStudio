@@ -140,3 +140,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Show input trace save success/failure in the top toolbar area so F12 feedback is visible regardless of workbench scroll position.
 - [ ] User verification of pigment taps and scrollbar behavior with the physical pen.
 - Rack feedback validation: formatting, 9 pen tests and focused DX12 undo-history test passed. Release benchmark p95 1.81 ms at 120 Hz. Physical pen rack-scroll check pending.
+
+## Auto Flow
+- [x] Add an independent Auto Flow checkbox and supply swatch to each oil brush card, default off.
+- [x] Replenish the remembered supply on the GPU while retaining wet pickup and keeping reservoir capacity bounded. Clean Brush primes the remembered supply.
+- [x] Preserve toggles and supply in undo/project state, upgrade earlier project payloads with Auto Flow off, and expose recording/serve events and brush-state inspection.
+- [ ] User verification of continuous painting, contamination, clean, brush switching, pen targets and 100%/150% DPI.
+- Auto Flow validation: all 13 DX12 tests, custom-feed project save/reopen, older-project compatibility and workspace checks passed. CLI retained full blue supply after 160 long Flat strokes. Release 120 Hz benchmark p95 2.76 ms.

@@ -11,7 +11,7 @@ const SUBSTRATE_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 64;
 const INK_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 8;
 const REF_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 4;
 const SKETCH_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 4;
-const BRUSH_BYTES: u64 = 17 * 32 + 48;
+const BRUSH_BYTES: u64 = 17 * 32 + 48 + 6 * 48;
 const MAX_DABS: usize = 256;
 
 #[repr(C)]

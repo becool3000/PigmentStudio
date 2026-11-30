@@ -1204,6 +1204,10 @@ impl Studio {
             action: service.into(),
         });
         self.commands.push(Command::Service(self.brush, service));
+        self.workbench.session.feed_ready[self.brush.index()] = true;
+        if self.workbench.session.auto_flow[self.brush.index()] {
+            self.workbench.session.loads[self.brush.index()] = 1.0;
+        }
         self.paint.layers.active = gpu::ActiveLayer::Paint;
         self.ink_selected = false;
         self.workbench.sampling = false;
@@ -1239,6 +1243,16 @@ impl Studio {
             action: action.into(),
         });
         self.commands.push(Command::Service(self.brush, action));
+        if self.workbench.session.auto_flow[self.brush.index()] {
+            self.recording.events.push(RecordedEvent::AutoFlow {
+                brush: self.brush.into(),
+                enabled: true,
+            });
+            self.commands.push(Command::AutoFlow(self.brush, true));
+            if self.workbench.session.feed_ready[self.brush.index()] {
+                self.workbench.session.loads[self.brush.index()] = 1.0;
+            }
+        }
     }
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
@@ -1482,7 +1496,10 @@ impl Studio {
                 },
                 &mut self.commands,
             );
-            if !self.ink_selected && surface == Surface::Canvas {
+            if !self.ink_selected
+                && surface == Surface::Canvas
+                && !self.workbench.session.auto_flow[self.brush.index()]
+            {
                 let dabs = self.commands.len() - before;
                 if dabs > 0 {
                     let dep = (0.0008
@@ -1866,6 +1883,9 @@ impl Studio {
             self.set_canvas_dims(target_dims);
         }
         self.workbench.session.loads = meta.loads;
+        let (enabled, ready) = project::auto_flow_state(&bytes);
+        self.workbench.session.auto_flow = enabled;
+        self.workbench.session.feed_ready = ready;
         for (dst, src) in self.workbench.session.jars.iter_mut().zip(meta.jars.iter()) {
             *dst = *src;
         }
@@ -3506,7 +3526,12 @@ impl Studio {
     }
 
     fn brush_card(&mut self, ui: &mut egui::Ui, width: f32, brush: Brush, name: &str) {
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 46.), egui::Sense::click());
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 82.), egui::Sense::hover());
+        let response = ui.interact(
+            Rect::from_min_size(rect.min, egui::vec2(width, 43.)),
+            response.id.with("select"),
+            egui::Sense::click(),
+        );
         let selected = self.paint.layers.active == gpu::ActiveLayer::Paint
             && !self.ink_selected
             && self.brush == brush;
@@ -3573,6 +3598,54 @@ impl Studio {
             egui::FontId::proportional(11.),
             Color32::from_gray(190),
         );
+
+        let flow_rect = Rect::from_min_max(
+            rect.min + egui::vec2(7., 46.),
+            rect.max - egui::vec2(29., 2.),
+        );
+        let mut enabled = self.workbench.session.auto_flow[brush.index()];
+        if ui
+            .put(flow_rect, egui::Checkbox::new(&mut enabled, "Auto Flow"))
+            .changed()
+        {
+            self.end_stroke();
+            self.snapshot();
+            self.workbench.session.auto_flow[brush.index()] = enabled;
+            self.workbench_status = if enabled && !self.workbench.session.feed_ready[brush.index()]
+            {
+                format!("{name} · Auto Flow on. Dip to choose paint.")
+            } else {
+                format!("{name} · Auto Flow {}.", if enabled { "on" } else { "off" })
+            };
+            self.recording.events.push(RecordedEvent::AutoFlow {
+                brush: brush.into(),
+                enabled,
+            });
+            self.commands.push(Command::AutoFlow(brush, enabled));
+            if enabled && self.workbench.session.feed_ready[brush.index()] {
+                self.workbench.session.loads[brush.index()] = 1.0;
+            }
+        }
+        let feed_rect = Rect::from_min_size(
+            rect.right_bottom() - egui::vec2(25., 23.),
+            egui::vec2(16., 16.),
+        );
+        if self.workbench.session.feed_ready[brush.index()] {
+            ui.painter().image(
+                self.texture_id,
+                feed_rect,
+                gpu::atlas_uv_dims(
+                    [532 + brush.index() as u32, self.paint.dims.height, 1, 1],
+                    self.paint.dims,
+                ),
+                Color32::WHITE,
+            );
+            ui.allocate_rect(feed_rect, egui::Sense::hover())
+                .on_hover_text("Auto Flow supply color");
+        } else {
+            ui.allocate_rect(feed_rect, egui::Sense::hover())
+                .on_hover_text("Dip to choose paint");
+        }
 
         if response
             .on_hover_text(format!("{name} · {load_pct}% loaded"))
