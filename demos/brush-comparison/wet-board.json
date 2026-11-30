@@ -1,0 +1,723 @@
+{
+  "format": "pigment-studio-recording-v3",
+  "canvas_width": 480,
+  "canvas_height": 256,
+  "events": [
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 60,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 31,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 31,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 31,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 31,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 60,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 62,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 62,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 62,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 62,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0.23,
+        0,
+        0,
+        0.56,
+        0,
+        0.17,
+        0.04,
+        0
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 60,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 91,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 91,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 91,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 91,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0.23,
+        0,
+        0,
+        0.56,
+        0,
+        0.17,
+        0.04,
+        0
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 60,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 126,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 126,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 126,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 126,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "flat",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "flat",
+      "diameter": 53,
+      "auto_follow": true,
+      "bristle_sweep": true,
+      "samples": [
+        {
+          "x": 189,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 189,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 189,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 189,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "flat",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "flat",
+      "diameter": 53,
+      "auto_follow": true,
+      "bristle_sweep": true,
+      "samples": [
+        {
+          "x": 215,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 215,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 215,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 215,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "flat",
+      "recipe": [
+        0.23,
+        0,
+        0,
+        0.56,
+        0,
+        0.17,
+        0.04,
+        0
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "flat",
+      "diameter": 53,
+      "auto_follow": true,
+      "bristle_sweep": true,
+      "samples": [
+        {
+          "x": 262,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 262,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 262,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 262,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "flat",
+      "recipe": [
+        0.23,
+        0,
+        0,
+        0.56,
+        0,
+        0.17,
+        0.04,
+        0
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "flat",
+      "diameter": 53,
+      "auto_follow": true,
+      "bristle_sweep": true,
+      "samples": [
+        {
+          "x": 288,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 288,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 288,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 288,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 52,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 344,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 344,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 344,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 344,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 52,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 374,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 374,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 374,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 374,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 52,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 404,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 404,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 404,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 404,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 52,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 434,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 434,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 434,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 434,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0,
+        0.1,
+        0,
+        0.56,
+        0.33,
+        0,
+        0,
+        0.01
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 52,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 459,
+          "y": 38,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 459,
+          "y": 100,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 459,
+          "y": 161,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 459,
+          "y": 219,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "set_mix",
+      "brush": "filbert",
+      "recipe": [
+        0.23,
+        0,
+        0,
+        0.56,
+        0,
+        0.17,
+        0.04,
+        0
+      ],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "filbert",
+      "diameter": 25,
+      "auto_follow": true,
+      "filbert_sweep": true,
+      "samples": [
+        {
+          "x": 341,
+          "y": 173,
+          "pressure": 0.88,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 351,
+          "y": 148,
+          "pressure": 0.88,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 366,
+          "y": 130,
+          "pressure": 0.88,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 386,
+          "y": 123,
+          "pressure": 0.88,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 405,
+          "y": 128,
+          "pressure": 0.88,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 419,
+          "y": 145,
+          "pressure": 0.88,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 426,
+          "y": 167,
+          "pressure": 0.88,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 438,
+          "y": 182,
+          "pressure": 0.88,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 456,
+          "y": 188,
+          "pressure": 0.88,
+          "timestamp_ms": 144
+        }
+      ]
+    }
+  ]
+}

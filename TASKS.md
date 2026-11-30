@@ -153,3 +153,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Save changed row bands on first write, with separate brush state and wet ink timing.
 - [x] Cover repeated undo and wrapped, overlapping strokes on square, wide, tall and 4K canvases in the DX12 regression.
 - Validation: 15 DX12 tests passed. The focused undo regression passed again after limiting redraws to restored rows. The release benchmark reported 4.63 ms p95 with 1,174 paint frames from 1,200 samples. Physical pen and 100%/150% DPI checks remain.
+
+## Wet brush comparisons, phase 1
+
+- [x] Add a headless comparison command that starts each candidate from the same recorded wet paint and exports matched crop PNGs.
+- [x] Bundle soft transition, hard edge, and curved stroke examples with clean Soft Mop and one-dip Filbert passes.
+- [x] Add a DX12 regression for candidate isolation, repeatability, crop dimensions, and base recording preservation.
+- Validation: three focused DX12 tests passed. The CLI produced nine crops, matched the standard color export pixel for pixel in the controls, and protected existing outputs. The release 120 Hz benchmark measured 1.62 ms p95.

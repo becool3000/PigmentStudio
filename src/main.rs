@@ -2,6 +2,7 @@
 
 mod audio;
 mod benchmark;
+mod brush_compare;
 mod cabinet;
 mod gpu;
 mod notes;
@@ -223,6 +224,18 @@ fn main() -> std::process::ExitCode {
     if args.iter().any(|arg| arg == "--serve") {
         if let Err(err) = serve::run_stdio() {
             eprintln!("Serve failed: {err}");
+            return std::process::ExitCode::FAILURE;
+        }
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    if let Some(pos) = args.iter().position(|arg| arg == "--compare-brushes") {
+        let (Some(manifest), Some(out)) = (args.get(pos + 1), args.get(pos + 2)) else {
+            eprintln!("Usage: --compare-brushes <manifest.json> <new-output-directory>");
+            return std::process::ExitCode::FAILURE;
+        };
+        if let Err(err) = brush_compare::run(&PathBuf::from(manifest), &PathBuf::from(out)) {
+            eprintln!("Brush comparison failed: {err}");
             return std::process::ExitCode::FAILURE;
         }
         return std::process::ExitCode::SUCCESS;

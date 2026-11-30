@@ -720,17 +720,14 @@ fn render_one(
     Ok(events)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn render_modes_on_gpu(
+pub(crate) fn replay_on_gpu(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     paint: &mut PaintGpu,
     recording: &Recording,
     base_dir: Option<&Path>,
     underlayer_override: Option<&Path>,
-    out_path: &Path,
-    modes: &[(String, ExportKind)],
-) -> Result<(usize, Vec<(String, std::path::PathBuf)>), String> {
+) -> Result<(), String> {
     let dims = match (recording.canvas_width, recording.canvas_height) {
         (Some(w), Some(h)) => gpu::CanvasDims::new(w, h),
         _ => gpu::CanvasDims::default(),
@@ -777,7 +774,28 @@ pub(crate) fn render_modes_on_gpu(
         paint.encode(device, queue, &mut encoder, &[Command::AdvanceInk]);
         queue.submit([encoder.finish()]);
     }
+    Ok(())
+}
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_modes_on_gpu(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    paint: &mut PaintGpu,
+    recording: &Recording,
+    base_dir: Option<&Path>,
+    underlayer_override: Option<&Path>,
+    out_path: &Path,
+    modes: &[(String, ExportKind)],
+) -> Result<(usize, Vec<(String, std::path::PathBuf)>), String> {
+    replay_on_gpu(
+        device,
+        queue,
+        paint,
+        recording,
+        base_dir,
+        underlayer_override,
+    )?;
     let mut outputs = Vec::with_capacity(modes.len());
     let multi = modes.len() > 1;
     if out_path

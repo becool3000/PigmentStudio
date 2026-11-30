@@ -67,6 +67,18 @@ Each job may specify its own `"recording"`, or inherit `"shared_recording"`. Pat
 
 ---
 
+## Wet Brush Comparison
+
+```powershell
+target/release/pigment-studio-ink.exe --compare-brushes demos/brush-comparison/compare.json brush-results
+```
+
+The bundled board has a soft transition, a hard edge, and a curved stroke. It compares a clean Soft Mop and a one-dip Filbert over the same wet paint. Each region exports one `<region>--before.png` control and one `<region>--after-<candidate>.png` per pass. Use a new output directory whose parent already exists.
+
+For your own comparison, use the bundled manifest as a template. Its format is `pigment-studio-brush-comparison-v1`. The `base` field points to a recording relative to the manifest. Each `regions` entry contains `name`, `x`, `y`, `width`, and `height` in canvas pixels. Use names made of lowercase ASCII letters or digits with single hyphens between words, up to 48 characters. Each `candidates` entry contains a unique `name` and an `events` array of oil canvas strokes and optional `set_mix`, `service`, or `auto_flow` events. An empty event array produces a control copy.
+
+Each pass replays the full base recording with the same canvas dimensions, lighting, and wet paint before adding its candidate events. Write candidate events using the v3 recording fields. Paths inside the base recording resolve relative to the base file. Cropping happens after painting, so paint outside the crop still participates in pickup and transfer. The command writes sRGB PNGs and leaves the input files intact. If an export fails partway through, earlier PNGs remain in the output directory.
+
 ## Tube Indices (`load` / `dip` `tube: 0..7`)
 
 | `tube` | Pigment | Code | Role |

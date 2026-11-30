@@ -59,3 +59,7 @@ Auto Flow is independent for each of the six oil brushes and defaults off. A del
 
 ## Desktop undo storage, phase 2
 User confirmed phase 1. Each undo step saves brush state and the wet ink timer at its start, then copies four-row GPU bands before their first write. The capture follows the affected paint, ink, sketch, or dried layers and splits at a seamless wrap. Broad operations can still save an entire affected layer. History retains the 8/4/2 step limits and does not require GPU readback or recording playback.
+
+## Wet brush comparisons, phase 1
+
+The comparison CLI reuses full-canvas recording replay for each candidate so wet pigment, brush loads, and lighting start from the same state. Candidate events apply before PNG cropping, with all surrounding wet paint available to the brush. The command accepts a base recording and writes to a new directory. This gives brush experiments a repeatable control without adding simulation work to desktop input.
