@@ -2,6 +2,18 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
+## [0.3.3] - 2026-11-30
+
+### Added
+- **`[` / `]` Brush Size Hotkeys & Live Cursor Ring:** Proportionally resize the active brush (`4..=300 px` oil, `4..=128 px` Splatter droplets, `2..=48 px` Charcoal) from the keyboard, with a live zoom-scaled dual-contrast cursor ring over the canvas.
+- **`File → Open Demo` Submenu:** One-click access to both **Studio Essentials Mixing Matrix (1024×1024)** and **4K UHD Mixing Matrix (3840×2160)**.
+- **FPS HUD Preset & Gravity Readout:** Displays the active Splatter preset name and Gravity status in the viewport performance HUD.
+- **Recording Format `v3` & Gravity Step Recording:** Live Gravity Drip steps are coalesced and saved as `gravity_step` events; `v1` and `v2` recordings automatically upgrade with `legacy_sweep: true` for exact quadrature parity. Updated [docs/recording-v1.schema.json](docs/recording-v1.schema.json) and [docs/RECORDING_FORMAT.md](docs/RECORDING_FORMAT.md).
+
+### Fixed
+- **Pen-Lift Puddle Fix:** Enabled swept-capsule mode for **Soft Mop** in `Studio::start_stroke` and ignored stationary pressure drops (`sample.pressure < pressure_at_dab`) so lifting a stylus off a drawing pad stops cleanly without stamping a puddle.
+- **`--serve` & `--batch` Multi-Resolution Fixes:** Fixed `replay_from` checkpoint byte size, `InspectPixel` bounds, and `import_underlayer` sizing for non-`1024×1024` canvases; added recording rollback on failed edits; and reset omitted canvas sizes back to `1024×1024` instead of inheriting the previous job's dimensions.
+
 ## [0.3.2] - 2026-11-27
 
 ### Added
