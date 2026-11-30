@@ -870,6 +870,7 @@ struct Studio {
     active_stroke_samples: Vec<RecordedSample>,
     undo_marks: Vec<usize>,
     gpu_undo_depth: usize,
+    restoring_undo: bool,
     current_project: Option<PathBuf>,
     export_path: Option<PendingExport>,
     exporting: Option<ExportResult>,
@@ -1024,6 +1025,7 @@ impl Studio {
             active_stroke_samples: Vec::new(),
             undo_marks: Vec::new(),
             gpu_undo_depth: 0,
+            restoring_undo: false,
             current_project: None,
             export_path: None,
             exporting: None,
@@ -1108,35 +1110,50 @@ impl Studio {
         }
     }
 
+    fn reset_history(&mut self) {
+        self.end_stroke();
+        self.reset_pen();
+        self.pan_drag = None;
+        self.rag_gesture = None;
+        self.replay_queue.clear();
+        self.commands.clear();
+        self.undo_marks.clear();
+        self.workbench.history.clear();
+        self.gpu_undo_depth = 0;
+        self.restoring_undo = false;
+        self.placement_pending = false;
+        self.placement_result = None;
+        self.paint.clear_undo_history();
+    }
+
     fn snapshot(&mut self) {
-        if self.undo_marks.len() == workbench::MAX_UNDO {
+        let limit = self.paint.dims.max_history();
+        if self.undo_marks.len() == limit {
             self.undo_marks.remove(0);
+            self.workbench.history.pop_front();
         }
         self.undo_marks.push(self.recording.events.len());
-        self.gpu_undo_depth = (self.gpu_undo_depth + 1).min(gpu::HISTORY);
+        self.gpu_undo_depth = (self.gpu_undo_depth + 1).min(limit);
         self.workbench.snapshot();
         self.commands.push(Command::Snapshot);
     }
 
     fn perform_undo(&mut self) {
         self.end_stroke();
+        self.reset_pen();
+        self.rag_gesture = None;
+        if self.restoring_undo || self.gpu_undo_depth == 0 || !self.replay_queue.is_empty() {
+            return;
+        }
         if !self.workbench.undo() {
             return;
         }
         if let Some(mark) = self.undo_marks.pop() {
             self.recording.events.truncate(mark);
         }
-        if self.gpu_undo_depth > 0 {
-            self.gpu_undo_depth -= 1;
-            self.commands.push(Command::Undo);
-        } else {
-            self.commands.push(Command::Initialize);
-            recording::equip_cabinet(&mut self.commands);
-            let mut tile_state = false;
-            let replayed = recording::compile_events(&self.recording.events, &mut tile_state);
-            self.paint.tile = tile_state;
-            self.commands.extend(replayed);
-        }
+        self.gpu_undo_depth -= 1;
+        self.commands.push(Command::Undo);
+        self.restoring_undo = true;
     }
 
     fn place_tubes(&mut self, tubes: [u32; 4]) {
@@ -1226,6 +1243,9 @@ impl Studio {
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
         if pressure <= 0.0 {
+            return;
+        }
+        if self.restoring_undo || !self.replay_queue.is_empty() {
             return;
         }
         if self.pan_drag.is_some()
@@ -1553,6 +1573,10 @@ impl Studio {
     }
 
     fn drain_pen(&mut self) -> bool {
+        if self.restoring_undo {
+            self.pen.reset_contact();
+            return false;
+        }
         if self.pen_waits_for_ui {
             return false;
         }
@@ -1704,7 +1728,10 @@ impl Studio {
     }
 
     fn set_canvas_dims(&mut self, dims: gpu::CanvasDims) {
-        self.end_stroke();
+        self.reset_history();
+        self.recording = Recording::default();
+        self.current_project = None;
+        self.workbench.session = workbench::Session::default();
         self.paint.resize_canvas(dims);
         let view = self.paint.display_view();
         self.renderer.update_egui_texture_from_wgpu_texture(
@@ -1796,7 +1823,7 @@ impl Studio {
         current_project: Option<PathBuf>,
         status: String,
     ) {
-        self.snapshot();
+        self.reset_history();
         let target_dims = gpu::CanvasDims::new(meta.canvas_width, meta.canvas_height);
         if self.paint.dims != target_dims {
             self.set_canvas_dims(target_dims);
@@ -2015,10 +2042,16 @@ impl Studio {
     }
 
     fn layout(&mut self, ctx: &egui::Context) {
+        if self.restoring_undo {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.centered_and_justified(|ui| ui.label("Restoring painting…"));
+            });
+            return;
+        }
         let prev_lighting = self.workbench.lighting;
         egui::TopBottomPanel::top("tools").show(ctx, |ui| {
             let typing = ctx.wants_keyboard_input();
-            let can_undo = !self.placement_pending && !self.workbench.history.is_empty();
+            let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
             let can_export = self.exporting.is_none() && self.export_path.is_none();
 
             let undo_shortcut = !typing
@@ -2142,7 +2175,7 @@ impl Studio {
             egui::menu::bar(ui, |ui| {
                 ui.menu_button("File", |ui| {
                     if ui.button("New Canvas").clicked() {
-                        self.clear_paint_canvas();
+                        self.set_canvas_dims(self.paint.dims);
                         ui.close_menu();
                     }
                     ui.separator();
@@ -2276,7 +2309,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Edit", |ui| {
-                    let undo_label = format!("Undo ({})\tCtrl+Z", self.workbench.history.len());
+                    let undo_label = format!("Undo ({})\tCtrl+Z", self.gpu_undo_depth);
                     if ui
                         .add_enabled(can_undo, egui::Button::new(undo_label))
                         .clicked()
@@ -2534,9 +2567,9 @@ impl Studio {
                 if ui
                     .add_enabled(
                         can_undo,
-                        egui::Button::new(format!("Undo ({})", self.workbench.history.len())),
+                        egui::Button::new(format!("Undo ({})", self.gpu_undo_depth)),
                     )
-                    .on_hover_text("Undo last action, up to 64 steps (Ctrl+Z)")
+                    .on_hover_text("Undo an available GPU snapshot (Ctrl+Z)")
                     .clicked()
                 {
                     self.perform_undo();
@@ -2614,7 +2647,7 @@ impl Studio {
                         .spacing([20.0, 6.0])
                         .show(ui, |ui| {
                             for (key, desc) in [
-                                ("Ctrl+Z", "Undo (up to 64 steps)"),
+                                ("Ctrl+Z", "Undo (available snapshots)"),
                                 ("Ctrl+O", "Open .pigment project"),
                                 ("Ctrl+S / Ctrl+Shift+S", "Save / Save As .pigment project"),
                                 ("Ctrl+D", "Dry wet paint onto substrate"),
@@ -4104,6 +4137,11 @@ impl Studio {
             &self.commands[..self.commands.len().min(MAX_COMMANDS)],
         );
         self.commands.drain(..count);
+        if self.restoring_undo && self.commands.is_empty() {
+            self.reset_pen();
+            self.restoring_undo = false;
+            self.window.request_redraw();
+        }
         let placement =
             checked_palette.then(|| self.paint.placement_readback(&self.device, &mut encoder));
         let export = if self.commands.is_empty() {

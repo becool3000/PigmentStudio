@@ -107,3 +107,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Remove the separately rendered brush circle so the native canvas crosshair follows mouse and Windows pen cursor directly.
 - Cursor removal verified with formatting, 10 sequential DX12 tests, and the 120 Hz benchmark (p95 2.33 ms). Initial parallel suite had GPU memory exhaustion; pen hover and lift tests passed. Hands-on mouse and stylus checks at 100% and 150% DPI remain.
 - [x] Native hover dot with light center and dark rim, hidden during painting. User verified mouse/stylus behavior.
+
+## Undo reliability phase 1
+- [x] Bound desktop undo bookkeeping and available-step labels to the GPU canvas history capacity (8/4/2 snapshots).
+- [x] Reset CPU/GPU undo history, queued input, replay commands and recording on New Canvas and resizing. Opening a project starts a fresh undo history.
+- [x] Clear pen contact before undo and gate painting during queued restoration. Remove synchronous deep replay from ordinary desktop undo.
+- [ ] User validation on square, wide, tall and 4K canvases with mouse and stylus at 100%/150% DPI. Phase 2 waits for this check.
+- Validation: 3 pen-contact tests, 5 undo-focused tests and 11 sequential DX12 tests passed. Release benchmark p95 2.36 ms over 1,200 samples at 120 Hz. Mouse/stylus and display scaling validation awaits the user.

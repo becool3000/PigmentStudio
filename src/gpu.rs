@@ -1183,6 +1183,13 @@ impl PaintGpu {
         self.layers.has_reference = false;
     }
 
+    pub fn clear_undo_history(&mut self) {
+        self.history.clear();
+        self.ink_history = [None; HISTORY];
+        self.next_snapshot = 0;
+        self.snapshots = 0;
+    }
+
     pub fn display_view(&mut self) -> wgpu::TextureView {
         // An sRGB sampling texture decodes the stored bytes for egui. Some DX12
         // drivers reject reinterpreting the UAV as sRGB, so keep the UAV and SRV separate.

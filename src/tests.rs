@@ -4475,3 +4475,31 @@ fn test_v032_review_fixes_serve_dims_legacy_sweep_and_gravity() {
     let px = session.handle_request(serve::ServeRequest::InspectPixel { x: 900, y: 900 });
     assert_eq!(px.data.unwrap()["x"].as_u64().unwrap(), 900);
 }
+#[test]
+fn undo_limits_follow_canvas_dimensions() {
+    for (width, height, expected) in [
+        (1024, 1024, 8),
+        (1397, 350, 8),
+        (350, 1397, 8),
+        (2048, 1536, 4),
+        (3840, 2160, 2),
+    ] {
+        assert_eq!(gpu::CanvasDims::new(width, height).max_history(), expected);
+    }
+}
+
+#[test]
+fn dx12_clearing_undo_history_prevents_old_canvas_restores() {
+    let mut rig = Rig::new();
+    rig.canvas(&[Command::Initialize, Command::Snapshot]);
+    assert!(rig.paint.can_undo());
+    rig.paint.clear_undo_history();
+    assert!(!rig.paint.can_undo());
+    let expected = rig.canvas(&[Command::Initialize]);
+    let after = rig.canvas(&[Command::Undo]);
+    assert_eq!(expected, after);
+    rig.canvas(&[Command::Snapshot]);
+    assert!(rig.paint.can_undo());
+    rig.canvas(&[Command::Undo]);
+    assert!(!rig.paint.can_undo());
+}

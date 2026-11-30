@@ -41,3 +41,6 @@
 | Accepted | Sweep the Fan's spreading bristle tufts. | Interpolate the three paint lanes during turns. Light pressure separates the nine tufts, and firmer pressure makes them overlap. New desktop strokes store `fan_sweep` for backward-compatible replay. |
 | Deferred | 3D Studio Loft environment with camera pivot to furniture/cabinet. | Envisioned for a future major release; keeping current focus on 2D high-performance canvas/palette simulation while preserving physical atelier realism. |
 | Deferred | Session file persistence format (`.pigment`). | Direct PNG export satisfies v0.1 export needs; persistent session files will be designed after workflow feedback. |
+
+## Desktop undo reliability, phase 1
+The desktop undo stack is bounded to the GPU snapshots retained for its canvas dimensions. Older actions expire rather than invoking a full recording rebuild on the UI thread. New Canvas, resizing and project opening establish a new history boundary. Stroke-region storage and recording controls are deferred to phase 2 and later.
