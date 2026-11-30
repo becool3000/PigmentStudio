@@ -2661,33 +2661,6 @@ impl Studio {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 } else if ui.rect_contains_pointer(canvas.intersect(room)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                    if let Some(hover) = ctx.pointer_hover_pos() {
-                        let diameter = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
-                            self.charcoal_size
-                        } else if self.splatter_selected {
-                            self.splatter.droplet_size
-                        } else if self.ink_selected {
-                            12.0
-                        } else {
-                            self.workbench.sizes[self.brush.size_index()]
-                        };
-                        let px_per_canvas = canvas.width() / self.paint.dims.width.max(1) as f32;
-                        let r = (diameter * 0.5 * px_per_canvas).max(2.0);
-                        let painter = ui.painter().with_clip_rect(room);
-                        painter.circle_stroke(
-                            hover,
-                            r + 0.75,
-                            egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 0, 0, 140)),
-                        );
-                        painter.circle_stroke(
-                            hover,
-                            r,
-                            egui::Stroke::new(
-                                1.1,
-                                Color32::from_rgba_unmultiplied(245, 248, 255, 210),
-                            ),
-                        );
-                    }
                 }
                 let note_popup_rect = self.draw_note_pins(ui, room, canvas);
                 if let Some(nr) = note_popup_rect {

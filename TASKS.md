@@ -103,3 +103,6 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Reachable underlayer import: expose `ImportUnderlayer` in `File → Import Dried Underlayer…`, support `underlayer_path` in `pigment-studio-recording-v1` JSON, and add `--underlayer <img.png>` to the `--render` CLI (keeping `ImportUnderlayer` active in non-test builds) for headless glazing over 3D renders.
 - [x] Deterministic batch rendering: add `--batch <manifest.json>` (or multi-frame CLI) reusing one DX12 `PaintGpu` instance across many recordings or per-frame underlayer PNGs with deterministic reset (`Command::Initialize`) between frames.
 - [x] Documented recording format: publish a formal JSON Schema for `pigment-studio-recording-v1` plus a reference table of `tube` indices (`0..7`), `dip_rack` cabinet slots (`0..19`), and brush profiles so agents can author strokes from scratch.
+
+- [x] Remove the separately rendered brush circle so the native canvas crosshair follows mouse and Windows pen cursor directly.
+- Cursor removal verified with formatting, 10 sequential DX12 tests, and the 120 Hz benchmark (p95 2.33 ms). Initial parallel suite had GPU memory exhaustion; pen hover and lift tests passed. Hands-on mouse and stylus checks at 100% and 150% DPI remain.
