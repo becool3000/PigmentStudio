@@ -4622,3 +4622,40 @@ fn dx12_auto_flow_project_roundtrip_clean_and_custom_feed() {
     assert!(diagnostics.auto_flow[1] && !diagnostics.auto_flow[0]);
     assert!((diagnostics.feed_recipes[1][0] - 0.35).abs() < 0.0001);
 }
+
+#[test]
+fn dx12_sparse_undo_restores_overlapping_and_wrapped_strokes() {
+    let mut rig = Rig::new();
+    for (width, height) in [(1024, 1024), (1397, 351), (351, 1397), (3840, 2160)] {
+        let dims = gpu::CanvasDims::new(width, height);
+        rig.paint.resize_canvas(dims);
+        let before = rig.canvas(&[
+            Command::Initialize,
+            Command::Service(Brush::Round, BrushService::Dip(1)),
+            Command::AutoFlow(Brush::Round, true),
+        ]);
+        let mark = |y| {
+            Command::Dab(Dab::new_tiled_dims(
+                egui::pos2(3., y),
+                12.,
+                0.8,
+                Surface::Canvas,
+                Brush::Round,
+                0.,
+                true,
+                dims,
+            ))
+        };
+        rig.canvas(&[Command::Snapshot, mark(2.)]);
+        let bytes = rig.paint.undo_payload_bytes();
+        let first = rig.canvas(&[mark(2.)]);
+        assert_eq!(rig.paint.undo_payload_bytes(), bytes);
+        assert!(bytes < dims.paint_bytes() / 8);
+        assert!(first != before);
+        let second = rig.canvas(&[Command::Snapshot, mark(8.)]);
+        assert!(second != first);
+        assert!(rig.canvas(&[Command::Undo]) == first);
+        assert!(rig.canvas(&[Command::Undo]) == before);
+        assert!(!rig.paint.can_undo());
+    }
+}

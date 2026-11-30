@@ -148,3 +148,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [ ] User verification of continuous painting, contamination, clean, brush switching, pen targets and 100%/150% DPI.
 - Auto Flow validation: all 13 DX12 tests, custom-feed project save/reopen, older-project compatibility and workspace checks passed. CLI retained full blue supply after 160 long Flat strokes. Release 120 Hz benchmark p95 2.76 ms.
 - Desktop UI verified checkbox clicks, supply swatches, independent Round/Flat loads and undo of supply/toggle. Clear stale supply prompts on dip and undo. Physical stylus and DPI checks remain for user validation.
+
+## Desktop undo storage, phase 2
+- [x] Save changed row bands on first write, with separate brush state and wet ink timing.
+- [x] Cover repeated undo and wrapped, overlapping strokes on square, wide, tall and 4K canvases in the DX12 regression.
+- Validation: 15 DX12 tests passed. The focused undo regression passed again after limiting redraws to restored rows. The release benchmark reported 4.63 ms p95 with 1,174 paint frames from 1,200 samples. Physical pen and 100%/150% DPI checks remain.

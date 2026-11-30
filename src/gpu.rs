@@ -733,12 +733,37 @@ struct WetInk {
     remaining: u32,
 }
 
+// Save each band before its first write in an undo step. A band is contiguous
+// in the storage buffer even when the canvas has an odd width.
+const UNDO_BAND_ROWS: u32 = 4;
+
+#[derive(Clone, Copy)]
+enum UndoLayer {
+    Paint,
+    Ink,
+    Dry,
+    Substrate,
+    Sketch,
+}
+
+struct UndoBand {
+    layer: UndoLayer,
+    offset: u64,
+    data: wgpu::Buffer,
+}
+
+struct UndoStep {
+    ink: Option<WetInk>,
+    state: wgpu::Buffer,
+    saved: [Vec<bool>; 5],
+    bands: Vec<UndoBand>,
+}
+
 pub struct PaintGpu {
     pub dims: CanvasDims,
     bind_layout: wgpu::BindGroupLayout,
     bands: wgpu::Buffer,
     ink: Option<WetInk>,
-    ink_history: [Option<WetInk>; HISTORY],
     ink_canvas: wgpu::Buffer,
     flow_ink: wgpu::ComputePipeline,
     flow_paint: wgpu::ComputePipeline,
@@ -749,9 +774,7 @@ pub struct PaintGpu {
     sketch_canvas: wgpu::Buffer,
     state: wgpu::Buffer,
     device: wgpu::Device,
-    history: Vec<wgpu::Buffer>,
-    next_snapshot: usize,
-    snapshots: usize,
+    history: std::collections::VecDeque<UndoStep>,
     uniforms: wgpu::Buffer,
     stride: usize,
     bindings: wgpu::BindGroup,
@@ -826,7 +849,7 @@ impl PaintGpu {
             dims.dry_bytes(),
             BufferUsage::STORAGE,
         );
-        let history = Vec::with_capacity(HISTORY);
+        let history = std::collections::VecDeque::with_capacity(HISTORY);
         let mut init_state = vec![0u8; BRUSH_BYTES as usize];
         init_state[580..592].copy_from_slice(bytemuck::cast_slice(&[
             dims.width,
@@ -996,15 +1019,12 @@ impl PaintGpu {
             reference_layer,
             sketch_canvas,
             ink: None,
-            ink_history: [None; HISTORY],
             ink_canvas,
             flow_ink: pipeline("flow_ink"),
             flow_paint: pipeline("flow_paint"),
             state,
             device: device.clone(),
             history,
-            next_snapshot: 0,
-            snapshots: 0,
             uniforms,
             stride,
             bindings,
@@ -1178,18 +1198,12 @@ impl PaintGpu {
         self.bindings = bindings;
         self.display_atlas = None;
         self.ink = None;
-        self.ink_history = [None; HISTORY];
         self.history.clear();
-        self.next_snapshot = 0;
-        self.snapshots = 0;
         self.layers.has_reference = false;
     }
 
     pub fn clear_undo_history(&mut self) {
         self.history.clear();
-        self.ink_history = [None; HISTORY];
-        self.next_snapshot = 0;
-        self.snapshots = 0;
     }
 
     pub fn display_view(&mut self) -> wgpu::TextureView {
@@ -1239,80 +1253,143 @@ impl PaintGpu {
         }
     }
 
+    #[cfg(test)]
     pub fn can_undo(&self) -> bool {
-        self.snapshots > 0
+        !self.history.is_empty()
     }
 
     pub fn ink_is_wet(&self) -> bool {
         self.ink.is_some()
     }
 
+    #[cfg(test)]
+    pub fn undo_payload_bytes(&self) -> u64 {
+        self.history
+            .iter()
+            .map(|step| {
+                step.state.size() + step.bands.iter().map(|band| band.data.size()).sum::<u64>()
+            })
+            .sum()
+    }
+
     fn snapshot(&mut self, encoder: &mut wgpu::CommandEncoder) {
-        let paint_bytes = self.dims.paint_bytes();
-        let ink_bytes = self.dims.ink_bytes();
-        let dry_bytes = self.dims.dry_bytes();
-        let sub_bytes = self.dims.substrate_bytes();
-        let sketch_bytes = self.dims.sketch_bytes();
-        if self.history.len() <= self.next_snapshot {
-            self.history
-                .push(self.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Undo snapshot"),
-                    size: paint_bytes
-                        + BRUSH_BYTES
-                        + ink_bytes
-                        + dry_bytes
-                        + sub_bytes
-                        + sketch_bytes,
-                    usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+        if self.history.len() == self.dims.max_history() {
+            self.history.pop_front();
         }
-        self.ink_history[self.next_snapshot] = self.ink;
-        encoder.copy_buffer_to_buffer(
-            &self.canvas,
-            0,
-            &self.history[self.next_snapshot],
-            0,
-            paint_bytes,
-        );
-        encoder.copy_buffer_to_buffer(
-            &self.state,
-            0,
-            &self.history[self.next_snapshot],
-            paint_bytes,
-            BRUSH_BYTES,
-        );
-        encoder.copy_buffer_to_buffer(
-            &self.ink_canvas,
-            0,
-            &self.history[self.next_snapshot],
-            paint_bytes + BRUSH_BYTES,
-            ink_bytes,
-        );
-        encoder.copy_buffer_to_buffer(
-            &self.dry_canvas,
-            0,
-            &self.history[self.next_snapshot],
-            paint_bytes + BRUSH_BYTES + ink_bytes,
-            dry_bytes,
-        );
-        encoder.copy_buffer_to_buffer(
-            &self.dry_substrate,
-            0,
-            &self.history[self.next_snapshot],
-            paint_bytes + BRUSH_BYTES + ink_bytes + dry_bytes,
-            sub_bytes,
-        );
-        encoder.copy_buffer_to_buffer(
-            &self.sketch_canvas,
-            0,
-            &self.history[self.next_snapshot],
-            paint_bytes + BRUSH_BYTES + ink_bytes + dry_bytes + sub_bytes,
-            sketch_bytes,
-        );
-        let max_hist = self.dims.max_history();
-        self.next_snapshot = (self.next_snapshot + 1) % max_hist;
-        self.snapshots = (self.snapshots + 1).min(max_hist);
+        let state = self.undo_buffer(BRUSH_BYTES);
+        encoder.copy_buffer_to_buffer(&self.state, 0, &state, 0, BRUSH_BYTES);
+        self.history.push_back(UndoStep {
+            ink: self.ink,
+            state,
+            saved: Default::default(),
+            bands: Vec::new(),
+        });
+    }
+
+    fn undo_buffer(&self, size: u64) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Undo data"),
+            size,
+            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    fn undo_surface(&self, layer: UndoLayer) -> (&wgpu::Buffer, u32, u64) {
+        let dims = self.dims;
+        let width = u64::from(dims.width);
+        match layer {
+            UndoLayer::Paint => (
+                &self.canvas,
+                dims.atlas_height(),
+                u64::from(dims.atlas_width()) * 32,
+            ),
+            UndoLayer::Ink => (&self.ink_canvas, dims.height, width * 8),
+            UndoLayer::Dry => (&self.dry_canvas, dims.height, width * 32),
+            UndoLayer::Substrate => (&self.dry_substrate, dims.height, width * 64),
+            UndoLayer::Sketch => (&self.sketch_canvas, dims.height, width * 4),
+        }
+    }
+
+    fn save_undo_rows(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        layer: UndoLayer,
+        y: u32,
+        height: u32,
+    ) {
+        let (_, rows, row_bytes) = self.undo_surface(layer);
+        let end = y.saturating_add(height).min(rows);
+        if y >= end {
+            return;
+        }
+        let Some(step) = self.history.back_mut() else {
+            return;
+        };
+        let saved = &mut step.saved[layer as usize];
+        saved.resize(rows.div_ceil(UNDO_BAND_ROWS) as usize, false);
+        let first = (y / UNDO_BAND_ROWS) as usize;
+        let last = end.div_ceil(UNDO_BAND_ROWS) as usize;
+        let mut runs = Vec::new();
+        let mut band = first;
+        while band < last {
+            if saved[band] {
+                band += 1;
+                continue;
+            }
+            let start = band;
+            while band < last && !saved[band] {
+                saved[band] = true;
+                band += 1;
+            }
+            runs.push((
+                start as u32 * UNDO_BAND_ROWS,
+                (band as u32 * UNDO_BAND_ROWS).min(rows),
+            ));
+        }
+        for (start, end) in runs {
+            let offset = u64::from(start) * row_bytes;
+            let data = self.undo_buffer(u64::from(end - start) * row_bytes);
+            encoder.copy_buffer_to_buffer(
+                self.undo_surface(layer).0,
+                offset,
+                &data,
+                0,
+                data.size(),
+            );
+            self.history.back_mut().unwrap().bands.push(UndoBand {
+                layer,
+                offset,
+                data,
+            });
+        }
+    }
+
+    fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
+        use UndoLayer::*;
+        let layers: &[UndoLayer] = match dab.mode[0] {
+            0 | 2 | 3 | 7 | 13 | 18 => &[Paint],
+            4 => &[Paint, Ink, Dry, Substrate],
+            9 | 10 => &[Ink],
+            14 => &[Paint, Dry, Substrate],
+            15 | 16 => &[Sketch],
+            _ => &[],
+        };
+        let [_, y, width, height] = dab.bounds;
+        if width == 0 || height == 0 {
+            return;
+        }
+        for &layer in layers {
+            if dab.mode[3] != 0 && matches!(dab.mode[0], 0 | 9 | 15 | 18) {
+                let rows = self.dims.height;
+                let start = y % rows;
+                let count = height.min(rows);
+                self.save_undo_rows(encoder, layer, start, count.min(rows - start));
+                self.save_undo_rows(encoder, layer, 0, count.saturating_sub(rows - start));
+            } else {
+                self.save_undo_rows(encoder, layer, y, height);
+            }
+        }
     }
 
     fn stamp_state_dims(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) {
@@ -1347,6 +1424,10 @@ impl PaintGpu {
                     continue;
                 }
                 Command::Initialize => {
+                    self.save_undo_rows(encoder, UndoLayer::Paint, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Dry, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     self.ink = None;
                     encoder.clear_buffer(&self.canvas, 0, None);
                     encoder.clear_buffer(&self.dry_canvas, 0, None);
@@ -1359,6 +1440,7 @@ impl PaintGpu {
                 }
                 Command::Clear(surface) => {
                     if surface == Surface::Canvas {
+                        self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
                         self.ink = None;
                         encoder.clear_buffer(&self.ink_canvas, 0, None);
                     }
@@ -1390,6 +1472,7 @@ impl PaintGpu {
                     continue;
                 }
                 Command::ClearSketch => {
+                    self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     encoder.clear_buffer(&self.sketch_canvas, 0, None);
                     dirty[0] = Some(self.dims.canvas_bounds());
                     continue;
@@ -1401,6 +1484,11 @@ impl PaintGpu {
                     continue;
                 }
                 Command::LoadProject(ref bytes) => {
+                    self.save_undo_rows(encoder, UndoLayer::Paint, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Dry, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Substrate, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     self.ink = None;
                     let paint_bytes = self.dims.paint_bytes();
                     let dry_bytes = self.dims.dry_bytes();
@@ -1440,6 +1528,10 @@ impl PaintGpu {
                     continue;
                 }
                 Command::ImportUnderlayer(ref words) => {
+                    self.save_undo_rows(encoder, UndoLayer::Paint, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Dry, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Substrate, 0, u32::MAX);
                     self.ink = None;
                     encoder.clear_buffer(
                         &self.canvas,
@@ -1489,57 +1581,43 @@ impl PaintGpu {
                     dab
                 }
                 Command::Undo => {
-                    if !self.can_undo() {
+                    let Some(step) = self.history.pop_back() else {
                         continue;
+                    };
+                    self.ink = step.ink;
+                    encoder.copy_buffer_to_buffer(&step.state, 0, &self.state, 0, BRUSH_BYTES);
+                    let dims = self.dims;
+                    for band in step.bands {
+                        let (surface, _, row_bytes) = self.undo_surface(band.layer);
+                        let size = band.data.size();
+                        encoder.copy_buffer_to_buffer(&band.data, 0, surface, band.offset, size);
+                        let start = (band.offset / row_bytes) as u32;
+                        let end = start + (size / row_bytes) as u32;
+                        let canvas_end = end.min(dims.height);
+                        if start < canvas_end {
+                            let bounds = if self.tile && (start == 0 || canvas_end == dims.height) {
+                                dims.canvas_bounds()
+                            } else {
+                                [0, start, dims.width, canvas_end - start]
+                            };
+                            dirty[0] = Some(dirty[0].map_or(bounds, |old| union(old, bounds)));
+                        }
+                        if end > dims.height {
+                            let start = start.max(dims.height);
+                            let bounds = [0, start, PALETTE_WIDTH, end - start];
+                            dirty[1] = Some(dirty[1].map_or(bounds, |old| union(old, bounds)));
+                            if start == dims.height {
+                                dirty[2] = Some([
+                                    544,
+                                    start,
+                                    crate::workbench::CUSTOM_JAR_COUNT as u32 + 8,
+                                    1,
+                                ]);
+                            }
+                        }
                     }
-                    let max_hist = self.dims.max_history();
-                    self.next_snapshot = (self.next_snapshot + max_hist - 1) % max_hist;
-                    self.snapshots -= 1;
-                    self.ink = self.ink_history[self.next_snapshot];
-                    let paint_bytes = self.dims.paint_bytes();
-                    let ink_bytes = self.dims.ink_bytes();
-                    let dry_bytes = self.dims.dry_bytes();
-                    let sub_bytes = self.dims.substrate_bytes();
-                    let sketch_bytes = self.dims.sketch_bytes();
-                    let history = &self.history[self.next_snapshot];
-                    encoder.copy_buffer_to_buffer(history, 0, &self.canvas, 0, paint_bytes);
-                    encoder.copy_buffer_to_buffer(
-                        history,
-                        paint_bytes,
-                        &self.state,
-                        0,
-                        BRUSH_BYTES,
-                    );
-                    encoder.copy_buffer_to_buffer(
-                        history,
-                        paint_bytes + BRUSH_BYTES,
-                        &self.ink_canvas,
-                        0,
-                        ink_bytes,
-                    );
-                    encoder.copy_buffer_to_buffer(
-                        history,
-                        paint_bytes + BRUSH_BYTES + ink_bytes,
-                        &self.dry_canvas,
-                        0,
-                        dry_bytes,
-                    );
-                    encoder.copy_buffer_to_buffer(
-                        history,
-                        paint_bytes + BRUSH_BYTES + ink_bytes + dry_bytes,
-                        &self.dry_substrate,
-                        0,
-                        sub_bytes,
-                    );
-                    encoder.copy_buffer_to_buffer(
-                        history,
-                        paint_bytes + BRUSH_BYTES + ink_bytes + dry_bytes + sub_bytes,
-                        &self.sketch_canvas,
-                        0,
-                        sketch_bytes,
-                    );
                     preview_needed = true;
-                    Dab::operation([0, 0, self.dims.atlas_width(), self.dims.atlas_height()], 1)
+                    continue;
                 }
                 Command::Dab(mut dab) => {
                     if dab.bounds[1] < self.dims.height && dab.mode[3] == 0 {
@@ -1647,6 +1725,7 @@ impl PaintGpu {
                     dab
                 }
             };
+            self.save_dab_undo(encoder, &dab);
             let offset = self.upload(&mut upload, &dab);
             match dab.mode[0] {
                 0 => {

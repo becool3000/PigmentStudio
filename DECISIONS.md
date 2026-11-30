@@ -56,3 +56,6 @@ Native pen contacts starting outside paint surfaces now deliver egui pointer eve
 
 ## Auto Flow paint supply
 Auto Flow is independent for each of the six oil brushes and defaults off. A deliberate dip captures a normalized supply recipe. Refill adds externally supplied paint only up to working capacity, preserving pigment already picked up by the brush. The GPU snapshot contains each recipe and toggle; project migration appends disabled empty supplies to earlier brush-state payloads. Desktop session history mirrors the toggles for undo. Clean Brush wipes contamination and explicitly primes the stored supply.
+
+## Desktop undo storage, phase 2
+User confirmed phase 1. Each undo step saves brush state and the wet ink timer at its start, then copies four-row GPU bands before their first write. The capture follows the affected paint, ink, sketch, or dried layers and splits at a seamless wrap. Broad operations can still save an entire affected layer. History retains the 8/4/2 step limits and does not require GPU readback or recording playback.
