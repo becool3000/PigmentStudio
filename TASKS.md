@@ -147,3 +147,4 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Preserve toggles and supply in undo/project state, upgrade earlier project payloads with Auto Flow off, and expose recording/serve events and brush-state inspection.
 - [ ] User verification of continuous painting, contamination, clean, brush switching, pen targets and 100%/150% DPI.
 - Auto Flow validation: all 13 DX12 tests, custom-feed project save/reopen, older-project compatibility and workspace checks passed. CLI retained full blue supply after 160 long Flat strokes. Release 120 Hz benchmark p95 2.76 ms.
+- Desktop UI verified checkbox clicks, supply swatches, independent Round/Flat loads and undo of supply/toggle. Clear stale supply prompts on dip and undo. Physical stylus and DPI checks remain for user validation.

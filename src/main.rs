@@ -1148,6 +1148,7 @@ impl Studio {
         if !self.workbench.undo() {
             return;
         }
+        self.workbench_status.clear();
         if let Some(mark) = self.undo_marks.pop() {
             self.recording.events.truncate(mark);
         }
@@ -1204,6 +1205,7 @@ impl Studio {
             action: service.into(),
         });
         self.commands.push(Command::Service(self.brush, service));
+        self.workbench_status.clear();
         self.workbench.session.feed_ready[self.brush.index()] = true;
         if self.workbench.session.auto_flow[self.brush.index()] {
             self.workbench.session.loads[self.brush.index()] = 1.0;
