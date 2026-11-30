@@ -256,7 +256,7 @@ fn pickup_rate(rate: f32, exposure: f32) -> f32 {
     return rate * exposure;
 }
 
-fn pickup(w: f32) -> f32 {
+fn base_pickup_rate() -> f32 {
     let pressure = select(dab.brush.w, 0.5 * (dab.brush.w + dab.sweep.w), dab.sweep.z > 0.0);
     var canvas_rate = mix(0.075, 0.23, pressure);
     if (dab.mode.z == 4u) {
@@ -265,21 +265,35 @@ fn pickup(w: f32) -> f32 {
         canvas_rate = mix(0.28, 0.52, pressure);
     }
     let palette_rate = mix(0.16, 0.43, pressure);
-    return pickup_rate(select(canvas_rate, palette_rate, dab.brush.y >= f32(ch())), w);
+    return select(canvas_rate, palette_rate, dab.brush.y >= f32(ch()));
 }
 
-fn swept_transfer_weights(pixel: vec2<u32>) -> vec3<f32> {
+fn tuned_pickup_rate(base: f32) -> f32 {
+    let scale = select(1.0, bitcast<f32>(dab.tubes.x), dab.tubes.z != 0u);
+    return min(base * scale, 0.95);
+}
+
+// XYZ are the original laydown weights. W is the pickup coefficient per unit
+// weight, shared by gather and apply so each lane removes exactly what it lifts.
+fn swept_transfer(pixel: vec2<u32>, base: f32, tuned: f32) -> vec4<f32> {
     let exposure = swept_exposure(pixel);
     let total = dot(exposure, vec3<f32>(1.0));
-    // Apply the same distance-dependent factor to pickup and replenishment.
-    // For a fully loaded brush, subdividing a stroke then gives the same film.
-    return exposure * (pickup(total) / (max(total, 0.00000001) * pickup(1.0)));
+    let unit = pickup_rate(base, 1.0);
+    let lifted = pickup_rate(base, total);
+    let weights = exposure * (lifted / (max(total, 0.00000001) * unit));
+    if (tuned == base || lifted <= 0.0) {
+        return vec4<f32>(weights, unit);
+    }
+    let weight = dot(weights, vec3<f32>(1.0));
+    return vec4<f32>(weights, pickup_rate(tuned, total) / max(weight, 0.00000001));
 }
 
 @compute @workgroup_size(64)
 fn gather(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) work: vec3<u32>) {
     let group = work.x;
     let count = dab.bounds.z * dab.bounds.w;
+    let base = base_pickup_rate();
+    let tuned = tuned_pickup_rate(base);
     var paint = zero();
     var area = 0.0;
     for (var k = i; k < count; k += 64u) {
@@ -288,15 +302,16 @@ fn gather(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) work: 
             dab.mode.w != 0u
         );
         if (dab.sweep.z > 0.0) {
-            let lane = swept_transfer_weights(pixel)[group];
+            let transfer = swept_transfer(pixel, base, tuned);
+            let lane = transfer[group];
             if (lane > 0.0) {
-                paint = add(paint, scale(canvas[index(pixel)], pickup(1.0) * lane));
+                paint = add(paint, scale(canvas[index(pixel)], transfer.w * lane));
                 area += lane;
             }
         } else {
             let footprint = tip(pixel);
             if (u32(footprint.y) == group && footprint.x > 0.0) {
-                paint = add(paint, scale(canvas[index(pixel)], pickup(footprint.x)));
+                paint = add(paint, scale(canvas[index(pixel)], pickup_rate(tuned, footprint.x)));
                 area += footprint.x;
             }
         }
@@ -324,12 +339,13 @@ fn gather(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) work: 
         }
         let mixed = add(load, sampled[0]);
         let pressure = select(dab.brush.w, 0.5 * (dab.brush.w + dab.sweep.w), dab.sweep.z > 0.0);
-        let deposit_rate = select(
+        let laydown = select(1.0, bitcast<f32>(dab.tubes.y), dab.tubes.z != 0u);
+        let deposit_rate = laydown * select(
             mix(0.085, 0.25, pressure),
             mix(0.14, 0.38, pressure),
             dab.mode.z == 4u
         );
-        var load_fraction = mix(0.045, 0.12, pressure);
+        var load_fraction = laydown * mix(0.045, 0.12, pressure);
         if (dab.sweep.z > 0.0) {
             load_fraction = 1.0 - pow(1.0 - load_fraction, sweep_distance());
         }
@@ -496,18 +512,21 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
     let at = index(pixel);
     var paint = canvas[at];
     if (dab.mode.x == 0u) {
+        let base = base_pickup_rate();
+        let tuned = tuned_pickup_rate(base);
         if (dab.sweep.z > 0.0) {
-            let weights = swept_transfer_weights(pixel);
+            let transfer = swept_transfer(pixel, base, tuned);
+            let weights = transfer.xyz;
             let w = dot(weights, vec3<f32>(1.0));
             if (w <= 0.0) { return; }
             let transferred = add(scale(state.transfer[0], weights.x), scale(state.transfer[1], weights.y));
             let deposited = add(transferred, scale(state.transfer[2], weights.z));
-            paint = add(scale(paint, max(0.0, 1.0 - pickup(1.0) * w)), deposited);
+            paint = add(scale(paint, max(0.0, 1.0 - transfer.w * w)), deposited);
         } else {
             let footprint = tip(pixel);
             let w = footprint.x;
             if (w <= 0.0) { return; }
-            paint = add(scale(paint, 1.0 - pickup(w)), scale(state.transfer[u32(footprint.y)], w));
+            paint = add(scale(paint, 1.0 - pickup_rate(tuned, w)), scale(state.transfer[u32(footprint.y)], w));
         }
         canvas[at] = paint;
     } else if (dab.mode.x == 2u) {

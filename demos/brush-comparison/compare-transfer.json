@@ -1,0 +1,562 @@
+{
+  "format": "pigment-studio-brush-comparison-v1",
+  "base": "wet-board.json",
+  "regions": [
+    {
+      "name": "hard-edge",
+      "x": 168,
+      "y": 44,
+      "width": 144,
+      "height": 168
+    },
+    {
+      "name": "curved-stroke",
+      "x": 328,
+      "y": 44,
+      "width": 144,
+      "height": 168
+    }
+  ],
+  "candidates": [
+    {
+      "name": "standard",
+      "events": [
+        {
+          "type": "service",
+          "brush": "soft_mop",
+          "action": {
+            "kind": "wipe",
+            "fraction": 0
+          }
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 228,
+              "y": 61,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 234,
+              "y": 99,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 241,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 248,
+              "y": 194,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 1,
+            "laydown": 1
+          }
+        },
+        {
+          "type": "set_mix",
+          "brush": "soft_mop",
+          "recipe": [
+            0.095,
+            0,
+            0,
+            0.87,
+            0,
+            0.03,
+            0.005,
+            0
+          ]
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 341,
+              "y": 166,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 351,
+              "y": 141,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 366,
+              "y": 123,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 386,
+              "y": 116,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            },
+            {
+              "x": 405,
+              "y": 121,
+              "pressure": 0.69,
+              "timestamp_ms": 72
+            },
+            {
+              "x": 419,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 90
+            },
+            {
+              "x": 426,
+              "y": 160,
+              "pressure": 0.69,
+              "timestamp_ms": 108
+            },
+            {
+              "x": 438,
+              "y": 175,
+              "pressure": 0.69,
+              "timestamp_ms": 126
+            },
+            {
+              "x": 456,
+              "y": 181,
+              "pressure": 0.69,
+              "timestamp_ms": 144
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 1,
+            "laydown": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "gentle-blend",
+      "events": [
+        {
+          "type": "service",
+          "brush": "soft_mop",
+          "action": {
+            "kind": "wipe",
+            "fraction": 0
+          }
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 228,
+              "y": 61,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 234,
+              "y": 99,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 241,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 248,
+              "y": 194,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 0.55,
+            "laydown": 0.8
+          }
+        },
+        {
+          "type": "set_mix",
+          "brush": "soft_mop",
+          "recipe": [
+            0.095,
+            0,
+            0,
+            0.87,
+            0,
+            0.03,
+            0.005,
+            0
+          ]
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 341,
+              "y": 166,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 351,
+              "y": 141,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 366,
+              "y": 123,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 386,
+              "y": 116,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            },
+            {
+              "x": 405,
+              "y": 121,
+              "pressure": 0.69,
+              "timestamp_ms": 72
+            },
+            {
+              "x": 419,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 90
+            },
+            {
+              "x": 426,
+              "y": 160,
+              "pressure": 0.69,
+              "timestamp_ms": 108
+            },
+            {
+              "x": 438,
+              "y": 175,
+              "pressure": 0.69,
+              "timestamp_ms": 126
+            },
+            {
+              "x": 456,
+              "y": 181,
+              "pressure": 0.69,
+              "timestamp_ms": 144
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 0.55,
+            "laydown": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "name": "retain-color",
+      "events": [
+        {
+          "type": "service",
+          "brush": "soft_mop",
+          "action": {
+            "kind": "wipe",
+            "fraction": 0
+          }
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 228,
+              "y": 61,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 234,
+              "y": 99,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 241,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 248,
+              "y": 194,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 1.4,
+            "laydown": 0.55
+          }
+        },
+        {
+          "type": "set_mix",
+          "brush": "soft_mop",
+          "recipe": [
+            0.095,
+            0,
+            0,
+            0.87,
+            0,
+            0.03,
+            0.005,
+            0
+          ]
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 341,
+              "y": 166,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 351,
+              "y": 141,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 366,
+              "y": 123,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 386,
+              "y": 116,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            },
+            {
+              "x": 405,
+              "y": 121,
+              "pressure": 0.69,
+              "timestamp_ms": 72
+            },
+            {
+              "x": 419,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 90
+            },
+            {
+              "x": 426,
+              "y": 160,
+              "pressure": 0.69,
+              "timestamp_ms": 108
+            },
+            {
+              "x": 438,
+              "y": 175,
+              "pressure": 0.69,
+              "timestamp_ms": 126
+            },
+            {
+              "x": 456,
+              "y": 181,
+              "pressure": 0.69,
+              "timestamp_ms": 144
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 1.4,
+            "laydown": 0.55
+          }
+        }
+      ]
+    },
+    {
+      "name": "laydown-only",
+      "events": [
+        {
+          "type": "service",
+          "brush": "soft_mop",
+          "action": {
+            "kind": "wipe",
+            "fraction": 0
+          }
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 228,
+              "y": 61,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 234,
+              "y": 99,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 241,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 248,
+              "y": 194,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 0,
+            "laydown": 1.4
+          }
+        },
+        {
+          "type": "set_mix",
+          "brush": "soft_mop",
+          "recipe": [
+            0.095,
+            0,
+            0,
+            0.87,
+            0,
+            0.03,
+            0.005,
+            0
+          ]
+        },
+        {
+          "type": "stroke",
+          "surface": "canvas",
+          "brush": "soft_mop",
+          "diameter": 34,
+          "auto_follow": true,
+          "mop_sweep": true,
+          "samples": [
+            {
+              "x": 341,
+              "y": 166,
+              "pressure": 0.69,
+              "timestamp_ms": 0
+            },
+            {
+              "x": 351,
+              "y": 141,
+              "pressure": 0.69,
+              "timestamp_ms": 18
+            },
+            {
+              "x": 366,
+              "y": 123,
+              "pressure": 0.69,
+              "timestamp_ms": 36
+            },
+            {
+              "x": 386,
+              "y": 116,
+              "pressure": 0.69,
+              "timestamp_ms": 54
+            },
+            {
+              "x": 405,
+              "y": 121,
+              "pressure": 0.69,
+              "timestamp_ms": 72
+            },
+            {
+              "x": 419,
+              "y": 138,
+              "pressure": 0.69,
+              "timestamp_ms": 90
+            },
+            {
+              "x": 426,
+              "y": 160,
+              "pressure": 0.69,
+              "timestamp_ms": 108
+            },
+            {
+              "x": 438,
+              "y": 175,
+              "pressure": 0.69,
+              "timestamp_ms": 126
+            },
+            {
+              "x": 456,
+              "y": 181,
+              "pressure": 0.69,
+              "timestamp_ms": 144
+            }
+          ],
+          "directional_mop": true,
+          "transfer": {
+            "pickup": 0,
+            "laydown": 1.4
+          }
+        }
+      ]
+    }
+  ]
+}

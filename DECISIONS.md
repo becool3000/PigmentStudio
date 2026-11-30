@@ -67,3 +67,7 @@ The comparison CLI reuses full-canvas recording replay for each candidate so wet
 ## Directional Soft Mop, phase 2
 
 Recording replay can opt into a feathered oval with the same along-path length as the round Mop and a cross-path width of 48%. Each swept segment uses its own travel direction. The oval shares the round Mop's reservoir and transfer settings to isolate footprint behavior. The round Mop remains the desktop brush and the default for existing recordings.
+
+## Wet paint transfer, phase 3
+
+Oil recordings can tune pickup and laydown independently per stroke. Both multipliers span zero to twice the standard setting. The existing contact weights govern laydown on swept strokes, and the pickup coefficient is shared by the gather and apply passes. Laydown scales both the per-contact deposit limit and the fraction of the brush load available to deposit. Neutral settings use the previous rates, and the desktop continues to send neutral dabs.

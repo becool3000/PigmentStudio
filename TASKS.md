@@ -166,3 +166,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Add an opt-in recording field for a swept, path-aligned Soft Mop footprint.
 - [x] Add a matched directional pass to the wet comparison board and check the affected area, pigment conservation, and sample-rate sensitivity on DX12.
 - Validation: three focused DX12 tests passed. The curved pass affected 2,675 pixels versus 5,239 for the round Mop. Quadrupling the samples changed 0.19% of the measured pigment movement. All nine Phase 1 crops remained byte-identical. Initial desktop benchmark runs varied from 16.41 to 56.23 ms p95. The back-to-back 120 Hz check measured 2.82 ms for the previous commit and 3.59 ms with the prototype, each presenting 1,199 of 1,200 inputs.
+
+## Wet paint transfer, phase 3
+
+- [x] Add opt-in per-stroke Pickup and Laydown multipliers to oil recording replay.
+- [x] Compare clean seam softening and a preloaded color-carry pass on the wet board.
+- [x] Cover independent transfer, conservation, and explicit neutral defaults with a DX12 regression.
+- Validation: three focused DX12 tests passed. All 12 Phase 2 comparison crops stayed byte-identical, out-of-range settings were rejected, and the 120 Hz desktop benchmark measured 4.81 ms p95.

@@ -1520,6 +1520,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -1595,6 +1596,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
             fan_sweep: false,
             mop_sweep: false,
             directional_mop: false,
+            transfer: None,
             legacy_sweep: false,
             round_pressure: false,
             tile: Some(false),
@@ -2200,6 +2202,134 @@ fn dx12_directional_mop_keeps_curved_blending_narrow_and_conservative() {
 }
 
 #[test]
+fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
+    let mut rig = Rig::new();
+    let mut base =
+        Recording::parse(include_str!("../demos/brush-comparison/wet-board.json")).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(include_str!(
+        "../demos/brush-comparison/compare-transfer.json"
+    ))
+    .unwrap();
+    let mut candidate: Vec<RecordedEvent> =
+        serde_json::from_value(manifest["candidates"][0]["events"].clone()).unwrap();
+    // Use two reservoirs so the oil passes never need a wipe or refill.
+    let mut load = candidate.remove(2);
+    let RecordedEvent::SetMix { brush, .. } = &mut load else {
+        panic!("expected the warm load");
+    };
+    *brush = recording::BrushKind::Filbert;
+    base.events.push(load);
+    candidate.remove(0);
+    let RecordedEvent::Stroke {
+        brush,
+        directional_mop,
+        ..
+    } = &mut candidate[1]
+    else {
+        panic!("expected the curved stroke");
+    };
+    *brush = recording::BrushKind::Filbert;
+    *directional_mop = false;
+
+    let mut render = |paint_strokes: bool, settings: Option<recording::PaintTransfer>| {
+        let mut recording = base.clone();
+        if paint_strokes {
+            recording
+                .events
+                .extend(candidate.iter().cloned().map(|mut event| {
+                    if let RecordedEvent::Stroke { transfer, .. } = &mut event {
+                        *transfer = settings;
+                    }
+                    event
+                }));
+        }
+        recording::replay_on_gpu(
+            &rig.device,
+            &rig.queue,
+            &mut rig.paint,
+            &recording,
+            None,
+            None,
+        )
+        .unwrap();
+        rig.state(&[])
+    };
+    let (before, initial_loads) = render(false, None);
+    let (default, default_loads) = render(true, None);
+    let (explicit, explicit_loads) = render(true, Some(recording::PaintTransfer::default()));
+    assert!(default == explicit && default_loads == explicit_loads);
+
+    let (lifted, lifted_loads) = render(
+        true,
+        Some(recording::PaintTransfer {
+            pickup: 1.4,
+            laydown: 0.0,
+        }),
+    );
+    let (deposited, deposited_loads) = render(
+        true,
+        Some(recording::PaintTransfer {
+            pickup: 0.0,
+            laydown: 1.4,
+        }),
+    );
+    let (retained, retained_loads) = render(
+        true,
+        Some(recording::PaintTransfer {
+            pickup: 0.0,
+            laydown: 0.55,
+        }),
+    );
+    let load_mass = |loads: &[u8], brush: Brush| {
+        let start = brush.load_start() as usize;
+        let lanes = if brush.is_directional() { 3 } else { 1 };
+        values(&loads[start * 32..(start + lanes) * 32])
+            .flatten()
+            .sum::<f32>()
+    };
+    assert!(load_mass(&lifted_loads, Brush::SoftMop) > load_mass(&default_loads, Brush::SoftMop));
+    assert_eq!(load_mass(&deposited_loads, Brush::SoftMop), 0.0);
+    assert!(
+        load_mass(&deposited_loads, Brush::Filbert) < load_mass(&initial_loads, Brush::Filbert)
+    );
+    assert!(
+        load_mass(&retained_loads, Brush::Filbert) > load_mass(&deposited_loads, Brush::Filbert)
+    );
+
+    let stride = rig.paint.dims.atlas_width() as usize;
+    for y in 44..212 {
+        let row = y * stride * 32;
+        let seam = row + 168 * 32..row + 312 * 32;
+        assert_eq!(&before[seam.clone()], &deposited[seam]);
+    }
+    let sum = |atlas: &[u8], loads: &[u8]| {
+        let mut totals = [0.0_f64; 8];
+        for pixel in values(atlas).chain(values(&loads[..gpu::BRUSH_LOAD_BYTES])) {
+            for (total, amount) in totals.iter_mut().zip(pixel) {
+                assert!(amount.is_finite() && amount >= 0.0);
+                *total += f64::from(amount);
+            }
+        }
+        totals
+    };
+    for (atlas, loads) in [
+        (&lifted, &lifted_loads),
+        (&deposited, &deposited_loads),
+        (&retained, &retained_loads),
+    ] {
+        for (a, b) in sum(&before, &initial_loads)
+            .into_iter()
+            .zip(sum(atlas, loads))
+        {
+            assert!(
+                (a - b).abs() < 0.02 + a * 1e-6,
+                "pigment mass changed from {a} to {b}"
+            );
+        }
+    }
+}
+
+#[test]
 fn dx12_hog_bristle_flat_split_load_turn_and_lift() {
     let mut rig = Rig::new();
     let recording: Recording = serde_json::from_str(
@@ -2586,6 +2716,7 @@ fn test_phase_e_underlayer_and_batch_rendering() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -3765,6 +3896,7 @@ fn test_v030_edge_hairline_smooth_height_and_set_tile() {
             fan_sweep: false,
             mop_sweep: false,
             directional_mop: false,
+            transfer: None,
             legacy_sweep: false,
             round_pressure: false,
             tile: None,
@@ -3795,6 +3927,7 @@ fn test_v030_edge_hairline_smooth_height_and_set_tile() {
             fan_sweep: false,
             mop_sweep: false,
             directional_mop: false,
+            transfer: None,
             legacy_sweep: false,
             round_pressure: false,
             tile: None,
@@ -3946,6 +4079,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -3982,6 +4116,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -4109,6 +4244,7 @@ fn test_slice2_serve_tier_a_editing_checkpoints_and_inspection() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -4414,6 +4550,7 @@ fn test_custom_canvas_size_1024x256_and_export() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 legacy_sweep: false,
                 round_pressure: true,
                 tile: Some(false),
@@ -4546,6 +4683,7 @@ fn test_v032_review_fixes_serve_dims_legacy_sweep_and_gravity() {
                 fan_sweep: false,
                 mop_sweep: false,
                 directional_mop: false,
+                transfer: None,
                 round_pressure: true,
                 tile: Some(false),
                 samples: vec![

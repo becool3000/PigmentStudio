@@ -264,6 +264,11 @@ pub struct BrushContact {
 }
 
 impl Dab {
+    pub fn set_paint_transfer(&mut self, pickup: f32, laydown: f32) {
+        // Oil dabs reuse the tube-operation payload without changing the GPU layout.
+        self.tubes = [pickup.to_bits(), laydown.to_bits(), 1, 0];
+    }
+
     pub fn set_directional_mop(&mut self) {
         // Alternate tip profile, using the same single-lane Soft Mop reservoir.
         self.mode[2] = 6;

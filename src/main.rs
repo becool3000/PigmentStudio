@@ -1582,6 +1582,7 @@ impl Studio {
                         fan_sweep: swept && self.brush == Brush::Fan,
                         mop_sweep: swept && self.brush == Brush::SoftMop,
                         directional_mop: false,
+                        transfer: None,
                         round_pressure,
                         tile: Some(self.paint.tile && surface == Surface::Canvas),
                         samples,

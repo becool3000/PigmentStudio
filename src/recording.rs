@@ -153,6 +153,22 @@ pub struct RecordedSample {
     pub angle_deg: Option<f32>,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PaintTransfer {
+    pub pickup: f32,
+    pub laydown: f32,
+}
+
+impl Default for PaintTransfer {
+    fn default() -> Self {
+        Self {
+            pickup: 1.0,
+            laydown: 1.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RecordedEvent {
@@ -213,6 +229,8 @@ pub enum RecordedEvent {
         mop_sweep: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         directional_mop: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transfer: Option<PaintTransfer>,
         #[serde(default)]
         round_pressure: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -478,10 +496,23 @@ pub fn compile_events_dims(
                 fan_sweep,
                 mop_sweep,
                 directional_mop,
+                transfer,
                 round_pressure,
                 tile,
                 samples,
             } => {
+                if let Some(settings) = transfer {
+                    if *ink || *charcoal || *erase {
+                        return Err("Paint transfer applies to oil strokes only.".into());
+                    }
+                    if ![settings.pickup, settings.laydown]
+                        .into_iter()
+                        .all(|value| (0.0..=2.0).contains(&value))
+                    {
+                        return Err("Pickup and laydown must be between 0 and 2.".into());
+                    }
+                }
+                let transfer = transfer.filter(|s| s.pickup != 1.0 || s.laydown != 1.0);
                 let Some((first, rest)) = samples.split_first() else {
                     continue;
                 };
@@ -541,10 +572,15 @@ pub fn compile_events_dims(
                     stroke.extend(to_sample(s), &mut commands);
                 }
                 stroke.finish(&mut commands);
-                if *legacy_reservoir {
+                if *legacy_reservoir || transfer.is_some() {
                     for command in &mut commands[first_command..] {
                         if let Command::Dab(dab) = command {
-                            dab.use_legacy_reservoir((*brush).into());
+                            if *legacy_reservoir {
+                                dab.use_legacy_reservoir((*brush).into());
+                            }
+                            if let Some(settings) = transfer {
+                                dab.set_paint_transfer(settings.pickup, settings.laydown);
+                            }
                         }
                     }
                 }

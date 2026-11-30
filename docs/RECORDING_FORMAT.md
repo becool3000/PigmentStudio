@@ -191,6 +191,12 @@ Set `"mop_sweep": true` on a Soft Mop stroke to use the continuous swept radial 
 
 For the directional prototype, set `"directional_mop": true` on a `"brush": "soft_mop"` stroke. This enables sweeping and aligns the long axis with each segment of the recorded path. The oval retains the round Mop's length along the path and uses 48% of its width across the path at the same diameter and pressure. A stationary mark uses the stroke's `angle_deg` with the long axis perpendicular to that angle. The prototype shares the Soft Mop reservoir and transfer settings. The bundled wet board includes matching round and directional passes. Desktop strokes continue to use the round footprint.
 
+### Wet paint transfer
+
+Oil stroke events can include `"transfer": {"pickup": 1.4, "laydown": 0.55}` in recording replay. Both values are multipliers from 0 to 2 and individually default to 1. Pickup scales how much wet paint leaves the surface and enters the brush. Laydown scales how quickly the brush puts paint back and how much it can deposit per contact area. A zero value disables that direction of transfer. Pickup has an upper bound below complete removal at each contact. A high-pickup, low-laydown pass can retain color in the brush for a later stroke. Brush geometry and the desktop brush controls use their existing settings.
+
+Run `--compare-brushes demos/brush-comparison/compare-transfer.json transfer-results` to compare a clean seam-softening pass and a preloaded color-carry pass. The manifest holds pressure, stroke path, and brush geometry fixed for each comparison row.
+
 ### Splatter & Gravity (`v3`)
 
 * `splatter`: Velocity- and whip-driven ballistic paint splatter (`brush`, `settings`: `{ viscosity, sling_throw, droplet_size, spray_density }`, optional `tile`, `samples`).
