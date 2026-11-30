@@ -1593,10 +1593,35 @@ impl Studio {
             return false;
         }
         let samples = self.pen.drain();
-        for sample in &samples {
+        for (index, sample) in samples.iter().enumerate() {
             let [x, y] = sample.position;
             let pos = egui::pos2(x, y);
             match sample.phase {
+                Phase::UiDown | Phase::UiMove | Phase::UiUp | Phase::UiCancel => {
+                    let point = if sample.phase == Phase::UiCancel {
+                        egui::pos2(-100_000., -100_000.)
+                    } else {
+                        (pos.to_vec2() / self.window.scale_factor() as f32).to_pos2()
+                    };
+                    let input = self.egui_state.egui_input_mut();
+                    input.events.push(egui::Event::PointerMoved(point));
+                    if sample.phase != Phase::UiMove {
+                        input.events.push(egui::Event::PointerButton {
+                            pos: point,
+                            button: egui::PointerButton::Primary,
+                            pressed: sample.phase == Phase::UiDown,
+                            modifiers: input.modifiers,
+                        });
+                    }
+                    self.pen
+                        .trace(format_args!("UI {:?} point={point:?}", sample.phase));
+                    if sample.phase == Phase::UiUp {
+                        // Apply this widget release before a rapid pen-down on canvas.
+                        self.pen_waits_for_ui = true;
+                        self.pen.defer(&samples[index + 1..]);
+                        break;
+                    }
+                }
                 Phase::Down => {
                     self.start_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms)
                 }

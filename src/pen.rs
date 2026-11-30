@@ -21,6 +21,10 @@ pub enum Phase {
     Up,
     Cancel,
     MouseCaptureLost,
+    UiDown,
+    UiMove,
+    UiUp,
+    UiCancel,
 }
 
 #[derive(Clone, Copy)]
@@ -39,6 +43,7 @@ struct Input {
     overlay: Cell<Option<egui::Rect>>,
     active: Cell<Option<u32>>,
     pressed: Cell<bool>,
+    ui_contact: Cell<bool>,
     native_press: Cell<bool>,
     promoted_gesture: Cell<Option<bool>>,
     trace_enabled: bool,
@@ -88,6 +93,13 @@ impl PenInput {
         self.input.samples.take()
     }
 
+    pub fn defer(&self, samples: &[PenSample]) {
+        self.input
+            .samples
+            .borrow_mut()
+            .splice(0..0, samples.iter().copied());
+    }
+
     pub fn trace(&self, message: std::fmt::Arguments<'_>) {
         trace(&self.input, message);
     }
@@ -113,10 +125,20 @@ impl PenInput {
         // Retain promoted gesture ownership until its release, even when undo
         // cancels native paint contact. The release must follow its press.
         trace(&self.input, format_args!("reset contact"));
+        let was_ui_pressed = self.input.ui_contact.get() && self.input.pressed.get();
         self.input.active.set(None);
         self.input.pressed.set(false);
+        self.input.ui_contact.set(false);
         self.input.last_sample.set(None);
         self.input.samples.borrow_mut().clear();
+        if was_ui_pressed {
+            self.input.samples.borrow_mut().push(PenSample {
+                position: [0.; 2],
+                pressure: 0.,
+                timestamp_ms: 0,
+                phase: Phase::UiCancel,
+            });
+        }
     }
 }
 
@@ -251,7 +273,21 @@ fn contact_phase(input: &Input, pressure: f32) -> Option<Phase> {
     }
 }
 
+fn ui_phase(phase: Phase, ui: bool) -> Phase {
+    if !ui {
+        return phase;
+    }
+    match phase {
+        Phase::Down => Phase::UiDown,
+        Phase::Move => Phase::UiMove,
+        Phase::Up => Phase::UiUp,
+        Phase::Cancel => Phase::UiCancel,
+        other => other,
+    }
+}
+
 fn end_contact(input: &Input, release: Option<(egui::Pos2, u32)>) {
+    let was_ui = input.ui_contact.replace(false);
     input.active.set(None);
     input.last_sample.set(None);
     if input.pressed.replace(false) {
@@ -263,7 +299,7 @@ fn end_contact(input: &Input, release: Option<(egui::Pos2, u32)>) {
             position,
             pressure: 0.,
             timestamp_ms,
-            phase,
+            phase: ui_phase(phase, was_ui),
         });
     }
 }
@@ -323,9 +359,12 @@ unsafe fn read_pointer(
         let Some(pos) = client_position(hwnd, current.pointerInfo.ptPixelLocation) else {
             return false;
         };
-        if !hit_surface(input, pos) || !message_contact || !in_contact(flags) {
+        if !message_contact || !in_contact(flags) {
             return false;
         }
+        let ui = !hit_surface(input, pos);
+        input.ui_contact.set(ui);
+        trace(input, format_args!("native gesture point={pos:?} ui={ui}"));
         input.active.set(Some(id));
         input.native_press.set(true);
         push_contact(input, hwnd, &current);
@@ -410,7 +449,7 @@ fn push_contact(input: &Input, hwnd: HWND, record: &POINTER_PEN_INFO) {
         position: [position.x, position.y],
         pressure,
         timestamp_ms: pointer.dwTime,
-        phase,
+        phase: ui_phase(phase, input.ui_contact.get()),
     });
 }
 
@@ -516,5 +555,46 @@ mod tests {
             assert_eq!(contact_phase(&input, raw as f32 / 1024.0), None);
         }
         assert_eq!(contact_phase(&input, 24.0 / 1024.0), Some(Phase::Down));
+    }
+
+    #[test]
+    fn native_ui_contact_releases_button_and_cancel_never_becomes_paint() {
+        let input = Input::default();
+        input.ui_contact.set(true);
+        input.active.set(Some(3));
+        assert_eq!(
+            ui_phase(contact_phase(&input, 0.08).unwrap(), true),
+            Phase::UiDown
+        );
+        end_contact(&input, Some((egui::pos2(900., 180.), 24)));
+        let samples = input.samples.take();
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].phase, Phase::UiUp);
+        assert_eq!(samples[0].position, [900., 180.]);
+        assert!(!input.ui_contact.get());
+        input.ui_contact.set(true);
+        input.pressed.set(true);
+        end_contact(&input, None);
+        assert_eq!(input.samples.borrow()[0].phase, Phase::UiCancel);
+        for phase in [Phase::Down, Phase::Move, Phase::Up, Phase::Cancel] {
+            assert_eq!(ui_phase(phase, false), phase);
+        }
+    }
+
+    #[test]
+    fn ui_contact_filters_residual_pressure_before_button_press() {
+        let input = Input::default();
+        input.ui_contact.set(true);
+        for raw in [0, 1, 5, 16] {
+            assert_eq!(contact_phase(&input, raw as f32 / 1024.0), None);
+        }
+        assert_eq!(
+            ui_phase(contact_phase(&input, 24.0 / 1024.0).unwrap(), true),
+            Phase::UiDown
+        );
+        assert_eq!(
+            ui_phase(contact_phase(&input, 8.0 / 1024.0).unwrap(), true),
+            Phase::UiCancel
+        );
     }
 }

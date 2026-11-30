@@ -50,3 +50,6 @@ Promoted mouse gestures retain their press-time route through release. Promoted 
 
 ## Native pen residual-pressure dead zone
 A physical-tablet trace reported contact at pressure 1–8/1024 during user-reported hovering. Native pen strokes now start above 16/1024 and end at or below 8/1024. Accepted sample pressure remains unchanged. The hysteresis avoids low-pressure chatter while preserving smooth pressure response above the thresholds. Further tuning depends on the user's physical tablet check.
+
+## Direct native pen UI events
+Native pen contacts starting outside paint surfaces now deliver egui pointer events directly. The previous UI path relied on Windows mouse promotion, which was absent during the captured native contact sequences. Gesture ownership remains fixed through release. The existing 16/1024 start and 8/1024 release pressure filter also applies to UI contacts, and pending paint samples wait until the control release has been processed by layout.

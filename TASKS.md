@@ -127,3 +127,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Map note pins, popovers and pan-to-note using actual canvas width and height rather than a fixed 1024 scale.
 - [ ] Physical tablet verification of hover suppression and very light strokes. These thresholds intentionally reject the lowest pressure values.
 - Residual-pressure validation: 7 pen tests and 11 sequential DX12 tests passed. Release benchmark p95 2.02 ms. Reopened with tracing for physical tablet verification.
+
+## Native pen taps on controls
+- [x] Route native pen contacts outside paint surfaces directly to egui pointer press/move/release, using the current Windows display scale.
+- [x] Apply residual-pressure filtering to control taps, cancel incomplete gestures, and suppress duplicate promoted mouse delivery when native input owns the gesture.
+- [x] Defer samples following a UI release until layout applies the selected control before painting.
+- [ ] User validation of brush selection, Clean Brush, jars, menus, drag controls and text entry at 100%/150% DPI.
+- Native UI validation: 9 pen tests and 11 sequential DX12 tests passed. Release 120 Hz benchmark p95 2.33 ms. Reopened with input tracing for physical control-tap verification.
