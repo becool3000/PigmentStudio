@@ -73,7 +73,7 @@ Each job may specify its own `"recording"`, or inherit `"shared_recording"`. Pat
 target/release/pigment-studio-ink.exe --compare-brushes demos/brush-comparison/compare.json brush-results
 ```
 
-The bundled board has a soft transition, a hard edge, and a curved stroke. It compares a clean Soft Mop and a one-dip Filbert over the same wet paint. Each region exports one `<region>--before.png` control and one `<region>--after-<candidate>.png` per pass. Use a new output directory whose parent already exists.
+The bundled board has a soft transition, a hard edge, and a curved stroke. It compares clean round and directional Soft Mop passes and a one-dip Filbert over the same wet paint. Each region exports one `<region>--before.png` control and one `<region>--after-<candidate>.png` per pass. Use a new output directory whose parent already exists.
 
 For your own comparison, use the bundled manifest as a template. Its format is `pigment-studio-brush-comparison-v1`. The `base` field points to a recording relative to the manifest. Each `regions` entry contains `name`, `x`, `y`, `width`, and `height` in canvas pixels. Use names made of lowercase ASCII letters or digits with single hyphens between words, up to 48 characters. Each `candidates` entry contains a unique `name` and an `events` array of oil canvas strokes and optional `set_mix`, `service`, or `auto_flow` events. An empty event array produces a control copy.
 
@@ -188,6 +188,8 @@ Set `"fan_sweep": true` on a Fan stroke to use the desktop brush's nine spreadin
 ### Soft Mop sweep
 
 Set `"mop_sweep": true` on a Soft Mop stroke to use the continuous swept radial capsule (`v3`).
+
+For the directional prototype, set `"directional_mop": true` on a `"brush": "soft_mop"` stroke. This enables sweeping and aligns the long axis with each segment of the recorded path. The oval retains the round Mop's length along the path and uses 48% of its width across the path at the same diameter and pressure. A stationary mark uses the stroke's `angle_deg` with the long axis perpendicular to that angle. The prototype shares the Soft Mop reservoir and transfer settings. The bundled wet board includes matching round and directional passes. Desktop strokes continue to use the round footprint.
 
 ### Splatter & Gravity (`v3`)
 

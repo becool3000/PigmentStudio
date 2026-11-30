@@ -32,6 +32,7 @@ pub struct Stroke {
     round_pressure: bool,
     sweep: bool,
     legacy_sweep: bool,
+    directional_mop: bool,
     swept: bool,
     load_ratio: f32,
     tile: bool,
@@ -152,6 +153,7 @@ impl Stroke {
                 ),
             swept: false,
             legacy_sweep: false,
+            directional_mop: false,
             load_ratio,
             tile,
             dims,
@@ -203,6 +205,7 @@ impl Stroke {
             sweep: false,
             swept: false,
             legacy_sweep: false,
+            directional_mop: false,
             load_ratio: 1.0,
             tile,
             dims,
@@ -239,6 +242,7 @@ impl Stroke {
             sweep: false,
             swept: false,
             legacy_sweep: false,
+            directional_mop: false,
             load_ratio: 1.0,
             tile,
             dims,
@@ -285,6 +289,7 @@ impl Stroke {
             sweep: false,
             swept: false,
             legacy_sweep: false,
+            directional_mop: false,
             load_ratio: 1.0,
             tile,
             dims,
@@ -304,6 +309,12 @@ impl Stroke {
 
     pub fn sweeps_contact(&self) -> bool {
         self.sweep
+    }
+
+    pub fn enable_directional_mop(&mut self) {
+        self.directional_mop = true;
+        self.sweep = true;
+        self.legacy_sweep = false;
     }
 
     pub fn set_legacy_sweep(&mut self, legacy: bool) {
@@ -471,7 +482,7 @@ impl Stroke {
             };
             (max_d, t)
         } else {
-            let max_d = if radial {
+            let max_d = if radial && !self.directional_mop {
                 (radius * 1.0).max(2.0)
             } else {
                 (radius * 0.50).max(1.25)
@@ -484,26 +495,27 @@ impl Stroke {
             (max_d, t)
         };
         let steps = (distance / max_distance).max(turn).ceil() as u32;
+        let mop_axis = self
+            .directional_mop
+            .then(|| (sample.point - self.last.point).angle() + std::f32::consts::FRAC_PI_2);
         let contact = |t| {
             let pressure = egui::lerp(self.last.pressure..=sample.pressure, t);
             BrushContact {
                 point: self.last.point.lerp(sample.point, t),
                 radius: self.radius(pressure),
                 pressure,
-                angle: egui::lerp(previous_angle..=self.angle, t),
+                angle: mop_axis.unwrap_or_else(|| egui::lerp(previous_angle..=self.angle, t)),
             }
         };
         let mut start = contact(0.0);
         for i in 1..=steps {
             let end = contact(i as f32 / steps as f32);
-            commands.push(Command::Dab(Dab::swept_contact_dims(
-                start,
-                end,
-                self.brush,
-                self.surface,
-                self.tile,
-                self.dims,
-            )));
+            let mut dab =
+                Dab::swept_contact_dims(start, end, self.brush, self.surface, self.tile, self.dims);
+            if self.directional_mop {
+                dab.set_directional_mop();
+            }
+            commands.push(Command::Dab(dab));
             start = end;
         }
     }
@@ -557,7 +569,9 @@ impl Stroke {
             self.load_ratio,
             self.dims,
         );
-        if self.round_pressure {
+        if self.directional_mop {
+            dab.set_directional_mop();
+        } else if self.round_pressure {
             let pressure = ((sample.pressure - 0.015) / 0.735).clamp(0.0, 1.0);
             let contact = pressure * pressure * (3.0 - 2.0 * pressure);
             dab.set_refined_tip(0.08 + 0.92 * contact);

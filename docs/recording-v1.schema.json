@@ -193,6 +193,7 @@
             "filbert_sweep": { "type": "boolean", "default": false, "description": "Integrate soft oval Filbert contact between samples. The desktop records this for new Filbert strokes." },
             "fan_sweep": { "type": "boolean", "default": false, "description": "Integrate pressure-dependent Fan tuft contact between samples. The desktop records this for new Fan strokes." },
             "mop_sweep": { "type": "boolean", "default": false, "description": "Integrate swept Soft Mop contact between samples. The desktop records this for new Soft Mop strokes." },
+            "directional_mop": { "type": "boolean", "default": false, "description": "Use the prototype path-aligned oval on Soft Mop strokes in recording replay." },
             "round_pressure": { "type": "boolean", "default": false, "description": "Use the refined Round brush pressure curve. The desktop records this for new Round strokes." },
             "legacy_reservoir": { "type": "boolean", "default": false, "description": "Use the legacy Round or Flat reservoir for this stroke when preserving v1 replay." },
             "legacy_sweep": { "type": "boolean", "default": false, "description": "Use legacy fine sweep subdivision (v1/v2) for exact backward-compatible quadrature." },

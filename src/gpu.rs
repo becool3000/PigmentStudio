@@ -264,6 +264,11 @@ pub struct BrushContact {
 }
 
 impl Dab {
+    pub fn set_directional_mop(&mut self) {
+        // Alternate tip profile, using the same single-lane Soft Mop reservoir.
+        self.mode[2] = 6;
+    }
+
     pub fn use_legacy_reservoir(&mut self, brush: Brush) {
         if self.mode[0] == 0 {
             self.mode[1] = brush.legacy_reservoir().load_start();
@@ -1733,7 +1738,14 @@ impl PaintGpu {
                         encoder,
                         &self.gather,
                         offset,
-                        [if matches!(dab.mode[2], 0 | 5) { 1 } else { 3 }, 1],
+                        [
+                            if matches!(dab.mode[2], 0 | 5 | 6) {
+                                1
+                            } else {
+                                3
+                            },
+                            1,
+                        ],
                     );
                 }
                 8 => self.dispatch(encoder, &self.choose_slots, offset, [1, 1]),
@@ -2083,9 +2095,10 @@ impl PaintGpu {
                 mapped_at_creation: false,
             })
         };
-        let pigment = read("Test pigment state", PAINT_BYTES);
+        let paint_bytes = self.dims.paint_bytes();
+        let pigment = read("Test pigment state", paint_bytes);
         let brush = read("Test brush state", BRUSH_BYTES);
-        encoder.copy_buffer_to_buffer(&self.canvas, 0, &pigment, 0, PAINT_BYTES);
+        encoder.copy_buffer_to_buffer(&self.canvas, 0, &pigment, 0, paint_bytes);
         encoder.copy_buffer_to_buffer(&self.state, 0, &brush, 0, BRUSH_BYTES);
         (pigment, brush)
     }

@@ -1519,6 +1519,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -1593,6 +1594,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
             filbert_sweep: false,
             fan_sweep: false,
             mop_sweep: false,
+            directional_mop: false,
             legacy_sweep: false,
             round_pressure: false,
             tile: Some(false),
@@ -2089,6 +2091,115 @@ fn dx12_swept_soft_mop_lays_even_coverage_at_different_sample_rates() {
 }
 
 #[test]
+fn dx12_directional_mop_keeps_curved_blending_narrow_and_conservative() {
+    let mut rig = Rig::new();
+    let base = Recording::parse(include_str!("../demos/brush-comparison/wet-board.json")).unwrap();
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../demos/brush-comparison/compare.json")).unwrap();
+    let candidates = manifest["candidates"].as_array().unwrap();
+    let mut render = |candidate: Option<&str>, subdivide: bool| {
+        let mut recording = base.clone();
+        if let Some(name) = candidate {
+            let candidate = candidates.iter().find(|c| c["name"] == name).unwrap();
+            let mut events: Vec<RecordedEvent> =
+                serde_json::from_value(candidate["events"].clone()).unwrap();
+            // Isolate the last pass (the curve). The base already has a clean Mop.
+            // Wiping between panels discards paint and would skew conservation.
+            events = vec![events.pop().unwrap()];
+            if subdivide {
+                for event in &mut events {
+                    if let RecordedEvent::Stroke { samples, .. } = event {
+                        let old = std::mem::take(samples);
+                        samples.push(old[0].clone());
+                        for pair in old.windows(2) {
+                            let (a, b) = (&pair[0], &pair[1]);
+                            for i in 1..=4 {
+                                let t = i as f32 / 4.0;
+                                let mut sample = a.clone();
+                                sample.x = egui::lerp(a.x..=b.x, t);
+                                sample.y = egui::lerp(a.y..=b.y, t);
+                                sample.pressure = egui::lerp(a.pressure..=b.pressure, t);
+                                sample.timestamp_ms =
+                                    a.timestamp_ms + (b.timestamp_ms - a.timestamp_ms) * i / 4;
+                                samples.push(sample);
+                            }
+                        }
+                    }
+                }
+            }
+            recording.events.extend(events);
+        }
+        recording::replay_on_gpu(
+            &rig.device,
+            &rig.queue,
+            &mut rig.paint,
+            &recording,
+            None,
+            None,
+        )
+        .unwrap();
+        rig.state(&[])
+    };
+    let (before, before_load) = render(None, false);
+    let (round, _) = render(Some("clean-soft-mop"), false);
+    let (oval, oval_load) = render(Some("directional-soft-mop"), false);
+    let (dense, _) = render(Some("directional-soft-mop"), true);
+
+    let delta =
+        |a: [f32; 8], b: [f32; 8]| -> f32 { a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum() };
+    let mut round_area = 0;
+    let mut oval_area = 0;
+    let mut oval_change = 0.0;
+    let mut resampling_error = 0.0;
+    let stride = rig.paint.dims.atlas_width() as usize;
+    for y in 44..212 {
+        for x in 328..472 {
+            let at = (y * stride + x) * 32;
+            let pixel = |image: &[u8]| values(&image[at..at + 32]).next().unwrap();
+            let baseline = pixel(&before);
+            let oval_pixel = pixel(&oval);
+            let change = delta(baseline, oval_pixel);
+            oval_area += usize::from(change > 0.005);
+            round_area += usize::from(delta(baseline, pixel(&round)) > 0.005);
+            oval_change += change;
+            resampling_error += delta(oval_pixel, pixel(&dense));
+        }
+    }
+    eprintln!(
+        "Curved pass affected {oval_area} directional vs {round_area} round pixels, with {:.2}% resampling difference",
+        100.0 * resampling_error / oval_change
+    );
+    assert!(
+        oval_area > 0 && oval_area * 4 < round_area * 3,
+        "curved stroke touched {oval_area} oval vs {round_area} round pixels"
+    );
+    assert!(
+        resampling_error < oval_change * 0.15,
+        "resampling changed {resampling_error} mass out of {oval_change} moved"
+    );
+
+    let mass = |atlas: &[u8], loads: &[u8]| {
+        let mut totals = [0.0_f64; 8];
+        for pixel in values(atlas).chain(values(&loads[..gpu::BRUSH_LOAD_BYTES])) {
+            for (total, amount) in totals.iter_mut().zip(pixel) {
+                assert!(amount.is_finite() && amount >= 0.0);
+                *total += f64::from(amount);
+            }
+        }
+        totals
+    };
+    for (a, b) in mass(&before, &before_load)
+        .into_iter()
+        .zip(mass(&oval, &oval_load))
+    {
+        assert!(
+            (a - b).abs() < 0.02 + a * 1e-6,
+            "pigment mass changed from {a} to {b}"
+        );
+    }
+}
+
+#[test]
 fn dx12_hog_bristle_flat_split_load_turn_and_lift() {
     let mut rig = Rig::new();
     let recording: Recording = serde_json::from_str(
@@ -2474,6 +2585,7 @@ fn test_phase_e_underlayer_and_batch_rendering() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -3652,6 +3764,7 @@ fn test_v030_edge_hairline_smooth_height_and_set_tile() {
             filbert_sweep: false,
             fan_sweep: false,
             mop_sweep: false,
+            directional_mop: false,
             legacy_sweep: false,
             round_pressure: false,
             tile: None,
@@ -3681,6 +3794,7 @@ fn test_v030_edge_hairline_smooth_height_and_set_tile() {
             filbert_sweep: false,
             fan_sweep: false,
             mop_sweep: false,
+            directional_mop: false,
             legacy_sweep: false,
             round_pressure: false,
             tile: None,
@@ -3831,6 +3945,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -3866,6 +3981,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -3992,6 +4108,7 @@ fn test_slice2_serve_tier_a_editing_checkpoints_and_inspection() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: false,
                 tile: Some(false),
@@ -4296,6 +4413,7 @@ fn test_custom_canvas_size_1024x256_and_export() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 legacy_sweep: false,
                 round_pressure: true,
                 tile: Some(false),
@@ -4427,6 +4545,7 @@ fn test_v032_review_fixes_serve_dims_legacy_sweep_and_gravity() {
                 filbert_sweep: false,
                 fan_sweep: false,
                 mop_sweep: false,
+                directional_mop: false,
                 round_pressure: true,
                 tile: Some(false),
                 samples: vec![

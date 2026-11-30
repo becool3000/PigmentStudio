@@ -99,6 +99,13 @@ fn fan_contact(across: f32, along: f32, pressure: f32, tooth: f32) -> f32 {
     return edge * mix(tuft, 1.0, overlap) * contact * grain;
 }
 
+// The major axis runs along the path. Diameter still defines its full length.
+fn directional_mop_contact(p: vec2<f32>, across_axis: vec2<f32>) -> f32 {
+    let across = dot(p, across_axis) / 0.48;
+    let along = dot(p, vec2<f32>(-across_axis.y, across_axis.x));
+    return 1.0 - smoothstep(0.15, 1.0, length(vec2<f32>(across, along)));
+}
+
 fn tip(pixel: vec2<u32>) -> vec2<f32> {
     let p = tip_delta(pixel) / dab.brush.z;
     let profile = dab.mode.z;
@@ -114,6 +121,10 @@ fn tip(pixel: vec2<u32>) -> vec2<f32> {
     if (profile == 5u) {
         // Soft Mop: wide, feathered radial blender
         return vec2<f32>(1.0 - smoothstep(0.15, 1.0, length(p)), 0.0);
+    }
+
+    if (profile == 6u) {
+        return vec2<f32>(directional_mop_contact(p, dab.axis.xy), 0.0);
     }
 
     let local = vec2<f32>(dot(p, dab.axis.xy), dot(p, vec2<f32>(-dab.axis.y, dab.axis.x)));
@@ -199,6 +210,9 @@ fn moving_contact(delta: vec2<f32>, t: f32, tooth: f32) -> vec3<f32> {
         return vec3<f32>(c, 0.0, 0.0);
     }
     let axis = normalize(mix(dab.axis.xy, dab.axis.zw, t));
+    if (dab.mode.z == 6u) {
+        return vec3<f32>(directional_mop_contact(p, axis), 0.0, 0.0);
+    }
     let filbert = dab.mode.z == 2u;
     let across = dot(p, axis) / mix(select(0.83, 0.70, filbert), 1.0, pressure);
     let along = dot(p, vec2<f32>(-axis.y, axis.x));
@@ -247,7 +261,7 @@ fn pickup(w: f32) -> f32 {
     var canvas_rate = mix(0.075, 0.23, pressure);
     if (dab.mode.z == 4u) {
         canvas_rate = mix(0.45, 0.80, pressure);
-    } else if (dab.mode.z == 5u) {
+    } else if (dab.mode.z == 5u || dab.mode.z == 6u) {
         canvas_rate = mix(0.28, 0.52, pressure);
     }
     let palette_rate = mix(0.16, 0.43, pressure);

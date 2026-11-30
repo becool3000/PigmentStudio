@@ -211,6 +211,8 @@ pub enum RecordedEvent {
         fan_sweep: bool,
         #[serde(default)]
         mop_sweep: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        directional_mop: bool,
         #[serde(default)]
         round_pressure: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -475,6 +477,7 @@ pub fn compile_events_dims(
                 filbert_sweep,
                 fan_sweep,
                 mop_sweep,
+                directional_mop,
                 round_pressure,
                 tile,
                 samples,
@@ -523,12 +526,15 @@ pub fn compile_events_dims(
                             || (*brush == BrushKind::Flat && *bristle_sweep)
                             || (*brush == BrushKind::Filbert && *filbert_sweep)
                             || (*brush == BrushKind::Fan && *fan_sweep)
-                            || (*brush == BrushKind::SoftMop && *mop_sweep)
+                            || (*brush == BrushKind::SoftMop && (*mop_sweep || *directional_mop))
                             || (*brush == BrushKind::Round && *round_pressure),
                         dims,
                         &mut commands,
                     );
                     s.set_legacy_sweep(*legacy_sweep);
+                    if *brush == BrushKind::SoftMop && *directional_mop {
+                        s.enable_directional_mop();
+                    }
                     s
                 };
                 for s in rest {

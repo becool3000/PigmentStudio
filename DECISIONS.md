@@ -63,3 +63,7 @@ User confirmed phase 1. Each undo step saves brush state and the wet ink timer a
 ## Wet brush comparisons, phase 1
 
 The comparison CLI reuses full-canvas recording replay for each candidate so wet pigment, brush loads, and lighting start from the same state. Candidate events apply before PNG cropping, with all surrounding wet paint available to the brush. The command accepts a base recording and writes to a new directory. This gives brush experiments a repeatable control without adding simulation work to desktop input.
+
+## Directional Soft Mop, phase 2
+
+Recording replay can opt into a feathered oval with the same along-path length as the round Mop and a cross-path width of 48%. Each swept segment uses its own travel direction. The oval shares the round Mop's reservoir and transfer settings to isolate footprint behavior. The round Mop remains the desktop brush and the default for existing recordings.
