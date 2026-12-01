@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::{
-    gpu::{CanvasDims, Command},
+    gpu::{self, CanvasDims, Command},
     recording::RecordedEvent,
-    serve::{batch_fingerprint, prepare_batch, ServeRequest},
+    serve::{batch_fingerprint, capture_bounds, prepare_batch, write_capture, ServeRequest},
 };
 
 const MAX_LINE: u64 = 1024 * 1024;
@@ -36,12 +36,18 @@ pub struct PaintBatch {
     pub complete: SyncSender<Result<(), String>>,
 }
 
+pub struct CanvasCapture {
+    pub bounds: [u32; 4],
+    pub complete: SyncSender<Result<Vec<u8>, String>>,
+}
+
 pub struct Attachment {
     address: SocketAddrV4,
     token: String,
     stop: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     pub batches: Receiver<PaintBatch>,
+    pub captures: Receiver<CanvasCapture>,
 }
 
 impl Attachment {
@@ -57,6 +63,7 @@ impl Attachment {
             .set_nonblocking(true)
             .map_err(|err| err.to_string())?;
         let (send, batches) = mpsc::sync_channel(1);
+        let (capture_send, captures) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         let paused = Arc::new(AtomicBool::new(false));
@@ -93,7 +100,12 @@ impl Attachment {
                                 if envelope.token != worker_token {
                                     return Err("Invalid live session token.".into());
                                 }
-                                session.request(envelope.request, &send, &worker_paused)
+                                session.request(
+                                    envelope.request,
+                                    &send,
+                                    &capture_send,
+                                    &worker_paused,
+                                )
                             })();
                             let reply = match result {
                                 Ok(data) => json!({"ok": true, "data": data}),
@@ -115,6 +127,7 @@ impl Attachment {
             stop,
             paused,
             batches,
+            captures,
         })
     }
 
@@ -158,6 +171,7 @@ impl LiveSession {
         &mut self,
         request: ServeRequest,
         send: &SyncSender<PaintBatch>,
+        capture_send: &SyncSender<CanvasCapture>,
         paused: &AtomicBool,
     ) -> Result<Value, String> {
         let (id, name, expected, mut events) = match request {
@@ -175,7 +189,34 @@ impl LiveSession {
                 expected_revision,
                 events,
             } => (id, name, expected_revision, events),
-            _ => return Err("Live attachment supports ping and apply_batch.".into()),
+            ServeRequest::Capture {
+                out,
+                surface,
+                region,
+                max_edge,
+            } => {
+                if !matches!(surface, crate::serve::CaptureSurface::Canvas) {
+                    return Err("Live capture supports the canvas surface.".into());
+                }
+                if !out.is_absolute() {
+                    return Err("Live capture requires an absolute output path.".into());
+                }
+                let bounds = capture_bounds(self.dims, &out, surface, region, max_edge)?;
+                let (complete, result) = mpsc::sync_channel(1);
+                capture_send
+                    .send(CanvasCapture { bounds, complete })
+                    .map_err(|_| "Studio disconnected before capture.")?;
+                let bytes = result
+                    .recv()
+                    .map_err(|_| "Studio disconnected during capture.")??;
+                let [_, _, width, height] = bounds;
+                let pixels = gpu::unpad_rgba(&bytes, CanvasDims { width, height });
+                let mut response =
+                    write_capture(&out, surface, bounds, self.dims, max_edge, pixels)?;
+                response["revision"] = json!(self.revision);
+                return Ok(response);
+            }
+            _ => return Err("Live attachment supports ping, apply_batch, and capture.".into()),
         };
         let fingerprint = batch_fingerprint(&id, &name, expected, &events)?;
         let receipt = |revision, committed_revision, duplicate| {
@@ -311,6 +352,30 @@ mod tests {
         });
         assert_eq!(request(&attachment.token, batch)["data"]["duplicate"], true);
         assert!(attachment.batches.try_recv().is_err());
+        attachment.set_paused(true);
+        let temp = tempfile::tempdir().unwrap();
+        let out = temp.path().join("crop.png");
+        thread::scope(|scope| {
+            let reply = scope.spawn(|| {
+                request(
+                    &attachment.token,
+                    json!({
+                        "op": "capture", "out": out,
+                        "region": {"x": 27, "y": 29, "width": 3, "height": 2}
+                    }),
+                )
+            });
+            let capture = attachment
+                .captures
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            assert_eq!(capture.bounds, [27, 29, 3, 2]);
+            capture.complete.send(Ok(vec![255; 512])).unwrap();
+            let result = reply.join().unwrap();
+            assert_eq!(result["data"]["revision"], 1);
+            assert_eq!(result["data"]["width"], 3);
+            assert!(out.is_file());
+        });
     }
 }
 
@@ -336,7 +401,13 @@ pub fn run_client(session: &str) -> Result<(), String> {
         if line.is_empty() {
             return Ok(());
         }
-        let request: Value = serde_json::from_str(&line).map_err(|err| err.to_string())?;
+        let mut request: Value = serde_json::from_str(&line).map_err(|err| err.to_string())?;
+        if request["op"] == "capture" {
+            if let Some(out) = request["out"].as_str().filter(|out| !out.is_empty()) {
+                let path = std::path::absolute(out).map_err(|err| err.to_string())?;
+                request["out"] = json!(path);
+            }
+        }
         let mut stream = TcpStream::connect(address)
             .map_err(|err| format!("Could not connect to Studio: {err}"))?;
         stream

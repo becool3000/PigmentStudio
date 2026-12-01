@@ -87,3 +87,5 @@ The synchronous serve session validates and compiles a bounded batch before subm
 Live attachment is an explicit handoff in the selected workbench. A token protects a loopback endpoint for that attachment. Its worker validates commands and owns retry receipts. Studio drains prepared batches through its normal command queue in bounded frames and uses one desktop undo snapshot per pass. The workbench keeps the brush with the agent until the user disconnects between passes.
 
 Pause and cancellation take effect at pass boundaries. Pause rejects work that has yet to start, allowing the agent to retry after resume. Cancellation lets a started pass finish as one undo step, then drops the attachment and hands the brush back to the user.
+
+Live capture is ordered with paint requests on the attachment worker. The workbench copies the requested part of its rendered canvas texture and maps it asynchronously. The worker writes the PNG using the shared headless capture code and reports the revision it read.

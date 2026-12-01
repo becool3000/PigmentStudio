@@ -222,7 +222,11 @@ fn capabilities() -> Value {
         "live": {
             "attach": "Click Attach agent in the workbench and copy the live command.",
             "arguments": ["live", "--session", "<address/token>"],
-            "operations": ["ping", "apply_batch"],
+            "operations": ["ping", "apply_batch", "capture"],
+            "capture_examples": [
+                {"op": "capture", "out": "overview.png", "max_edge": 256},
+                {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}}
+            ],
             "transport": "The client forwards one JSON request and response per line to the selected workbench."
         },
         "recording_schema": schema,

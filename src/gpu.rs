@@ -1917,7 +1917,7 @@ impl PaintGpu {
         self.readback_region(device, encoder, 0, 0, self.dims)
     }
 
-    fn readback_region(
+    pub(crate) fn readback_region(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
@@ -2044,7 +2044,7 @@ impl PaintGpu {
         buffer
     }
 
-    pub fn brush_state_readback(buffer: wgpu::Buffer) -> Receiver<Result<Vec<u8>, String>> {
+    pub fn map_bytes_async(buffer: wgpu::Buffer) -> Receiver<Result<Vec<u8>, String>> {
         let (sender, receiver) = mpsc::channel();
         let buffer = std::sync::Arc::new(buffer);
         let mapped = buffer.clone();

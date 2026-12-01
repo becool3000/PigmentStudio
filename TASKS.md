@@ -193,4 +193,6 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Attach an outside agent to a user-selected open workbench canvas.
 - Attachment validation: a separate CLI process used the copied Windows command to paint a named pass, retry it without repainting, and reject a stale revision. Disconnect returned the brush to the user and one desktop Undo restored the blank canvas and empty brush. Protocol and focused DX12 tests passed. Release 120 Hz benchmark p95 was 2.65 ms.
 - [x] Add pause, resume, and cancellation to live workbench attachment.
+- [x] Add revision-tagged live canvas thumbnails and native crops through the attachment CLI.
+- Live capture validation: a separate CLI captured the canvas before and after painting, verified a native crop pixel for pixel against the full capture, and rejected out-of-bounds requests. The attachment and DX12 visual feedback tests and the 120 Hz benchmark passed.
 - Live verification: a paused CLI batch was rejected at revision 0 and committed after resume. Cancel between passes revoked the connection and preserved the completed pass. A mouse stroke after handoff and the agent pass each undid separately. Protocol and DX12 batch tests passed. The 120 Hz benchmark measured 2.90 ms p95.

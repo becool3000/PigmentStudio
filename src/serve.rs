@@ -463,65 +463,11 @@ impl ServeSession {
         region: Option<CaptureRegion>,
         max_edge: Option<u32>,
     ) -> Result<serde_json::Value, String> {
-        if !out
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-        {
-            return Err("Capture output must have a .png extension.".into());
-        }
-        if max_edge == Some(0) {
-            return Err("max_edge must be positive.".into());
-        }
-        let [origin_x, origin_y, width, height] = match surface {
-            CaptureSurface::Canvas => self.paint.dims.canvas_bounds(),
-            CaptureSurface::Palette => self.paint.dims.palette_bounds(),
-        };
-        let CaptureRegion {
-            x,
-            y,
-            width: w,
-            height: h,
-        } = region.unwrap_or(CaptureRegion {
-            x: 0,
-            y: 0,
-            width,
-            height,
-        });
-        if w == 0 || h == 0 || x.saturating_add(w) > width || y.saturating_add(h) > height {
-            return Err(format!(
-                "Capture region must be nonempty and inside {width} x {height}."
-            ));
-        }
-        let pixels = self.paint.readback_display_region(
-            &self.device,
-            &self.queue,
-            [x + origin_x, y + origin_y, w, h],
-        )?;
-        let source = CanvasDims {
-            width: w,
-            height: h,
-        };
-        let limit = max_edge.unwrap_or(w.max(h));
-        let longest = w.max(h);
-        let (pixels, dims) = if limit < longest {
-            let scale = |size: u32| ((size * limit + longest / 2) / longest).max(1);
-            let dims = CanvasDims {
-                width: scale(w),
-                height: scale(h),
-            };
-            (downsample_rgba(&pixels, source, dims), dims)
-        } else {
-            (pixels, source)
-        };
-        if let Some(parent) = out.parent().filter(|path| !path.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-        }
-        gpu::write_png_sized(out, &pixels, dims, true)?;
-        Ok(serde_json::json!({
-            "out": out, "surface": surface, "bounds": [x, y, w, h],
-            "width": dims.width, "height": dims.height
-        }))
+        let bounds = capture_bounds(self.paint.dims, out, surface, region, max_edge)?;
+        let pixels = self
+            .paint
+            .readback_display_region(&self.device, &self.queue, bounds)?;
+        write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels)
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
@@ -860,11 +806,14 @@ pub(crate) fn batch_fingerprint(
 ) -> Result<u64, String> {
     if id.is_empty() || id.len() > 96 || name.trim().is_empty() || name.len() > 128 {
         return Err(
-            "Batch requires an ID of 1â€“96 bytes and a nonblank name of up to 128 bytes.".into(),
+            "Batch requires an ID of 1Ã¢â‚¬â€œ96 bytes and a nonblank name of up to 128 bytes."
+                .into(),
         );
     }
     if events.is_empty() || events.len() > MAX_BATCH_EVENTS {
-        return Err(format!("Batch requires 1â€“{MAX_BATCH_EVENTS} events."));
+        return Err(format!(
+            "Batch requires 1Ã¢â‚¬â€œ{MAX_BATCH_EVENTS} events."
+        ));
     }
     let mut hasher = DefaultHasher::new();
     name.hash(&mut hasher);
@@ -945,10 +894,14 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                 return Err("Paint batches support oil strokes only.".into());
             }
             if samples.is_empty() || samples.len() > MAX_BATCH_SAMPLES {
-                return Err(format!("Stroke requires 1â€“{MAX_BATCH_SAMPLES} samples."));
+                return Err(format!(
+                    "Stroke requires 1Ã¢â‚¬â€œ{MAX_BATCH_SAMPLES} samples."
+                ));
             }
             if !(1.0..=512.0).contains(diameter) || !angle_deg.is_finite() {
-                return Err("Stroke diameter must be 1â€“512 px and angle must be finite.".into());
+                return Err(
+                    "Stroke diameter must be 1Ã¢â‚¬â€œ512 px and angle must be finite.".into(),
+                );
             }
             let [_, _, width, height] = bounds(*surface);
             if samples.iter().any(|s| {
@@ -957,7 +910,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                     || !(0.0..=1.0).contains(&s.pressure)
                     || s.angle_deg.is_some_and(|angle| !angle.is_finite())
             }) {
-                return Err("Stroke samples must lie inside the surface and have a pressure of 0â€“1 and finite angles.".into());
+                return Err("Stroke samples must lie inside the surface and have a pressure of 0Ã¢â‚¬â€œ1 and finite angles.".into());
             }
             let mut length = 0.0;
             for pair in samples.windows(2) {
@@ -984,7 +937,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
         }
         RecordedEvent::SetMix { recipe, .. } if valid_recipe(recipe) => {}
         RecordedEvent::SetMix { .. } => {
-            return Err("Mixture requires nonnegative pigment ratios of 0â€“1 with at least one positive ratio.".into());
+            return Err("Mixture requires nonnegative pigment ratios of 0Ã¢â‚¬â€œ1 with at least one positive ratio.".into());
         }
         RecordedEvent::SaveSwatch {
             slot,
@@ -1003,6 +956,85 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
         _ => return Err("Event is unsupported in an undoable oil paint batch.".into()),
     }
     Ok(0)
+}
+
+pub(crate) fn capture_bounds(
+    dims: CanvasDims,
+    out: &Path,
+    surface: CaptureSurface,
+    region: Option<CaptureRegion>,
+    max_edge: Option<u32>,
+) -> Result<[u32; 4], String> {
+    if !out
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+    {
+        return Err("Capture output must have a .png extension.".into());
+    }
+    if max_edge == Some(0) {
+        return Err("max_edge must be positive.".into());
+    }
+    let [origin_x, origin_y, width, height] = match surface {
+        CaptureSurface::Canvas => dims.canvas_bounds(),
+        CaptureSurface::Palette => dims.palette_bounds(),
+    };
+    let CaptureRegion {
+        x,
+        y,
+        width: w,
+        height: h,
+    } = region.unwrap_or(CaptureRegion {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    });
+    if w == 0 || h == 0 || x.saturating_add(w) > width || y.saturating_add(h) > height {
+        return Err(format!(
+            "Capture region must be nonempty and inside {width} x {height}."
+        ));
+    }
+    Ok([x + origin_x, y + origin_y, w, h])
+}
+
+pub(crate) fn write_capture(
+    out: &Path,
+    surface: CaptureSurface,
+    [x, atlas_y, w, h]: [u32; 4],
+    canvas: CanvasDims,
+    max_edge: Option<u32>,
+    pixels: Vec<u8>,
+) -> Result<serde_json::Value, String> {
+    let y = atlas_y
+        - match surface {
+            CaptureSurface::Canvas => 0,
+            CaptureSurface::Palette => canvas.height,
+        };
+    let source = CanvasDims {
+        width: w,
+        height: h,
+    };
+    let limit = max_edge.unwrap_or(w.max(h));
+    let longest = w.max(h);
+    let (pixels, dims) = if limit < longest {
+        let scale = |size: u32| ((size * limit + longest / 2) / longest).max(1);
+        let dims = CanvasDims {
+            width: scale(w),
+            height: scale(h),
+        };
+        (downsample_rgba(&pixels, source, dims), dims)
+    } else {
+        (pixels, source)
+    };
+    if let Some(parent) = out.parent().filter(|path| !path.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    gpu::write_png_sized(out, &pixels, dims, true)?;
+    Ok(serde_json::json!({
+        "out": out, "surface": surface, "bounds": [x, y, w, h],
+        "width": dims.width, "height": dims.height
+    }))
 }
 
 // Box-average the sRGB preview. At native size the original pixels are used.

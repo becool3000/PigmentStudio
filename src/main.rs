@@ -801,6 +801,7 @@ impl ApplicationHandler for App {
         }
         let polling = studio.exporting.is_some()
             || studio.agent_attachment.is_some()
+            || studio.agent_capture.is_some()
             || studio.placement_result.is_some()
             || ink_animating
             || gravity_animating
@@ -832,6 +833,11 @@ impl Default for GravitySettings {
         }
     }
 }
+
+type CaptureCompletion = (
+    Receiver<Result<Vec<u8>, String>>,
+    std::sync::mpsc::SyncSender<Result<Vec<u8>, String>>,
+);
 
 struct Studio {
     // The subclass is removed before this type releases its window handles.
@@ -872,6 +878,7 @@ struct Studio {
     cancel_agent_after_pass: bool,
     agent_readback: Option<Receiver<Result<Vec<u8>, String>>>,
     agent_status: String,
+    agent_capture: Option<CaptureCompletion>,
     benchmark_seeded: bool,
     ink_selected: bool,
     splatter_selected: bool,
@@ -1034,6 +1041,7 @@ impl Studio {
             cancel_agent_after_pass: false,
             agent_readback: None,
             agent_status: String::new(),
+            agent_capture: None,
             benchmark_seeded: false,
             ink_selected: false,
             splatter_selected: false,
@@ -2258,6 +2266,19 @@ impl Studio {
     }
 
     fn poll_agent_attachment(&mut self) {
+        if let Some((readback, _)) = &self.agent_capture {
+            let _ = self.device.poll(wgpu::Maintain::Poll);
+            let result = match readback.try_recv() {
+                Ok(result) => result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    Err("Capture readback stopped.".into())
+                }
+            };
+            if let Some((_, complete)) = self.agent_capture.take() {
+                let _ = complete.send(result);
+            }
+        }
         if self.agent_attachment.is_none() {
             return;
         }
@@ -2301,7 +2322,28 @@ impl Studio {
             }
             return;
         }
-        if self.pending_agent.is_some() || !self.drawable || !self.commands.is_empty() {
+        if self.pending_agent.is_some() || !self.commands.is_empty() {
+            return;
+        }
+        if let Some(capture) = self
+            .agent_attachment
+            .as_ref()
+            .and_then(|a| a.captures.try_recv().ok())
+        {
+            let [x, y, width, height] = capture.bounds;
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            let buffer = self.paint.readback_region(
+                &self.device,
+                &mut encoder,
+                x,
+                y,
+                gpu::CanvasDims { width, height },
+            );
+            self.queue.submit([encoder.finish()]);
+            self.agent_capture = Some((PaintGpu::map_bytes_async(buffer), capture.complete));
+            return;
+        }
+        if !self.drawable {
             return;
         }
         let Some(batch) = self
@@ -4584,7 +4626,7 @@ impl Studio {
             .queue
             .submit(extra.into_iter().chain([encoder.finish()]));
         if let Some(buffer) = agent_readback {
-            self.agent_readback = Some(PaintGpu::brush_state_readback(buffer));
+            self.agent_readback = Some(PaintGpu::map_bytes_async(buffer));
         }
         if let Some(buffer) = placement {
             self.placement_result = Some(gpu::placement_result(buffer));
