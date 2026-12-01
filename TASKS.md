@@ -180,7 +180,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Bundle a runnable physical pigment mixture and pressure-shaped stroke with a PNG and replayable recording as outputs.
 - [x] Embed traditional portrait guidance and expose readable and JSON workflow discovery.
 - [x] Add thumbnail and crop capture and palette inspection to the agent session.
-- [ ] Run the full portrait workflow from a reference folder using the visual feedback tools.
+- [x] Run the full portrait workflow from a reference folder using the visual feedback tools.
 - Portrait registry validation: a standalone copy listed and described the workflow in text and JSON. The existing DX12 renderer exported the monochrome checkpoint and a revised eye-shadow pass. The CLI protocol and directional Mop tests passed. The 120 Hz benchmark measured 5.18 ms p95.
 - Visual feedback validation: the DX12 capture and existing serve regression tests passed. Replaying the portrait checkpoint produced a 256 px overview and pixel-identical native crops. The palette sample matched the displayed PNG pixel and returned wet masses. The 120 Hz benchmark measured 5.02 ms p95.
+- Standalone portrait acceptance: Codex drove a copied executable from a fresh reference folder. The run reviewed and revised a monochrome underpainting, sampled four wet mixes, and refined the eye area from a native crop. Studio reopened the finished project with its palette. Fresh headless replay matched the saved color PNG pixel for pixel. The DX12 visual feedback test passed and the 120 Hz benchmark measured 7.41 ms p95.
 - Validation: the executable ran outside the repository with no companion files. Its embedded schema validated the quickstart recording, and its documented serve requests produced a pixel-identical DX12 PNG. The CLI unit test and focused DX12 Soft Mop test passed. The release 120 Hz benchmark measured 7.05 ms p95.

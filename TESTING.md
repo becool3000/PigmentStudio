@@ -47,6 +47,15 @@ Use `cargo run --release --locked -- --benchmark-fan` for the Fan.
 - Enforces a **p95 total frame latency target of <= 16.7 ms** (consistent 60+ FPS).
 - Reports stage percentiles: acquire, encode, GPU and submit, and present.
 
+## Standalone agent portrait acceptance
+
+Copy the built executable and a reference image into a fresh folder outside the repository. Run the agent against that executable and use its built-in help, capability response, and portrait workflow.
+
+1. Start a blank session. Paint construction and a monochromatic underpainting, then capture and review a thumbnail before adding color.
+2. Paint skin-tone swatches on the palette and use `inspect_palette` to confirm the colors and wet pigment masses.
+3. Build up color and blend selected transitions. Capture a feature at native resolution, revise it, and capture the same region again.
+4. Save a color PNG, a native `.pigment` project, and the recording JSON. Open the project in Studio. Replay the recording in a fresh process and compare the resulting PNG pixels with the saved export.
+
 ## Windows tablet and interactive checks
 
 Run these hands-on checks with a pen tablet or mouse:
