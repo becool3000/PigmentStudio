@@ -2029,6 +2029,40 @@ impl PaintGpu {
         buffer
     }
 
+    pub fn readback_brush_state(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> wgpu::Buffer {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Agent brush state readback"),
+            size: BRUSH_BYTES,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_buffer_to_buffer(&self.state, 0, &buffer, 0, BRUSH_BYTES);
+        buffer
+    }
+
+    pub fn brush_state_readback(buffer: wgpu::Buffer) -> Receiver<Result<Vec<u8>, String>> {
+        let (sender, receiver) = mpsc::channel();
+        let buffer = std::sync::Arc::new(buffer);
+        let mapped = buffer.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let data = result
+                    .map(|()| {
+                        let bytes = mapped.slice(..).get_mapped_range().to_vec();
+                        mapped.unmap();
+                        bytes
+                    })
+                    .map_err(|err| err.to_string());
+                let _ = sender.send(data);
+            });
+        receiver
+    }
+
     pub fn readback_project(
         &self,
         device: &wgpu::Device,

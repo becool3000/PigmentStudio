@@ -79,6 +79,14 @@ Each batch can contain up to 64 events, 2,048 stroke samples, and 1,023 compiled
 
 Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision even if the request fails. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
 
+### Attach to an open workbench
+
+Open the canvas you want to use and click **Attach agent** in its toolbar. Click **Copy live command** and pass that command to your external agent. The copied invocation uses the currently running executable and a token for this workbench's loopback connection. Treat the command as access to the canvas. Disconnecting revokes the connection.
+
+The `live --session` client accepts newline-delimited `ping` and `apply_batch` requests over stdin/stdout. A new attachment starts at revision 0. `ping` returns the canvas dimensions, tiling state, and writer. Passes use the same validation and command limits as the standalone batch API. The workbench displays the active pass, applies it over bounded frames, and acknowledges it after the GPU finishes. Keep the window drawable while the pass is running.
+
+The agent holds the brush for the duration of the attachment. Pan and zoom remain available. Click **Disconnect agent** between passes to paint, save, or use Studio's Undo. Each applied pass appears as one desktop undo step. The live attachment ends when Studio closes.
+
 ### Visual feedback
 
 `capture` writes an sRGB PNG from the current display on the `canvas` (default) or the 512 × 256 mixing `palette`. Coordinates are local to the selected surface. Omit `region` for the whole surface. Add a positive `max_edge` to downsize with a box average while preserving aspect ratio to the nearest output pixel. Captures stay at native size if they already fit. Regions must be nonempty and entirely within the surface. The response includes the output path, source bounds, and final image dimensions. Crops read back only the requested region.

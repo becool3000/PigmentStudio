@@ -6,6 +6,7 @@ mod benchmark;
 mod brush_compare;
 mod cabinet;
 mod gpu;
+mod live_agent;
 mod notes;
 mod pen;
 mod pigment;
@@ -476,7 +477,10 @@ impl ApplicationHandler for App {
         }
         match event {
             WindowEvent::CloseRequested => {
-                if studio.exporting.is_none() && studio.export_path.is_none() {
+                if studio.exporting.is_none()
+                    && studio.export_path.is_none()
+                    && studio.pending_agent.is_none()
+                {
                     if self.benchmark.is_none() {
                         if let Some(placement) =
                             WindowPlacement::capture(&studio.window).or(self.normal_placement)
@@ -648,6 +652,7 @@ impl ApplicationHandler for App {
         if studio.drain_pen() {
             studio.window.request_redraw();
         }
+        studio.poll_agent_attachment();
         if studio.exporting.is_some() {
             let _ = studio.device.poll(wgpu::Maintain::Poll);
             if let Some(result) =
@@ -795,6 +800,7 @@ impl ApplicationHandler for App {
             studio.window.request_redraw();
         }
         let polling = studio.exporting.is_some()
+            || studio.agent_attachment.is_some()
             || studio.placement_result.is_some()
             || ink_animating
             || gravity_animating
@@ -861,6 +867,10 @@ struct Studio {
     placement_pending: bool,
     placement_result: Option<Receiver<Option<bool>>>,
     workbench_status: String,
+    agent_attachment: Option<live_agent::Attachment>,
+    pending_agent: Option<(String, std::sync::mpsc::SyncSender<()>)>,
+    agent_readback: Option<Receiver<Result<Vec<u8>, String>>>,
+    agent_status: String,
     benchmark_seeded: bool,
     ink_selected: bool,
     splatter_selected: bool,
@@ -1018,6 +1028,10 @@ impl Studio {
             placement_pending: false,
             placement_result: None,
             workbench_status: String::new(),
+            agent_attachment: None,
+            pending_agent: None,
+            agent_readback: None,
+            agent_status: String::new(),
             benchmark_seeded: false,
             ink_selected: false,
             splatter_selected: false,
@@ -1280,6 +1294,9 @@ impl Studio {
     }
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
+        if self.agent_attachment.is_some() {
+            return;
+        }
         self.pen.trace(format_args!(
             "start source={source:?} point={position:?} pressure={pressure} existing={:?}",
             self.stroke.as_ref().map(|s| s.source)
@@ -1469,6 +1486,9 @@ impl Studio {
     }
 
     fn wipe_gesture(&mut self, source: Source, position: Pos2) {
+        if self.agent_attachment.is_some() {
+            return;
+        }
         if let Some((owner, start)) = self.rag_gesture {
             if source == owner
                 && position.distance(start) >= 12. * self.window.scale_factor() as f32
@@ -2124,6 +2144,136 @@ impl Studio {
         }
     }
 
+    fn can_attach_agent(&self) -> bool {
+        self.drawable
+            && self.stroke.is_none()
+            && self.commands.is_empty()
+            && self.replay_queue.is_empty()
+            && !self.restoring_undo
+            && !self.placement_pending
+            && self.exporting.is_none()
+            && self.export_path.is_none()
+            && !self.paint.ink_is_wet()
+            && !self.gravity.enabled
+            && !self.show_canvas_size
+            && self.active_note_at.is_none()
+    }
+
+    fn attach_agent(&mut self) {
+        let ids = self
+            .recording
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                RecordedEvent::Stroke { id, .. } => id.clone(),
+                _ => None,
+            })
+            .collect();
+        match live_agent::Attachment::start(self.paint.dims, self.paint.tile, ids) {
+            Ok(attachment) => {
+                self.reset_pen();
+                self.agent_attachment = Some(attachment);
+                self.agent_status = "Agent has the brush. Copy the live command to connect.".into();
+            }
+            Err(error) => self.agent_status = format!("Could not attach agent: {error}"),
+        }
+        self.window.request_redraw();
+    }
+
+    fn agent_controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Copy live command").clicked() {
+                if let Some(attachment) = &self.agent_attachment {
+                    let command = attachment.command();
+                    #[cfg(windows)]
+                    match clipboard_win::set_clipboard_string(&command) {
+                        Ok(()) => self.agent_status = "Live command copied.".into(),
+                        Err(error) => {
+                            self.agent_status = format!("Could not copy live command: {error}")
+                        }
+                    }
+                    #[cfg(not(windows))]
+                    ui.ctx().copy_text(command);
+                }
+            }
+            if ui
+                .add_enabled(
+                    self.pending_agent.is_none(),
+                    egui::Button::new("Disconnect agent"),
+                )
+                .clicked()
+            {
+                self.agent_attachment = None;
+                self.reset_pen();
+                self.agent_status = "You have the brush.".into();
+                self.window.request_redraw();
+            }
+        });
+        ui.label(&self.agent_status);
+    }
+
+    fn poll_agent_attachment(&mut self) {
+        if self.agent_attachment.is_none() {
+            return;
+        }
+        if let Some(readback) = &self.agent_readback {
+            let _ = self.device.poll(wgpu::Maintain::Poll);
+            let result = match readback.try_recv() {
+                Ok(result) => result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("Readback stopped.".into()),
+            };
+            self.agent_readback = None;
+            if let Some((name, complete)) = self.pending_agent.take() {
+                self.agent_status = format!("Agent completed: {name}");
+                match result {
+                    Ok(bytes) => {
+                        let (enabled, ready) = project::auto_flow_state(&bytes);
+                        self.workbench.session.auto_flow = enabled;
+                        self.workbench.session.feed_ready = ready;
+                        for brush in Brush::ALL {
+                            let lanes = brush.load_lanes();
+                            let mass: f32 = bytes
+                                [lanes.start as usize * 32..lanes.end as usize * 32]
+                                .chunks_exact(4)
+                                .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+                                .sum();
+                            self.workbench.session.loads[brush.index()] =
+                                (mass / 184_000.0).clamp(0., 1.);
+                        }
+                    }
+                    Err(_) => self.agent_status.push_str(" (brush meter unavailable)"),
+                }
+                let _ = complete.send(());
+                self.window.request_redraw();
+            }
+            return;
+        }
+        if self.pending_agent.is_some() || !self.drawable || !self.commands.is_empty() {
+            return;
+        }
+        let Some(batch) = self
+            .agent_attachment
+            .as_ref()
+            .and_then(|a| a.batches.try_recv().ok())
+        else {
+            return;
+        };
+        self.snapshot();
+        for event in &batch.events {
+            match event {
+                RecordedEvent::SaveSwatch { slot, .. } => self.workbench.session.jars[*slot] = true,
+                RecordedEvent::RemoveSwatch { slot } => self.workbench.session.jars[*slot] = false,
+                _ => {}
+            }
+        }
+        self.commands.extend(batch.commands);
+        self.recording.events.extend(batch.events);
+        self.agent_status = format!("Agent painting: {}", batch.name);
+        self.pending_agent = Some((batch.name, batch.complete));
+        self.window.request_redraw();
+    }
+
     fn layout(&mut self, ctx: &egui::Context) {
         if self.restoring_undo {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -2133,6 +2283,10 @@ impl Studio {
         }
         let prev_lighting = self.workbench.lighting;
         egui::TopBottomPanel::top("tools").show(ctx, |ui| {
+            if self.agent_attachment.is_some() {
+                self.agent_controls(ui);
+                return;
+            }
             let typing = ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
             let can_export = self.exporting.is_none() && self.export_path.is_none();
@@ -2719,7 +2873,16 @@ impl Studio {
                     .on_hover_text("Toggle live FPS, frame time, and resolution HUD")
                     .clicked()
                     .then(|| self.show_fps_hud = !self.show_fps_hud);
+                if ui.add_enabled(self.can_attach_agent(), egui::Button::new("Attach agent"))
+                    .on_hover_text("Give an outside agent the brush on this canvas")
+                    .clicked()
+                {
+                    self.attach_agent();
+                }
             });
+            if !self.agent_status.is_empty() {
+                ui.label(&self.agent_status);
+            }
             if self.status.starts_with("Input trace") {
                 ui.label(&self.status);
             }
@@ -2778,7 +2941,12 @@ impl Studio {
         egui::SidePanel::right("workbench")
             .resizable(false)
             .exact_width(workbench_width(ctx))
-            .show(ctx, |ui| self.workbench_ui(ui));
+            .show(ctx, |ui| {
+                if self.agent_attachment.is_some() {
+                    ui.disable();
+                }
+                self.workbench_ui(ui);
+            });
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)))
@@ -2805,7 +2973,11 @@ impl Studio {
                 } else if ui.rect_contains_pointer(canvas.intersect(room)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                 }
-                let note_popup_rect = self.draw_note_pins(ui, room, canvas);
+                let note_popup_rect = if self.agent_attachment.is_none() {
+                    self.draw_note_pins(ui, room, canvas)
+                } else {
+                    None
+                };
                 if let Some(nr) = note_popup_rect {
                     self.overlay = Some(physical_rect(ctx, nr));
                 }
@@ -2877,10 +3049,12 @@ impl Studio {
                 }
                 self.canvas = Some(physical);
             });
-        self.pigment_info_ui(ctx);
-        self.guide_ui(ctx);
-        self.notes_manager_ui(ctx);
-        self.canvas_size_ui(ctx);
+        if self.agent_attachment.is_none() {
+            self.pigment_info_ui(ctx);
+            self.guide_ui(ctx);
+            self.notes_manager_ui(ctx);
+            self.canvas_size_ui(ctx);
+        }
 
         if self.workbench.lighting != prev_lighting {
             self.paint.lighting = self.workbench.lighting;
@@ -4276,7 +4450,12 @@ impl Studio {
             self.window.request_redraw();
         }
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let count = self.commands.len().min(MAX_COMMANDS);
+        let limit = if self.pending_agent.is_some() {
+            64
+        } else {
+            MAX_COMMANDS
+        };
+        let count = self.commands.len().min(limit);
         let checked_palette = self.commands[..count]
             .iter()
             .any(|command| matches!(command, Command::CheckTubes(_)));
@@ -4284,9 +4463,13 @@ impl Studio {
             &self.device,
             &self.queue,
             &mut encoder,
-            &self.commands[..self.commands.len().min(MAX_COMMANDS)],
+            &self.commands[..count],
         );
         self.commands.drain(..count);
+        let agent_readback = (self.pending_agent.is_some()
+            && self.agent_readback.is_none()
+            && self.commands.is_empty())
+        .then(|| self.paint.readback_brush_state(&self.device, &mut encoder));
         if self.restoring_undo && self.commands.is_empty() {
             self.reset_pen();
             self.restoring_undo = false;
@@ -4338,6 +4521,9 @@ impl Studio {
         let submission = self
             .queue
             .submit(extra.into_iter().chain([encoder.finish()]));
+        if let Some(buffer) = agent_readback {
+            self.agent_readback = Some(PaintGpu::brush_state_readback(buffer));
+        }
         if let Some(buffer) = placement {
             self.placement_result = Some(gpu::placement_result(buffer));
         }

@@ -351,21 +351,7 @@ impl ServeSession {
         expected_revision: u64,
         mut events: Vec<RecordedEvent>,
     ) -> Result<serde_json::Value, String> {
-        if id.is_empty() || id.len() > 96 || name.trim().is_empty() || name.len() > 128 {
-            return Err(
-                "Batch requires an ID of 1–96 bytes and a nonblank name of up to 128 bytes.".into(),
-            );
-        }
-        if events.is_empty() || events.len() > MAX_BATCH_EVENTS {
-            return Err(format!("Batch requires 1–{MAX_BATCH_EVENTS} events."));
-        }
-        let mut hasher = DefaultHasher::new();
-        name.hash(&mut hasher);
-        expected_revision.hash(&mut hasher);
-        serde_json::to_vec(&events)
-            .map_err(|err| err.to_string())?
-            .hash(&mut hasher);
-        let fingerprint = hasher.finish();
+        let fingerprint = batch_fingerprint(&id, &name, expected_revision, &events)?;
         if let Some(receipt) = self.batch_receipts.get(&id) {
             if receipt.fingerprint != fingerprint {
                 return Err(format!(
@@ -385,10 +371,7 @@ impl ServeSession {
             );
         }
 
-        let mut tile = self.tile_state;
-        let mut commands = vec![Command::Snapshot];
-        let mut sample_count = 0;
-        let mut stroke_ids: HashSet<&str> = self
+        let known_ids: HashSet<_> = self
             .recording
             .events
             .iter()
@@ -397,38 +380,14 @@ impl ServeSession {
                 _ => None,
             })
             .collect();
-        for event in &events {
-            sample_count += validate_batch_event(event, self.paint.dims)?;
-            if sample_count > MAX_BATCH_SAMPLES {
-                return Err(format!("Batch exceeds {MAX_BATCH_SAMPLES} stroke samples."));
-            }
-            if let RecordedEvent::Stroke {
-                id: Some(stroke_id),
-                ..
-            } = event
-            {
-                if !stroke_ids.insert(stroke_id) {
-                    return Err(format!("Duplicate stroke ID '{stroke_id}'."));
-                }
-            }
-            commands.extend(compile_events_dims(
-                std::slice::from_ref(event),
-                &mut tile,
-                None,
-                self.paint.dims,
-            )?);
-            if commands.len() > MAX_COMMANDS {
-                return Err(format!(
-                    "Batch exceeds {} paint commands. Split the pass into smaller batches.",
-                    MAX_COMMANDS - 1
-                ));
-            }
-        }
-        for event in &mut events {
-            if let RecordedEvent::Stroke { group, .. } = event {
-                group.get_or_insert_with(|| name.clone());
-            }
-        }
+        let mut commands = vec![Command::Snapshot];
+        commands.extend(prepare_batch(
+            &mut events,
+            &name,
+            self.paint.dims,
+            self.tile_state,
+            |id| known_ids.contains(id),
+        )?);
 
         let event_index = self.recording.events.len();
         self.submit_commands(&commands);
@@ -893,6 +852,75 @@ impl ServeSession {
     }
 }
 
+pub(crate) fn batch_fingerprint(
+    id: &str,
+    name: &str,
+    expected_revision: u64,
+    events: &[RecordedEvent],
+) -> Result<u64, String> {
+    if id.is_empty() || id.len() > 96 || name.trim().is_empty() || name.len() > 128 {
+        return Err(
+            "Batch requires an ID of 1â€“96 bytes and a nonblank name of up to 128 bytes.".into(),
+        );
+    }
+    if events.is_empty() || events.len() > MAX_BATCH_EVENTS {
+        return Err(format!("Batch requires 1â€“{MAX_BATCH_EVENTS} events."));
+    }
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    expected_revision.hash(&mut hasher);
+    serde_json::to_vec(&events)
+        .map_err(|err| err.to_string())?
+        .hash(&mut hasher);
+    Ok(hasher.finish())
+}
+
+pub(crate) fn prepare_batch(
+    events: &mut [RecordedEvent],
+    name: &str,
+    dims: CanvasDims,
+    mut tile: bool,
+    contains_id: impl Fn(&str) -> bool,
+) -> Result<Vec<Command>, String> {
+    let mut commands = Vec::new();
+    let mut sample_count = 0;
+    let mut stroke_ids = HashSet::new();
+    for event in events.iter() {
+        sample_count += validate_batch_event(event, dims)?;
+        if sample_count > MAX_BATCH_SAMPLES {
+            return Err(format!("Batch exceeds {MAX_BATCH_SAMPLES} stroke samples."));
+        }
+        if let RecordedEvent::Stroke {
+            id: Some(stroke_id),
+            ..
+        } = event
+        {
+            if contains_id(stroke_id) || !stroke_ids.insert(stroke_id) {
+                return Err(format!("Duplicate stroke ID '{stroke_id}'."));
+            }
+        }
+        commands.extend(compile_events_dims(
+            std::slice::from_ref(event),
+            &mut tile,
+            None,
+            dims,
+        )?);
+        if commands.len() >= MAX_COMMANDS {
+            return Err(format!(
+                "Batch exceeds {} paint commands. Split the pass into smaller batches.",
+                MAX_COMMANDS - 1
+            ));
+        }
+    }
+    for event in events.iter_mut() {
+        if let RecordedEvent::Stroke { group, .. } = event {
+            group.get_or_insert_with(|| name.to_owned());
+        }
+    }
+
+    Ok(commands)
+}
+
 fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize, String> {
     let valid_recipe = |recipe: &[f32; 8]| {
         recipe.iter().all(|v| (0.0..=1.0).contains(v)) && recipe.iter().any(|v| *v > 0.0)
@@ -917,10 +945,10 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                 return Err("Paint batches support oil strokes only.".into());
             }
             if samples.is_empty() || samples.len() > MAX_BATCH_SAMPLES {
-                return Err(format!("Stroke requires 1–{MAX_BATCH_SAMPLES} samples."));
+                return Err(format!("Stroke requires 1â€“{MAX_BATCH_SAMPLES} samples."));
             }
             if !(1.0..=512.0).contains(diameter) || !angle_deg.is_finite() {
-                return Err("Stroke diameter must be 1–512 px and angle must be finite.".into());
+                return Err("Stroke diameter must be 1â€“512 px and angle must be finite.".into());
             }
             let [_, _, width, height] = bounds(*surface);
             if samples.iter().any(|s| {
@@ -929,7 +957,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                     || !(0.0..=1.0).contains(&s.pressure)
                     || s.angle_deg.is_some_and(|angle| !angle.is_finite())
             }) {
-                return Err("Stroke samples must lie inside the surface and have a pressure of 0–1 and finite angles.".into());
+                return Err("Stroke samples must lie inside the surface and have a pressure of 0â€“1 and finite angles.".into());
             }
             let mut length = 0.0;
             for pair in samples.windows(2) {
@@ -956,7 +984,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
         }
         RecordedEvent::SetMix { recipe, .. } if valid_recipe(recipe) => {}
         RecordedEvent::SetMix { .. } => {
-            return Err("Mixture requires nonnegative pigment ratios of 0–1 with at least one positive ratio.".into());
+            return Err("Mixture requires nonnegative pigment ratios of 0â€“1 with at least one positive ratio.".into());
         }
         RecordedEvent::SaveSwatch {
             slot,

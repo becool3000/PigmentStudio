@@ -83,3 +83,5 @@ Agent visual feedback reads the current display from the headless DX12 session. 
 ## Agent paint transactions
 
 The synchronous serve session validates and compiles a bounded batch before submitting it to the existing GPU command queue. One shared GPU undo snapshot is paired with the recording's event offset. Session revisions detect stale writers, and process-local receipts make batch IDs safe to retry even after Undo. Legacy mutations establish an undo boundary. The native project export reads the live session to keep batch history available while saving.
+
+Live attachment is an explicit handoff in the selected workbench. A token protects a loopback endpoint for that attachment. Its worker validates commands and owns retry receipts. Studio drains prepared batches through its normal command queue in bounded frames and uses one desktop undo snapshot per pass. The workbench keeps the brush with the agent until the user disconnects between passes.

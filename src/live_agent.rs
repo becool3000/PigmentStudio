@@ -1,0 +1,338 @@
+use std::{
+    collections::{HashMap, HashSet},
+    io::{self, BufRead, BufReader, Read, Write},
+    net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+        Arc,
+    },
+    thread,
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::{
+    gpu::{CanvasDims, Command},
+    recording::RecordedEvent,
+    serve::{batch_fingerprint, prepare_batch, ServeRequest},
+};
+
+const MAX_LINE: u64 = 1024 * 1024;
+const MAX_RECEIPTS: usize = 4096;
+
+#[derive(Serialize, Deserialize)]
+struct Envelope<T> {
+    token: String,
+    request: T,
+}
+
+pub struct PaintBatch {
+    pub name: String,
+    pub events: Vec<RecordedEvent>,
+    pub commands: Vec<Command>,
+    pub complete: SyncSender<()>,
+}
+
+pub struct Attachment {
+    address: SocketAddrV4,
+    token: String,
+    stop: Arc<AtomicBool>,
+    pub batches: Receiver<PaintBatch>,
+}
+
+impl Attachment {
+    pub fn start(dims: CanvasDims, tile: bool, ids: HashSet<String>) -> Result<Self, String> {
+        let mut random = [0_u8; 24];
+        getrandom::fill(&mut random).map_err(|err| err.to_string())?;
+        let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        let listener =
+            TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|err| err.to_string())?;
+        let port = listener.local_addr().map_err(|err| err.to_string())?.port();
+        let address = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        listener
+            .set_nonblocking(true)
+            .map_err(|err| err.to_string())?;
+        let (send, batches) = mpsc::sync_channel(1);
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = stop.clone();
+        let worker_token = token.clone();
+        thread::Builder::new()
+            .name("studio-agent-attachment".into())
+            .spawn(move || {
+                let mut session = LiveSession {
+                    dims,
+                    tile,
+                    ids,
+                    revision: 0,
+                    receipts: HashMap::new(),
+                };
+                while !worker_stop.load(Ordering::Acquire) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            let result = (|| {
+                                stream
+                                    .set_nonblocking(false)
+                                    .map_err(|err| err.to_string())?;
+                                stream
+                                    .set_read_timeout(Some(Duration::from_secs(2)))
+                                    .map_err(|err| err.to_string())?;
+                                stream
+                                    .set_write_timeout(Some(Duration::from_secs(2)))
+                                    .map_err(|err| err.to_string())?;
+                                let envelope: Envelope<ServeRequest> = serde_json::from_str(
+                                    &read_line(&mut BufReader::new(&stream))
+                                        .map_err(|err| err.to_string())?,
+                                )
+                                .map_err(|err| err.to_string())?;
+                                if envelope.token != worker_token {
+                                    return Err("Invalid live session token.".into());
+                                }
+                                session.request(envelope.request, &send)
+                            })();
+                            let reply = match result {
+                                Ok(data) => json!({"ok": true, "data": data}),
+                                Err(error) => json!({"ok": false, "error": error}),
+                            };
+                            let _ = writeln!(stream, "{reply}");
+                        }
+                        Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(12))
+                        }
+                        Err(_) => break,
+                    }
+                }
+            })
+            .map_err(|err| err.to_string())?;
+        Ok(Self {
+            address,
+            token,
+            stop,
+            batches,
+        })
+    }
+
+    pub fn command(&self) -> String {
+        let executable = std::env::current_exe()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| "pigment-studio-ink.exe".into());
+        format!(
+            "& '{}' live --session '{}/{}'",
+            executable.replace('\'', "''"),
+            self.address,
+            self.token
+        )
+    }
+}
+
+impl Drop for Attachment {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+struct LiveSession {
+    dims: CanvasDims,
+    tile: bool,
+    ids: HashSet<String>,
+    revision: u64,
+    receipts: HashMap<String, (u64, u64)>,
+}
+
+impl LiveSession {
+    fn request(
+        &mut self,
+        request: ServeRequest,
+        send: &SyncSender<PaintBatch>,
+    ) -> Result<Value, String> {
+        let (id, name, expected, mut events) = match request {
+            ServeRequest::Ping => {
+                return Ok(json!({
+                    "mode": "live", "revision": self.revision, "width": self.dims.width,
+                    "height": self.dims.height, "tile": self.tile, "writer": "agent",
+                    "max_paint_commands": crate::gpu::MAX_COMMANDS - 1
+                }))
+            }
+            ServeRequest::ApplyBatch {
+                id,
+                name,
+                expected_revision,
+                events,
+            } => (id, name, expected_revision, events),
+            _ => return Err("Live attachment supports ping and apply_batch.".into()),
+        };
+        let fingerprint = batch_fingerprint(&id, &name, expected, &events)?;
+        let receipt = |revision, committed_revision, duplicate| {
+            json!({
+                "id": id, "name": name, "revision": revision,
+                "committed_revision": committed_revision, "duplicate": duplicate, "status": "committed"
+            })
+        };
+        if let Some(&(prior, committed)) = self.receipts.get(&id) {
+            if prior != fingerprint {
+                return Err("Batch ID was already used for a different request.".into());
+            }
+            return Ok(receipt(self.revision, committed, true));
+        }
+        if expected != self.revision {
+            return Err(format!(
+                "Revision mismatch: expected {expected}, current revision {}.",
+                self.revision
+            ));
+        }
+        if self.receipts.len() >= MAX_RECEIPTS {
+            return Err(
+                "Live batch receipt limit reached. Reattach to start a fresh session.".into(),
+            );
+        }
+        // Assign the same recorded IDs when a rejected or interrupted request is retried.
+        let mut proposed = HashSet::new();
+        for event in &events {
+            if let RecordedEvent::Stroke { id: Some(id), .. } = event {
+                proposed.insert(id.clone());
+            }
+        }
+        for (i, event) in events.iter_mut().enumerate() {
+            if let RecordedEvent::Stroke { id, .. } = event {
+                if id.is_none() {
+                    let mut candidate = format!("agent-{}-{i}", self.revision);
+                    while self.ids.contains(&candidate) || proposed.contains(&candidate) {
+                        candidate.push('_');
+                    }
+                    proposed.insert(candidate.clone());
+                    *id = Some(candidate);
+                }
+            }
+        }
+        let commands = prepare_batch(&mut events, &name, self.dims, self.tile, |id| {
+            self.ids.contains(id)
+        })?;
+        let (complete, result) = mpsc::sync_channel(1);
+        send.send(PaintBatch {
+            name: name.clone(),
+            events,
+            commands,
+            complete,
+        })
+        .map_err(|_| "Studio disconnected the attachment.")?;
+        result
+            .recv()
+            .map_err(|_| "Studio disconnected before committing the batch.")?;
+        self.ids.extend(proposed);
+        self.revision += 1;
+        let response = receipt(self.revision, self.revision, false);
+        self.receipts.insert(id, (fingerprint, self.revision));
+        Ok(response)
+    }
+}
+
+fn read_line(reader: &mut impl BufRead) -> io::Result<String> {
+    let mut line = String::new();
+    reader.take(MAX_LINE + 1).read_line(&mut line)?;
+    if line.len() as u64 > MAX_LINE {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Live request exceeds 1 MiB.",
+        ));
+    }
+    Ok(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_attachment_authenticates_and_enqueues_once() {
+        let attachment =
+            Attachment::start(CanvasDims::new(256, 192), false, HashSet::new()).unwrap();
+        let request = |token: &str, request: Value| {
+            let mut stream = TcpStream::connect(attachment.address).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let msg = Envelope {
+                token: token.into(),
+                request,
+            };
+            writeln!(stream, "{}", serde_json::to_string(&msg).unwrap()).unwrap();
+            let line = read_line(&mut BufReader::new(stream)).unwrap();
+            serde_json::from_str::<Value>(&line).unwrap()
+        };
+        assert_eq!(request("wrong", json!({"op":"ping"}))["ok"], false);
+        assert_eq!(
+            request(&attachment.token, json!({"op":"ping"}))["data"]["width"],
+            256
+        );
+        let batch = json!({
+            "op":"apply_batch", "id":"first", "name":"Live pass", "expected_revision":0,
+            "events":[{"type":"stroke", "surface":"canvas", "brush":"round",
+              "diameter":32, "samples":[{"x":30,"y":30,"pressure":1}]}]
+        });
+        thread::scope(|scope| {
+            let reply = scope.spawn(|| request(&attachment.token, batch.clone()));
+            let pending = attachment
+                .batches
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            assert_eq!(pending.name, "Live pass");
+            assert_eq!(pending.events.len(), 1);
+            assert!(!pending.commands.is_empty());
+            assert!(!reply.is_finished());
+            pending.complete.send(()).unwrap();
+            assert_eq!(reply.join().unwrap()["data"]["revision"], 1);
+        });
+        assert_eq!(request(&attachment.token, batch)["data"]["duplicate"], true);
+        assert!(attachment.batches.try_recv().is_err());
+    }
+}
+
+pub fn run_client(session: &str) -> Result<(), String> {
+    let (address, token) = session
+        .split_once('/')
+        .ok_or("Expected a Studio live session address and token.")?;
+    let address: SocketAddrV4 = address
+        .parse()
+        .map_err(|_| "Invalid live session address.")?;
+    if *address.ip() != Ipv4Addr::LOCALHOST
+        || token.len() != 48
+        || !token.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(
+            "Expected a loopback live session address and token copied from Studio.".into(),
+        );
+    }
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    loop {
+        let line = read_line(&mut input).map_err(|err| err.to_string())?;
+        if line.is_empty() {
+            return Ok(());
+        }
+        let request: Value = serde_json::from_str(&line).map_err(|err| err.to_string())?;
+        let mut stream = TcpStream::connect(address)
+            .map_err(|err| format!("Could not connect to Studio: {err}"))?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(120)))
+            .map_err(|err| err.to_string())?;
+        let envelope = Envelope {
+            token: token.to_owned(),
+            request,
+        };
+        writeln!(
+            stream,
+            "{}",
+            serde_json::to_string(&envelope).map_err(|err| err.to_string())?
+        )
+        .map_err(|err| err.to_string())?;
+        let reply = read_line(&mut BufReader::new(stream)).map_err(|err| err.to_string())?;
+        if reply.is_empty() {
+            return Err("Studio closed the attachment.".into());
+        }
+        write!(output, "{reply}")
+            .and_then(|_| output.flush())
+            .map_err(|err| err.to_string())?;
+    }
+}

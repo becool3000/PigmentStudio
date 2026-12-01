@@ -190,5 +190,6 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 
 - [x] Add named undoable paint batches, expected revisions, and retry receipts to the standalone serve session.
 - Batch validation: focused DX12 batch and legacy serve regressions passed. The published requests verified retry and Undo outside the repository, and legacy resize followed by native export still worked. The 120 Hz benchmark measured 2.80 ms p95 on rerun after a 21.10 ms run exceeded the target.
-- [ ] Attach an outside agent to a user-selected open workbench canvas.
+- [x] Attach an outside agent to a user-selected open workbench canvas.
+- Attachment validation: a separate CLI process used the copied Windows command to paint a named pass, retry it without repainting, and reject a stale revision. Disconnect returned the brush to the user and one desktop Undo restored the blank canvas and empty brush. Protocol and focused DX12 tests passed. Release 120 Hz benchmark p95 was 2.65 ms.
 - [ ] Verify watching, pause, cancellation, and manual takeover on a live canvas.
