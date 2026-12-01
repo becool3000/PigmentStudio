@@ -328,7 +328,7 @@ fn main() -> std::process::ExitCode {
         .position(|a| a == "--replay")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
-    if let Err(error) = run(benchmark, benchmark_dims, reference, replay) {
+    if let Err(error) = run(benchmark, benchmark_dims, reference, replay, None) {
         eprintln!("{error}");
         if benchmark.is_none() {
             rfd::MessageDialog::new()
@@ -347,6 +347,7 @@ fn run(
     benchmark_dims: Option<gpu::CanvasDims>,
     reference: Option<PathBuf>,
     replay: Option<PathBuf>,
+    open: Option<StartupFile>,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
@@ -354,10 +355,34 @@ fn run(
         benchmark_dims,
         reference,
         replay,
+        open,
         ..Default::default()
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
+}
+
+enum StartupFile {
+    Project(PathBuf, Box<project::ProjectMeta>, Arc<Vec<u8>>),
+    Reference(PathBuf, Arc<Vec<u32>>),
+}
+
+fn open_file(path: &std::path::Path) -> Result<(), String> {
+    let path = std::path::absolute(path).map_err(|err| err.to_string())?;
+    let extension = path.extension().and_then(|ext| ext.to_str());
+    let input = (|| match extension {
+        Some(ext) if ext.eq_ignore_ascii_case("pigment") => {
+            let (meta, bytes) = project::read_project(&path)?;
+            Ok(StartupFile::Project(path.clone(), Box::new(meta), bytes))
+        }
+        Some(ext) if ext.eq_ignore_ascii_case("png") => {
+            let pixels = gpu::load_png_as_reference(&path)?;
+            Ok(StartupFile::Reference(path.clone(), pixels))
+        }
+        _ => Err("Expected a .pigment project or .png reference.".to_owned()),
+    })()
+    .map_err(|err| format!("{}: {err}", path.display()))?;
+    run(None, None, None, None, Some(input))
 }
 
 fn instance() -> wgpu::Instance {
@@ -375,6 +400,7 @@ struct App {
     benchmark_dims: Option<gpu::CanvasDims>,
     reference: Option<PathBuf>,
     replay: Option<PathBuf>,
+    open: Option<StartupFile>,
     normal_placement: Option<WindowPlacement>,
 }
 
@@ -407,6 +433,31 @@ impl ApplicationHandler for App {
             });
         match result {
             Ok(mut studio) => {
+                match self.open.take() {
+                    Some(StartupFile::Project(path, meta, bytes)) => {
+                        studio.window.set_title(&format!(
+                            "Pigment Studio — {}",
+                            path.file_name()
+                                .unwrap_or(path.as_os_str())
+                                .to_string_lossy()
+                        ));
+                        let status = format!("Opened {}", path.display());
+                        studio.apply_loaded_project(*meta, bytes, Some(path), status);
+                    }
+                    Some(StartupFile::Reference(path, pixels)) => {
+                        studio.window.set_title(&format!(
+                            "Pigment Studio — Reference: {}",
+                            path.file_name()
+                                .unwrap_or(path.as_os_str())
+                                .to_string_lossy()
+                        ));
+                        studio.paint.layers.reference_visible = true;
+                        studio.paint.layers.reference_opacity = 0.55;
+                        studio.commands.push(Command::ImportReference(pixels));
+                        studio.status = format!("Loaded reference {}", path.display());
+                    }
+                    None => {}
+                }
                 let mut rgba = vec![0; 9 * 9 * 4];
                 for y in 0..9_i32 {
                     for x in 0..9_i32 {

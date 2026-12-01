@@ -19,6 +19,7 @@ Agent and painting commands
   workflows list [--json]             List built-in painting workflows.
   workflows describe <id> [--json]    Show a workflow and its review checkpoints.
   live --session <address/token>      Send JSON lines to a workbench attachment.
+  open <file.pigment|reference.png>   Open the file in a new workbench window.
   example stroke --out <new-folder>   Mix paint, render a stroke, and save its recording.
   --serve                             Keep one DX12 session open over stdin/stdout.
   --render <recording.json> --out <image.png|project.pigment>
@@ -75,7 +76,7 @@ const EXAMPLE: &str = r#"{
 pub fn handles(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some("--help" | "-h" | "help" | "capabilities" | "example" | "workflows" | "live")
+        Some("--help" | "-h" | "help" | "capabilities" | "example" | "workflows" | "live" | "open")
     )
 }
 
@@ -88,6 +89,12 @@ pub fn run(args: &[String]) -> ExitCode {
     {
         ["--help" | "-h" | "help"] => print!("{HELP}"),
         ["capabilities", "--json"] => println!("{}", capabilities()),
+        ["open", path] => {
+            if let Err(err) = crate::open_file(Path::new(path)) {
+                eprintln!("Open failed: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
         ["live", "--session", session] => {
             if let Err(err) = crate::live_agent::run_client(session) {
                 eprintln!("Live attachment failed: {err}");
@@ -115,6 +122,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 "example" => "example stroke --out <new-folder>",
                 "workflows" => "workflows list [--json] | workflows describe <id> [--json]",
                 "live" => "live --session <address/token>",
+                "open" => "open <file.pigment|reference.png>",
                 _ => "--help",
             };
             eprintln!("Usage: pigment-studio-ink.exe {usage}");
@@ -219,6 +227,11 @@ fn capabilities() -> Value {
         "executable": "pigment-studio-ink",
         "requires_repository": false,
         "render_backend": "Direct3D 12",
+        "open": {
+            "arguments": ["open", "<file.pigment|reference.png>"],
+            "extensions": [".pigment", ".png"],
+            "behavior": "Starts a new desktop workbench. A PNG opens as a reference on a blank canvas. The process runs until the window closes."
+        },
         "live": {
             "attach": "Click Attach agent in the workbench and copy the live command.",
             "arguments": ["live", "--session", "<address/token>"],

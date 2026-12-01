@@ -14,6 +14,15 @@ pigment-studio-ink.exe example stroke --out first-stroke
 
 Run the executable from any working directory. Help and capability discovery work without initializing Direct3D. The capability response includes a versioned JSON envelope, the embedded recording schema, pigment recipes and rack slots, and a sequence of requests for a persistent `--serve` session. The example creates a new output directory with `stroke.json` and `stroke.png`. It mixes Hansa Yellow, Phthalo Blue, and Titanium White, then replays a pressure-shaped Round stroke through DX12. If rendering fails, the recording remains available to retry with `--render`.
 
+### Open a file in the workbench
+
+```powershell
+pigment-studio-ink.exe open "C:\Art\Portrait.pigment"
+pigment-studio-ink.exe open "C:\Art\Portrait Reference.png"
+```
+
+Each invocation opens a new window. A `.pigment` file opens as an editable project. A PNG opens on the reference layer of a blank canvas. Paths can be absolute or relative to the CLI working directory. The process runs until its window closes. To launch it from PowerShell and get the prompt back immediately, use `Start-Process -FilePath pigment-studio-ink.exe -ArgumentList 'open "C:\Art\Portrait.pigment"'`.
+
 ### Traditional painting workflows
 
 ```powershell
