@@ -868,7 +868,8 @@ struct Studio {
     placement_result: Option<Receiver<Option<bool>>>,
     workbench_status: String,
     agent_attachment: Option<live_agent::Attachment>,
-    pending_agent: Option<(String, std::sync::mpsc::SyncSender<()>)>,
+    pending_agent: Option<(String, std::sync::mpsc::SyncSender<Result<(), String>>)>,
+    cancel_agent_after_pass: bool,
     agent_readback: Option<Receiver<Result<Vec<u8>, String>>>,
     agent_status: String,
     benchmark_seeded: bool,
@@ -1030,6 +1031,7 @@ impl Studio {
             workbench_status: String::new(),
             agent_attachment: None,
             pending_agent: None,
+            cancel_agent_after_pass: false,
             agent_readback: None,
             agent_status: String::new(),
             benchmark_seeded: false,
@@ -2196,6 +2198,35 @@ impl Studio {
                     ui.ctx().copy_text(command);
                 }
             }
+            if let Some(attachment) = &self.agent_attachment {
+                let paused = attachment.is_paused();
+                if ui
+                    .add_enabled(
+                        !self.cancel_agent_after_pass,
+                        egui::Button::new(if paused { "Resume" } else { "Pause" }),
+                    )
+                    .clicked()
+                {
+                    attachment.set_paused(!paused);
+                }
+            }
+            if ui
+                .add_enabled(
+                    !self.cancel_agent_after_pass,
+                    egui::Button::new("Cancel run"),
+                )
+                .on_hover_text("Keep completed passes and return the brush after any active pass")
+                .clicked()
+            {
+                if self.pending_agent.is_some() {
+                    if let Some(attachment) = &self.agent_attachment {
+                        attachment.set_paused(true);
+                    }
+                    self.cancel_agent_after_pass = true;
+                } else {
+                    self.finish_agent_run("Agent run canceled. You have the brush.");
+                }
+            }
             if ui
                 .add_enabled(
                     self.pending_agent.is_none(),
@@ -2203,13 +2234,27 @@ impl Studio {
                 )
                 .clicked()
             {
-                self.agent_attachment = None;
-                self.reset_pen();
-                self.agent_status = "You have the brush.".into();
-                self.window.request_redraw();
+                self.finish_agent_run("You have the brush.");
             }
         });
         ui.label(&self.agent_status);
+        if self.cancel_agent_after_pass {
+            ui.label("Canceling after the current pass.");
+        } else if self
+            .agent_attachment
+            .as_ref()
+            .is_some_and(live_agent::Attachment::is_paused)
+        {
+            ui.label("Paused. The current pass can finish.");
+        }
+    }
+
+    fn finish_agent_run(&mut self, status: &str) {
+        self.agent_attachment = None;
+        self.cancel_agent_after_pass = false;
+        self.reset_pen();
+        self.agent_status = status.into();
+        self.window.request_redraw();
     }
 
     fn poll_agent_attachment(&mut self) {
@@ -2244,7 +2289,14 @@ impl Studio {
                     }
                     Err(_) => self.agent_status.push_str(" (brush meter unavailable)"),
                 }
-                let _ = complete.send(());
+                let _ = complete.send(Ok(()));
+                if self.cancel_agent_after_pass {
+                    self.agent_attachment = None;
+                    self.cancel_agent_after_pass = false;
+                    self.reset_pen();
+                    self.agent_status
+                        .push_str(". Run canceled. You have the brush.");
+                }
                 self.window.request_redraw();
             }
             return;
@@ -2259,6 +2311,16 @@ impl Studio {
         else {
             return;
         };
+        if self
+            .agent_attachment
+            .as_ref()
+            .is_some_and(live_agent::Attachment::is_paused)
+        {
+            let _ = batch.complete.send(Err(
+                "Studio has paused agent painting. Retry after Resume.".into(),
+            ));
+            return;
+        }
         self.snapshot();
         for event in &batch.events {
             match event {

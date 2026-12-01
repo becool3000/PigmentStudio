@@ -33,13 +33,14 @@ pub struct PaintBatch {
     pub name: String,
     pub events: Vec<RecordedEvent>,
     pub commands: Vec<Command>,
-    pub complete: SyncSender<()>,
+    pub complete: SyncSender<Result<(), String>>,
 }
 
 pub struct Attachment {
     address: SocketAddrV4,
     token: String,
     stop: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
     pub batches: Receiver<PaintBatch>,
 }
 
@@ -58,6 +59,8 @@ impl Attachment {
         let (send, batches) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
+        let paused = Arc::new(AtomicBool::new(false));
+        let worker_paused = paused.clone();
         let worker_token = token.clone();
         thread::Builder::new()
             .name("studio-agent-attachment".into())
@@ -90,7 +93,7 @@ impl Attachment {
                                 if envelope.token != worker_token {
                                     return Err("Invalid live session token.".into());
                                 }
-                                session.request(envelope.request, &send)
+                                session.request(envelope.request, &send, &worker_paused)
                             })();
                             let reply = match result {
                                 Ok(data) => json!({"ok": true, "data": data}),
@@ -110,8 +113,17 @@ impl Attachment {
             address,
             token,
             stop,
+            paused,
             batches,
         })
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
     }
 
     pub fn command(&self) -> String {
@@ -146,13 +158,15 @@ impl LiveSession {
         &mut self,
         request: ServeRequest,
         send: &SyncSender<PaintBatch>,
+        paused: &AtomicBool,
     ) -> Result<Value, String> {
         let (id, name, expected, mut events) = match request {
             ServeRequest::Ping => {
                 return Ok(json!({
                     "mode": "live", "revision": self.revision, "width": self.dims.width,
                     "height": self.dims.height, "tile": self.tile, "writer": "agent",
-                    "max_paint_commands": crate::gpu::MAX_COMMANDS - 1
+                    "max_paint_commands": crate::gpu::MAX_COMMANDS - 1,
+                    "paused": paused.load(Ordering::Acquire)
                 }))
             }
             ServeRequest::ApplyBatch {
@@ -175,6 +189,9 @@ impl LiveSession {
                 return Err("Batch ID was already used for a different request.".into());
             }
             return Ok(receipt(self.revision, committed, true));
+        }
+        if paused.load(Ordering::Acquire) {
+            return Err("Studio has paused agent painting. Retry after Resume.".into());
         }
         if expected != self.revision {
             return Err(format!(
@@ -219,7 +236,7 @@ impl LiveSession {
         .map_err(|_| "Studio disconnected the attachment.")?;
         result
             .recv()
-            .map_err(|_| "Studio disconnected before committing the batch.")?;
+            .map_err(|_| "Studio canceled or disconnected before starting the batch.")??;
         self.ids.extend(proposed);
         self.revision += 1;
         let response = receipt(self.revision, self.revision, false);
@@ -271,6 +288,14 @@ mod tests {
             "events":[{"type":"stroke", "surface":"canvas", "brush":"round",
               "diameter":32, "samples":[{"x":30,"y":30,"pressure":1}]}]
         });
+        attachment.set_paused(true);
+        assert_eq!(
+            request(&attachment.token, json!({"op":"ping"}))["data"]["paused"],
+            true
+        );
+        assert_eq!(request(&attachment.token, batch.clone())["ok"], false);
+        assert!(attachment.batches.try_recv().is_err());
+        attachment.set_paused(false);
         thread::scope(|scope| {
             let reply = scope.spawn(|| request(&attachment.token, batch.clone()));
             let pending = attachment
@@ -281,7 +306,7 @@ mod tests {
             assert_eq!(pending.events.len(), 1);
             assert!(!pending.commands.is_empty());
             assert!(!reply.is_finished());
-            pending.complete.send(()).unwrap();
+            pending.complete.send(Ok(())).unwrap();
             assert_eq!(reply.join().unwrap()["data"]["revision"], 1);
         });
         assert_eq!(request(&attachment.token, batch)["data"]["duplicate"], true);

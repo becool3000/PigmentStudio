@@ -85,7 +85,7 @@ Open the canvas you want to use and click **Attach agent** in its toolbar. Click
 
 The `live --session` client accepts newline-delimited `ping` and `apply_batch` requests over stdin/stdout. A new attachment starts at revision 0. `ping` returns the canvas dimensions, tiling state, and writer. Passes use the same validation and command limits as the standalone batch API. The workbench displays the active pass, applies it over bounded frames, and acknowledges it after the GPU finishes. Keep the window drawable while the pass is running.
 
-The agent holds the brush for the duration of the attachment. Pan and zoom remain available. Click **Disconnect agent** between passes to paint, save, or use Studio's Undo. Each applied pass appears as one desktop undo step. The live attachment ends when Studio closes.
+The agent holds the brush for the duration of the attachment. Pan and zoom remain available. **Pause** lets a started pass finish and rejects new or queued passes before they start. `ping` reports `paused: true`. After **Resume**, a rejected pass can be retried with the same ID and revision. **Cancel run** revokes the attachment after any started pass finishes, discards unstarted work, and returns the brush. Completed passes remain on the canvas. Use **Disconnect agent** for a normal handoff between passes. Each applied pass appears as one desktop undo step. The live attachment ends when Studio closes.
 
 ### Visual feedback
 

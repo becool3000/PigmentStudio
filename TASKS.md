@@ -192,4 +192,5 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - Batch validation: focused DX12 batch and legacy serve regressions passed. The published requests verified retry and Undo outside the repository, and legacy resize followed by native export still worked. The 120 Hz benchmark measured 2.80 ms p95 on rerun after a 21.10 ms run exceeded the target.
 - [x] Attach an outside agent to a user-selected open workbench canvas.
 - Attachment validation: a separate CLI process used the copied Windows command to paint a named pass, retry it without repainting, and reject a stale revision. Disconnect returned the brush to the user and one desktop Undo restored the blank canvas and empty brush. Protocol and focused DX12 tests passed. Release 120 Hz benchmark p95 was 2.65 ms.
-- [ ] Verify watching, pause, cancellation, and manual takeover on a live canvas.
+- [x] Add pause, resume, and cancellation to live workbench attachment.
+- Live verification: a paused CLI batch was rejected at revision 0 and committed after resume. Cancel between passes revoked the connection and preserved the completed pass. A mouse stroke after handoff and the agent pass each undid separately. Protocol and DX12 batch tests passed. The 120 Hz benchmark measured 2.90 ms p95.
