@@ -6,6 +6,7 @@ use crate::{
     cabinet::{PigmentGroup, PIGMENTS},
     gpu::ExportKind,
     recording,
+    workflows::WORKFLOWS,
 };
 
 const HELP: &str = r#"Pigment Studio
@@ -15,6 +16,8 @@ Run without arguments to open the desktop workbench.
 Agent and painting commands
   --help, -h                         Show this help without starting Direct3D.
   capabilities --json                 Print tool examples, pigments, and recording schema.
+  workflows list [--json]             List built-in painting workflows.
+  workflows describe <id> [--json]    Show a workflow and its review checkpoints.
   example stroke --out <new-folder>   Mix paint, render a stroke, and save its recording.
   --serve                             Keep one DX12 session open over stdin/stdout.
   --render <recording.json> --out <image.png|project.pigment>
@@ -71,7 +74,7 @@ const EXAMPLE: &str = r#"{
 pub fn handles(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some("--help" | "-h" | "help" | "capabilities" | "example")
+        Some("--help" | "-h" | "help" | "capabilities" | "example" | "workflows")
     )
 }
 
@@ -84,6 +87,12 @@ pub fn run(args: &[String]) -> ExitCode {
     {
         ["--help" | "-h" | "help"] => print!("{HELP}"),
         ["capabilities", "--json"] => println!("{}", capabilities()),
+        ["workflows", "list" | "describe", ..] => {
+            if let Err(err) = workflows_command(args) {
+                eprintln!("{err}");
+                return ExitCode::FAILURE;
+            }
+        }
         ["example", "stroke", "--out", output] if !output.is_empty() => {
             match render_example(Path::new(output)) {
                 Ok(result) => println!("{result}"),
@@ -97,6 +106,7 @@ pub fn run(args: &[String]) -> ExitCode {
             let usage = match *command {
                 "capabilities" => "capabilities --json",
                 "example" => "example stroke --out <new-folder>",
+                "workflows" => "workflows list [--json] | workflows describe <id> [--json]",
                 _ => "--help",
             };
             eprintln!("Usage: pigment-studio-ink.exe {usage}");
@@ -105,6 +115,58 @@ pub fn run(args: &[String]) -> ExitCode {
         [] => unreachable!("CLI dispatch requires a command"),
     }
     ExitCode::SUCCESS
+}
+
+fn workflows_command(args: &[String]) -> Result<(), String> {
+    let json_output = args.last().is_some_and(|arg| arg == "--json");
+    let args = if json_output {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
+    match args {
+        [_, action] if action == "list" => {
+            if json_output {
+                println!("{}", workflow_index());
+            } else {
+                for workflow in WORKFLOWS {
+                    println!("{}  {}", workflow.id, workflow.title);
+                }
+            }
+        }
+        [_, action, id] if action == "describe" => {
+            let workflow = WORKFLOWS
+                .iter()
+                .find(|workflow| workflow.id == id)
+                .ok_or_else(|| {
+                    format!(
+                        "Unknown workflow '{id}'. Run workflows list to see available workflows."
+                    )
+                })?;
+            if json_output {
+                println!(
+                    "{}",
+                    json!({"format": "pigment-studio-workflow-v1", "workflow": workflow})
+                );
+            } else {
+                workflow.print();
+            }
+        }
+        _ => {
+            return Err("Usage: workflows list [--json] | workflows describe <id> [--json]".into())
+        }
+    }
+    Ok(())
+}
+
+fn workflow_index() -> Value {
+    json!({
+        "format": "pigment-studio-workflow-index-v1",
+        "workflows": WORKFLOWS.iter().map(|workflow| json!({
+            "id": workflow.id, "title": workflow.title, "summary": workflow.summary,
+            "describe_arguments": ["workflows", "describe", workflow.id, "--json"]
+        })).collect::<Vec<_>>()
+    })
 }
 
 fn render_example(output: &Path) -> Result<Value, String> {
@@ -150,6 +212,10 @@ fn capabilities() -> Value {
         "requires_repository": false,
         "render_backend": "Direct3D 12",
         "recording_schema": schema,
+        "workflows": {
+            "list_arguments": ["workflows", "list", "--json"],
+            "index": workflow_index()
+        },
         "coordinate_system": "Canvas pixels, origin at upper left, x right, y down.",
         "recipe_channels": [
             "hansa_yellow", "phthalo_blue", "quinacridone_magenta", "titanium_white",

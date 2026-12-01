@@ -14,6 +14,16 @@ pigment-studio-ink.exe example stroke --out first-stroke
 
 Run the executable from any working directory. Help and capability discovery work without initializing Direct3D. The capability response includes a versioned JSON envelope, the embedded recording schema, pigment recipes and rack slots, and a sequence of requests for a persistent `--serve` session. The example creates a new output directory with `stroke.json` and `stroke.png`. It mixes Hansa Yellow, Phthalo Blue, and Titanium White, then replays a pressure-shaped Round stroke through DX12. If rendering fails, the recording remains available to retry with `--render`.
 
+### Traditional painting workflows
+
+```powershell
+pigment-studio-ink.exe workflows list
+pigment-studio-ink.exe workflows describe portrait
+pigment-studio-ink.exe workflows describe portrait --json
+```
+
+Add `--json` to list or describe for versioned, machine-readable output. Workflow discovery also appears in `capabilities --json` and works without Direct3D. The built-in portrait workflow guides construction and monochromatic values, color and form, and details and correction. Each checkpoint includes steps, Studio tools, and review questions. For the first checkpoint, export a regular color PNG and compare the underpainting to the reference at thumbnail size.
+
 ### Single or Multi-Mode Render
 ```powershell
 pigment-studio-ink.exe --render strokes.json --out out_{mode}.png --mode color,height,normal --normal-convention gl --smooth-height --underlayer render_pass.png

@@ -75,3 +75,5 @@ Oil recordings can tune pickup and laydown independently per stroke. Both multip
 ## Agent-native painting CLI
 
 The standalone executable is the first discovery surface for external painting agents, including when run from a folder without a repository. It embeds the recording schema and examples, draws pigment metadata from the existing cabinet, and uses the existing headless renderer for paint execution. The capability envelope has its own version so its discovery contract can evolve alongside the recording format.
+
+Painting workflows are built-in guidance. Each checkpoint contains actions, Studio tools, and visual review questions. Readable and JSON output share one registry. The portrait workflow starts with a blank canvas and uses the reference for judgment throughout.

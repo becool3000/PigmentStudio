@@ -17,6 +17,7 @@ mod stroke;
 mod window_placement;
 mod workbench;
 mod workbench_art;
+mod workflows;
 
 #[cfg(test)]
 mod tests;
