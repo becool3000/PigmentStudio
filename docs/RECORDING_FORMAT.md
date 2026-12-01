@@ -4,6 +4,16 @@ Use `pigment-studio-recording-v3` for new Direct3D 12 recordings. Each oil brush
 
 ## Headless CLI Commands
 
+### Built-in discovery and first stroke
+
+```powershell
+pigment-studio-ink.exe --help
+pigment-studio-ink.exe capabilities --json
+pigment-studio-ink.exe example stroke --out first-stroke
+```
+
+Run the executable from any working directory. Help and capability discovery work without initializing Direct3D. The capability response includes a versioned JSON envelope, the embedded recording schema, pigment recipes and rack slots, and a sequence of requests for a persistent `--serve` session. The example creates a new output directory with `stroke.json` and `stroke.png`. It mixes Hansa Yellow, Phthalo Blue, and Titanium White, then replays a pressure-shaped Round stroke through DX12. If rendering fails, the recording remains available to retry with `--render`.
+
 ### Single or Multi-Mode Render
 ```powershell
 pigment-studio-ink.exe --render strokes.json --out out_{mode}.png --mode color,height,normal --normal-convention gl --smooth-height --underlayer render_pass.png

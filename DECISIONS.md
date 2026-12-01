@@ -71,3 +71,7 @@ Recording replay can opt into a feathered oval with the same along-path length a
 ## Wet paint transfer, phase 3
 
 Oil recordings can tune pickup and laydown independently per stroke. Both multipliers span zero to twice the standard setting. The existing contact weights govern laydown on swept strokes, and the pickup coefficient is shared by the gather and apply passes. Laydown scales both the per-contact deposit limit and the fraction of the brush load available to deposit. Neutral settings use the previous rates, and the desktop continues to send neutral dabs.
+
+## Agent-native painting CLI
+
+The standalone executable is the first discovery surface for external painting agents, including when run from a folder without a repository. It embeds the recording schema and examples, draws pigment metadata from the existing cabinet, and uses the existing headless renderer for paint execution. The capability envelope has its own version so its discovery contract can evolve alongside the recording format.

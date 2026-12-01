@@ -173,3 +173,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Compare clean seam softening and a preloaded color-carry pass on the wet board.
 - [x] Cover independent transfer, conservation, and explicit neutral defaults with a DX12 regression.
 - Validation: three focused DX12 tests passed. All 12 Phase 2 comparison crops stayed byte-identical, out-of-range settings were rejected, and the 120 Hz desktop benchmark measured 4.81 ms p95.
+
+## Agent-native painting CLI
+
+- [x] Add GPU-free help and machine-readable capabilities to the standalone executable.
+- [x] Bundle a runnable physical pigment mixture and pressure-shaped stroke with a PNG and replayable recording as outputs.
+- [ ] Add the traditional portrait workflow registry and visual feedback tools.
+- Validation: the executable ran outside the repository with no companion files. Its embedded schema validated the quickstart recording, and its documented serve requests produced a pixel-identical DX12 PNG. The CLI unit test and focused DX12 Soft Mop test passed. The release 120 Hz benchmark measured 7.05 ms p95.

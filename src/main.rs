@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod agent_cli;
 mod audio;
 mod benchmark;
 mod brush_compare;
@@ -57,22 +58,25 @@ enum PendingReadback {
 
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    let is_cli = args.iter().any(|arg| {
-        arg == "--benchmark"
-            || arg == "--benchmark-knife"
-            || arg == "--benchmark-flat"
-            || arg == "--benchmark-filbert"
-            || arg == "--benchmark-fan"
-            || arg == "--benchmark-mop"
-            || arg == "--notes"
-            || arg == "--note-done"
-            || arg == "--inspect-pixel"
-            || arg == "--clear-done-notes"
-            || arg == "--render"
-            || arg == "--batch"
-            || arg == "--export-palette"
-            || arg == "--serve"
-    });
+    let discovery = agent_cli::handles(&args[1..]);
+    let is_cli = discovery
+        || args.iter().any(|arg| {
+            arg == "--benchmark"
+                || arg == "--benchmark-knife"
+                || arg == "--benchmark-flat"
+                || arg == "--benchmark-filbert"
+                || arg == "--benchmark-fan"
+                || arg == "--benchmark-mop"
+                || arg == "--notes"
+                || arg == "--note-done"
+                || arg == "--inspect-pixel"
+                || arg == "--clear-done-notes"
+                || arg == "--render"
+                || arg == "--batch"
+                || arg == "--export-palette"
+                || arg == "--serve"
+                || arg == "--compare-brushes"
+        });
     #[cfg(windows)]
     if is_cli {
         unsafe {
@@ -80,6 +84,10 @@ fn main() -> std::process::ExitCode {
                 windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
             );
         }
+    }
+
+    if discovery {
+        return agent_cli::run(&args[1..]);
     }
 
     if args.iter().any(|arg| arg == "--notes") {

@@ -1,0 +1,212 @@
+use std::{fs, path::Path, process::ExitCode};
+
+use serde_json::{json, Value};
+
+use crate::{
+    cabinet::{PigmentGroup, PIGMENTS},
+    gpu::ExportKind,
+    recording,
+};
+
+const HELP: &str = r#"Pigment Studio
+
+Run without arguments to open the desktop workbench.
+
+Agent and painting commands
+  --help, -h                         Show this help without starting Direct3D.
+  capabilities --json                 Print tool examples, pigments, and recording schema.
+  example stroke --out <new-folder>   Mix paint, render a stroke, and save its recording.
+  --serve                             Keep one DX12 session open over stdin/stdout.
+  --render <recording.json> --out <image.png|project.pigment>
+                                      Replay recorded brushstrokes. PNG modes include
+                                      color, transparent, height, and normal.
+  --batch <manifest.json>             Replay multiple render jobs on one DX12 device.
+  --compare-brushes <manifest.json> <new-folder>
+                                      Export matched before/after crops from a wet base.
+  --export-palette <palette.json|palette.gpl>
+                                      Export the built-in pigment palette.
+  --replay <recording.json>           Open the workbench with a recording.
+  --benchmark                         Measure the desktop's 120 Hz input path.
+
+Start here
+  pigment-studio-ink.exe example stroke --out first-stroke
+
+No repository is required. For an interactive headless session, start --serve,
+send one JSON object per line, and read one response per line. See
+capabilities --json for a complete mix-and-stroke request and render request.
+"#;
+
+const EXAMPLE: &str = r#"{
+  "format": "pigment-studio-recording-v3",
+  "canvas_width": 512,
+  "canvas_height": 256,
+  "events": [
+    {
+      "type": "set_mix",
+      "brush": "round",
+      "recipe": [0.36, 0.04, 0, 0.60, 0, 0, 0, 0],
+      "clean": true
+    },
+    {
+      "type": "stroke",
+      "id": "first-stroke",
+      "group": "example",
+      "surface": "canvas",
+      "brush": "round",
+      "diameter": 66,
+      "round_pressure": true,
+      "samples": [
+        {"x": 72, "y": 179, "pressure": 0.28, "timestamp_ms": 0},
+        {"x": 141, "y": 141, "pressure": 0.66, "timestamp_ms": 16},
+        {"x": 217, "y": 129, "pressure": 0.86, "timestamp_ms": 32},
+        {"x": 297, "y": 146, "pressure": 0.76, "timestamp_ms": 48},
+        {"x": 382, "y": 134, "pressure": 0.54, "timestamp_ms": 64},
+        {"x": 441, "y": 91, "pressure": 0.19, "timestamp_ms": 80}
+      ]
+    }
+  ]
+}
+"#;
+
+pub fn handles(args: &[String]) -> bool {
+    matches!(
+        args.first().map(String::as_str),
+        Some("--help" | "-h" | "help" | "capabilities" | "example")
+    )
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["--help" | "-h" | "help"] => print!("{HELP}"),
+        ["capabilities", "--json"] => println!("{}", capabilities()),
+        ["example", "stroke", "--out", output] if !output.is_empty() => {
+            match render_example(Path::new(output)) {
+                Ok(result) => println!("{result}"),
+                Err(err) => {
+                    eprintln!("Stroke example failed: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        [command, ..] => {
+            let usage = match *command {
+                "capabilities" => "capabilities --json",
+                "example" => "example stroke --out <new-folder>",
+                _ => "--help",
+            };
+            eprintln!("Usage: pigment-studio-ink.exe {usage}");
+            return ExitCode::FAILURE;
+        }
+        [] => unreachable!("CLI dispatch requires a command"),
+    }
+    ExitCode::SUCCESS
+}
+
+fn render_example(output: &Path) -> Result<Value, String> {
+    fs::create_dir(output).map_err(|err| format!("{}: {err}", output.display()))?;
+    let recording = output.join("stroke.json");
+    let preview = output.join("stroke.png");
+    fs::write(&recording, EXAMPLE).map_err(|err| format!("{}: {err}", recording.display()))?;
+    recording::render_modes_headless(
+        &recording,
+        &preview,
+        &[("color".into(), ExportKind::Color)],
+        None,
+        false,
+        false,
+    )?;
+    Ok(json!({"ok": true, "recording": recording, "preview": preview}))
+}
+
+fn capabilities() -> Value {
+    let example: Value = serde_json::from_str(EXAMPLE).expect("embedded example is valid JSON");
+    let schema: Value = serde_json::from_str(include_str!("../docs/recording-v1.schema.json"))
+        .expect("embedded recording schema is valid JSON");
+    let pigments = PIGMENTS
+        .iter()
+        .enumerate()
+        .map(|(slot, pigment)| {
+            json!({
+                "rack_slot": slot,
+                "id": pigment.id,
+                "name": pigment.name,
+                "code": pigment.code,
+                "opacity": pigment.opacity,
+                "group": pigment.group.title(),
+                "visible_in_desktop": PigmentGroup::VISIBLE_IN_STUDIO.contains(&pigment.group),
+                "recipe": pigment.recipe,
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "format": "pigment-studio-capabilities-v1",
+        "version": env!("CARGO_PKG_VERSION"),
+        "executable": "pigment-studio-ink",
+        "requires_repository": false,
+        "render_backend": "Direct3D 12",
+        "recording_schema": schema,
+        "coordinate_system": "Canvas pixels, origin at upper left, x right, y down.",
+        "recipe_channels": [
+            "hansa_yellow", "phthalo_blue", "quinacridone_magenta", "titanium_white",
+            "ultramarine_blue", "burnt_sienna", "cadmium_red", "bone_black"
+        ],
+        "pigments": pigments,
+        "quickstart": {
+            "arguments": ["example", "stroke", "--out", "first-stroke"],
+            "outputs": ["stroke.json", "stroke.png"],
+            "recording": example
+        },
+        "serve": {
+            "arguments": ["--serve"],
+            "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
+            "operations": [
+                "ping", "load_recording", "save_recording", "apply", "move_stroke",
+                "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
+                "inspect_pixel", "inspect_region", "brush_state", "render", "set_canvas_size"
+            ],
+            "example_requests": [
+                {"op": "set_canvas_size", "width": 512, "height": 256},
+                {"op": "apply", "events": example["events"]},
+                {"op": "brush_state", "brush": "round"},
+                {"op": "inspect_pixel", "x": 217, "y": 129},
+                {"op": "render", "out": "stroke.png", "mode": "color"},
+                {"op": "save_recording", "path": "stroke.json"}
+            ]
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discovered_stroke_example_uses_the_current_protocol() {
+        let capabilities = capabilities();
+        assert_eq!(capabilities["format"], "pigment-studio-capabilities-v1");
+        assert!(capabilities["recording_schema"].is_object());
+        let recording = recording::Recording::parse(EXAMPLE).unwrap();
+        let mut tiled = false;
+        let commands = recording::compile_events_dims(
+            &recording.events,
+            &mut tiled,
+            None,
+            crate::gpu::CanvasDims::new(512, 256),
+        )
+        .unwrap();
+        assert!(commands
+            .iter()
+            .any(|c| matches!(c, crate::gpu::Command::Dab(_))));
+        for request in capabilities["serve"]["example_requests"]
+            .as_array()
+            .unwrap()
+        {
+            serde_json::from_value::<crate::serve::ServeRequest>(request.clone()).unwrap();
+        }
+    }
+}
