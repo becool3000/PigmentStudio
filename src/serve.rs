@@ -1,4 +1,4 @@
-use crate::gpu::{self, Command, ExportKind, Lighting, PaintGpu, MAX_COMMANDS};
+use crate::gpu::{self, CanvasDims, Command, ExportKind, Lighting, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
     compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
     render_modes_on_gpu, BrushKind, RecordedEvent, Recording, StrokeEdit,
@@ -10,6 +10,23 @@ use std::sync::Arc;
 
 const CHECKPOINT_STRIDE: usize = 64;
 const MAX_CHECKPOINTS: usize = 8;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureSurface {
+    #[default]
+    Canvas,
+    Palette,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureRegion {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+}
 
 struct Checkpoint {
     event_index: usize,
@@ -66,6 +83,19 @@ pub enum ServeRequest {
         y: u32,
         w: u32,
         h: u32,
+    },
+    InspectPalette {
+        x: u32,
+        y: u32,
+    },
+    Capture {
+        out: PathBuf,
+        #[serde(default)]
+        surface: CaptureSurface,
+        #[serde(default)]
+        region: Option<CaptureRegion>,
+        #[serde(default)]
+        max_edge: Option<u32>,
     },
     BrushState {
         #[serde(default)]
@@ -270,6 +300,74 @@ impl ServeSession {
         }
     }
 
+    fn capture(
+        &self,
+        out: &Path,
+        surface: CaptureSurface,
+        region: Option<CaptureRegion>,
+        max_edge: Option<u32>,
+    ) -> Result<serde_json::Value, String> {
+        if !out
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+        {
+            return Err("Capture output must have a .png extension.".into());
+        }
+        if max_edge == Some(0) {
+            return Err("max_edge must be positive.".into());
+        }
+        let [origin_x, origin_y, width, height] = match surface {
+            CaptureSurface::Canvas => self.paint.dims.canvas_bounds(),
+            CaptureSurface::Palette => self.paint.dims.palette_bounds(),
+        };
+        let CaptureRegion {
+            x,
+            y,
+            width: w,
+            height: h,
+        } = region.unwrap_or(CaptureRegion {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        });
+        if w == 0 || h == 0 || x.saturating_add(w) > width || y.saturating_add(h) > height {
+            return Err(format!(
+                "Capture region must be nonempty and inside {width} x {height}."
+            ));
+        }
+        let pixels = self.paint.readback_display_region(
+            &self.device,
+            &self.queue,
+            [x + origin_x, y + origin_y, w, h],
+        )?;
+        let source = CanvasDims {
+            width: w,
+            height: h,
+        };
+        let limit = max_edge.unwrap_or(w.max(h));
+        let longest = w.max(h);
+        let (pixels, dims) = if limit < longest {
+            let scale = |size: u32| ((size * limit + longest / 2) / longest).max(1);
+            let dims = CanvasDims {
+                width: scale(w),
+                height: scale(h),
+            };
+            (downsample_rgba(&pixels, source, dims), dims)
+        } else {
+            (pixels, source)
+        };
+        if let Some(parent) = out.parent().filter(|path| !path.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        gpu::write_png_sized(out, &pixels, dims, true)?;
+        Ok(serde_json::json!({
+            "out": out, "surface": surface, "bounds": [x, y, w, h],
+            "width": dims.width, "height": dims.height
+        }))
+    }
+
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
         match req {
             ServeRequest::Ping => Ok(serde_json::json!({
@@ -422,6 +520,25 @@ impl ServeSession {
                     "max_height": max_h,
                 }))
             }
+            ServeRequest::InspectPalette { x, y } => {
+                let [_, _, width, height] = self.paint.dims.palette_bounds();
+                if x >= width || y >= height {
+                    return Err(format!("Palette point must be inside {width} x {height}."));
+                }
+                let (wet_channels, srgb) =
+                    self.paint
+                        .readback_palette_pixel(&self.device, &self.queue, x, y)?;
+                Ok(serde_json::json!({
+                    "x": x, "y": y, "srgb": srgb, "wet_channels": wet_channels,
+                    "wet_total": wet_channels.iter().sum::<f32>()
+                }))
+            }
+            ServeRequest::Capture {
+                out,
+                surface,
+                region,
+                max_edge,
+            } => self.capture(&out, surface, region, max_edge),
             ServeRequest::BrushState { brush } => {
                 let d = self
                     .paint
@@ -542,6 +659,32 @@ impl ServeSession {
             }
         }
     }
+}
+
+// Box-average the sRGB preview. At native size the original pixels are used.
+fn downsample_rgba(pixels: &[u8], source: CanvasDims, destination: CanvasDims) -> Vec<u8> {
+    let mut output = Vec::with_capacity((destination.width * destination.height * 4) as usize);
+    for y in 0..destination.height {
+        let y0 = y * source.height / destination.height;
+        let y1 = (y + 1) * source.height / destination.height;
+        for x in 0..destination.width {
+            let x0 = x * source.width / destination.width;
+            let x1 = (x + 1) * source.width / destination.width;
+            let count = (x1 - x0) * (y1 - y0);
+            let mut sum = [0_u64; 4];
+            for row in y0..y1 {
+                let at = ((row * source.width + x0) * 4) as usize;
+                for pixel in pixels[at..at + ((x1 - x0) * 4) as usize].chunks_exact(4) {
+                    for (channel, value) in sum.iter_mut().zip(pixel) {
+                        *channel += u64::from(*value);
+                    }
+                }
+            }
+            let count = u64::from(count);
+            output.extend(sum.map(|value| ((value + count / 2) / count) as u8));
+        }
+    }
+    output
 }
 
 pub fn run_stdio() -> Result<(), String> {

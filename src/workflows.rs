@@ -40,7 +40,7 @@ pub const WORKFLOWS: &[Workflow] = &[Workflow {
             ],
             tools: &[
                 "Use set_mix for pigment recipes and stroke for pressure-shaped marks. Group related strokes so you can locate them later.",
-                "With --serve, use render with mode color for the PNG. Use inspect_pixel for a numerical spot check or edit_stroke to adjust a recorded mark.",
+                "With --serve, use capture with max_edge for a thumbnail or omit it for a full-sized PNG. Use inspect_pixel for a numerical spot check or edit_stroke to adjust a recorded mark.",
             ],
             review: &[
                 "Does the silhouette and feature spacing read as this person at thumbnail size?",
@@ -56,7 +56,7 @@ pub const WORKFLOWS: &[Workflow] = &[Workflow {
                 "Use a clean Soft Mop or lightly loaded Filbert on selected wet transitions. Follow a contour with the directional Mop where a narrower blend helps preserve an edge.",
             ],
             tools: &[
-                "Use palette strokes or set_mix to establish recipes, and render a color PNG at each significant change.",
+                "Use palette strokes or set_mix to establish recipes. Capture the palette or use inspect_palette to check a mixture's visible color and wet pigment masses.",
                 "Use stroke.transfer to tune pickup and laydown when you want to soften a seam or carry a color through it.",
             ],
             review: &[
@@ -69,7 +69,7 @@ pub const WORKFLOWS: &[Workflow] = &[Workflow {
             title: "Details and correction",
             steps: &[
                 "Use a small Round or Filbert for selected features and highlights. Keep their contrast in proportion to the larger values.",
-                "Compare a full-canvas PNG with the reference. Zoom into the exported image to check one feature or transition at a time.",
+                "Compare a full-canvas thumbnail with the reference. Capture a native-size region to check one feature or transition at a time.",
                 "Revise the marks that affect likeness most, then save the native project and the replayable record of the painting.",
             ],
             tools: &[

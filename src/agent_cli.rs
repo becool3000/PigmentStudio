@@ -233,8 +233,19 @@ fn capabilities() -> Value {
             "operations": [
                 "ping", "load_recording", "save_recording", "apply", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
-                "inspect_pixel", "inspect_region", "brush_state", "render", "set_canvas_size"
+                "inspect_pixel", "inspect_region", "inspect_palette", "capture",
+                "brush_state", "render", "set_canvas_size"
             ],
+            "visual_feedback": {
+                "coordinates": "Surface-local pixels. The palette is 512 x 256.",
+                "capture": "Write an sRGB PNG. An omitted region selects the whole surface. max_edge optionally downsizes without upscaling.",
+                "example_requests": [
+                    {"op": "capture", "out": "overview.png", "max_edge": 256},
+                    {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}},
+                    {"op": "capture", "surface": "palette", "out": "palette.png"},
+                    {"op": "inspect_palette", "x": 100, "y": 80}
+                ]
+            },
             "example_requests": [
                 {"op": "set_canvas_size", "width": 512, "height": 256},
                 {"op": "apply", "events": example["events"]},

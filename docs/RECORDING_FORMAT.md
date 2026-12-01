@@ -55,8 +55,18 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "strokes_at", "x": 500.0, "y": 500.0, "radius": 24.0}`
 * `{"op": "inspect_pixel", "x": 500, "y": 500}` / `{"op": "inspect_region", "x": 400, "y": 400, "w": 128, "h": 128}`
 * `{"op": "brush_state", "brush": "round"}`
+* `{"op": "capture", "out": "overview.png", "max_edge": 256}`
+* `{"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}}`
+* `{"op": "capture", "surface": "palette", "out": "palette.png"}`
+* `{"op": "inspect_palette", "x": 100, "y": 80}`
 * `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true}`
 * `{"op": "set_canvas_size", "width": 3840, "height": 2160}` (resize canvas between `128×128` and `4096×4096`)
+
+### Visual feedback
+
+`capture` writes an sRGB PNG from the current display on the `canvas` (default) or the 512 × 256 mixing `palette`. Coordinates are local to the selected surface. Omit `region` for the whole surface. Add a positive `max_edge` to downsize with a box average while preserving aspect ratio to the nearest output pixel. Captures stay at native size if they already fit. Regions must be nonempty and entirely within the surface. The response includes the output path, source bounds, and final image dimensions. Crops read back only the requested region.
+
+`inspect_palette` returns the displayed `srgb`, eight `wet_channels` masses in recipe order, and `wet_total` for a single palette-local point. Capture and inspection leave the painting and palette state unchanged.
 
 ### Ergonomic Agent Events (`v2` / `v3`)
 * `dip_rack` accepts `"clean": true` to wipe the brush clean before dipping.

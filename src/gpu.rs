@@ -1914,25 +1914,39 @@ impl PaintGpu {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
     ) -> wgpu::Buffer {
+        self.readback_region(device, encoder, 0, 0, self.dims)
+    }
+
+    fn readback_region(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        x: u32,
+        y: u32,
+        dims: CanvasDims,
+    ) -> wgpu::Buffer {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("PNG readback"),
-            size: self.dims.readback_bytes(),
+            size: dims.readback_bytes(),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
         encoder.copy_texture_to_buffer(
-            self.output.as_image_copy(),
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                ..self.output.as_image_copy()
+            },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(self.dims.readback_padded_row()),
-                    rows_per_image: Some(self.dims.height),
+                    bytes_per_row: Some(dims.readback_padded_row()),
+                    rows_per_image: Some(dims.height),
                 },
             },
             wgpu::Extent3d {
-                width: self.dims.width,
-                height: self.dims.height,
+                width: dims.width,
+                height: dims.height,
                 depth_or_array_layers: 1,
             },
         );
@@ -2071,6 +2085,75 @@ impl PaintGpu {
         let mut encoder = device.create_command_encoder(&Default::default());
         let buffer = self.readback_kind(device, queue, &mut encoder, kind);
         queue.submit([encoder.finish()]);
+        Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, self.dims))
+    }
+
+    pub fn readback_display_region(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bounds: [u32; 4],
+    ) -> Result<Vec<u8>, String> {
+        let [x, y, width, height] = bounds;
+        let dims = CanvasDims { width, height };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let buffer = self.readback_region(device, &mut encoder, x, y, dims);
+        queue.submit([encoder.finish()]);
+        Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, dims))
+    }
+
+    pub fn readback_palette_pixel(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        x: u32,
+        y: u32,
+    ) -> Result<([f32; 8], [u8; 3]), String> {
+        let y = y + self.dims.height;
+        let mass_offset = u64::from(y * self.dims.atlas_width() + x) * 32;
+        const COLOR_OFFSET: u64 = 256;
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Palette pixel readback"),
+            size: COLOR_OFFSET + 4,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(&self.canvas, mass_offset, &buffer, 0, 32);
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                ..self.output.as_image_copy()
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: COLOR_OFFSET,
+                    bytes_per_row: None,
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        Self::map_readback(device, &buffer, |bytes| {
+            let mass = bytemuck::pod_read_unaligned(&bytes[..32]);
+            let rgb = bytes[COLOR_OFFSET as usize..COLOR_OFFSET as usize + 3]
+                .try_into()
+                .unwrap();
+            (mass, rgb)
+        })
+    }
+
+    fn map_readback<T>(
+        device: &wgpu::Device,
+        buffer: &wgpu::Buffer,
+        read: impl FnOnce(&[u8]) -> T,
+    ) -> Result<T, String> {
         let (tx, rx) = mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
@@ -2080,7 +2163,7 @@ impl PaintGpu {
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("Could not read image buffer: {e}"))?;
         let data = buffer.slice(..).get_mapped_range();
-        let out = unpad_rgba(&data, self.dims);
+        let out = read(&data);
         drop(data);
         buffer.unmap();
         Ok(out)

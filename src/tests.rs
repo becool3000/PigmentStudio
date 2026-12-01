@@ -4206,6 +4206,83 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
 }
 
 #[test]
+fn dx12_serve_visual_feedback_matches_canvas_and_palette_pixels() {
+    use crate::serve::{ServeRequest, ServeSession};
+    use serde_json::json;
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = ServeSession::new().unwrap();
+    let mut call =
+        |request| session.handle_request(serde_json::from_value::<ServeRequest>(request).unwrap());
+    assert!(call(json!({"op": "set_canvas_size", "width": 247, "height": 151})).ok);
+    assert!(
+        call(json!({"op": "apply", "events": [
+            {"type": "set_mix", "brush": "round", "recipe": [0.3, 0.1, 0, 0.6, 0, 0, 0, 0]},
+            {"type": "stroke", "surface": "canvas", "brush": "round", "diameter": 34,
+             "samples": [{"x": 50, "y": 71, "pressure": 1}]},
+            {"type": "stroke", "surface": "palette", "brush": "round", "diameter": 34,
+             "samples": [{"x": 10, "y": 9, "pressure": 1}]}
+        ]}))
+        .ok
+    );
+    let point = call(json!({"op": "inspect_palette", "x": 10, "y": 9}))
+        .data
+        .unwrap();
+    assert!(point["wet_total"].as_f64().unwrap() > 0.0);
+    assert!(point["wet_channels"][0].as_f64().unwrap() > 0.0);
+    let decode = |name: &str| {
+        let mut png = png::Decoder::new(std::fs::File::open(temp.path().join(name)).unwrap())
+            .read_info()
+            .unwrap();
+        let mut bytes = vec![0; png.output_buffer_size()];
+        let info = png.next_frame(&mut bytes).unwrap();
+        ([info.width, info.height], bytes)
+    };
+    let full = temp.path().join("full.png");
+    let crop = temp.path().join("crop.png");
+    let thumbnail = temp.path().join("thumb.png");
+    let palette = temp.path().join("palette.png");
+    assert!(
+        call(json!({"op": "capture", "out": &crop,
+         "region": {"x": 42, "y": 69, "width": 13, "height": 5}}))
+        .ok
+    );
+    assert!(call(json!({"op": "capture", "out": &thumbnail, "max_edge": 80})).ok);
+    assert!(
+        call(
+            json!({"op": "capture", "surface": "palette", "out": &palette,
+         "region": {"x": 8, "y": 8, "width": 5, "height": 3}})
+        )
+        .ok
+    );
+    assert!(call(json!({"op": "render", "out": &full})).ok);
+    let (dims, cropped) = decode("crop.png");
+    assert_eq!(dims, [13, 5]);
+    let (_, full_image) = decode("full.png");
+    for (y, row) in cropped.chunks_exact(13 * 4).enumerate() {
+        let offset = ((69 + y) * 247 + 42) * 4;
+        assert_eq!(row, &full_image[offset..offset + row.len()]);
+    }
+    assert_eq!(decode("thumb.png").0, [80, 49]);
+    let (dims, palette_image) = decode("palette.png");
+    assert_eq!(dims, [5, 3]);
+    assert_eq!(json!(&palette_image[28..31]), point["srgb"]);
+    assert_eq!(
+        call(json!({"op": "inspect_palette", "x": 10, "y": 9}))
+            .data
+            .unwrap(),
+        point
+    );
+    assert!(!call(json!({"op": "inspect_palette", "x": 512, "y": 0})).ok);
+    assert!(!call(json!({"op": "capture", "out": &full, "max_edge": 0})).ok);
+    assert!(
+        !call(json!({"op": "capture", "out": &full,
+        "region": {"x": 246, "y": 0, "width": 2, "height": 1}}))
+        .ok
+    );
+}
+
+#[test]
 fn test_slice2_serve_tier_a_editing_checkpoints_and_inspection() {
     use crate::recording::{BrushKind, RecordedEvent, RecordedSample, ServiceAction, SurfaceKind};
     use crate::serve::{ServeRequest, ServeSession};

@@ -77,3 +77,5 @@ Oil recordings can tune pickup and laydown independently per stroke. Both multip
 The standalone executable is the first discovery surface for external painting agents, including when run from a folder without a repository. It embeds the recording schema and examples, draws pigment metadata from the existing cabinet, and uses the existing headless renderer for paint execution. The capability envelope has its own version so its discovery contract can evolve alongside the recording format.
 
 Painting workflows are built-in guidance. Each checkpoint contains actions, Studio tools, and visual review questions. Readable and JSON output share one registry. The portrait workflow starts with a blank canvas and uses the reference for judgment throughout.
+
+Agent visual feedback reads the current display from the headless DX12 session. Native captures copy only their requested GPU texture region. The worker downsizes previews after one color readback. Palette inspection reads the sampled display RGB and wet pigment masses together in palette-local coordinates.
