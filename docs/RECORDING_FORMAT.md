@@ -35,6 +35,12 @@ The adapter sends the reference to the configured Codex model. It streams respon
 
 The prototype uses App Server's experimental dynamic tool interface. Its tools call Studio's existing batch and capture operations. Provider-specific conversation handling lives in the demo.
 
+### Codex in the workbench
+
+Open **Codex** in the toolbar, optionally add a reference, and send a paint request. Studio starts a fresh Codex conversation for each request, attaches it to the current canvas, and returns the brush after the pass and image review. The panel streams Codex text and Studio tool activity and shows the captured canvas thumbnail. The toolbar's Pause and Cancel controls manage the active run. Completed passes can be undone after the handoff.
+
+This optional panel uses Python 3 on PATH and a signed-in Codex CLI with App Server support. Studio looks for the Windows npm installation or `codex.exe` on PATH. Set `PIGMENT_CODEX_EXE` before launching Studio or use **Choose Codex executable** to override it. Studio uses a temporary working folder and embeds the adapter script. Files sent to Codex include the selected reference, if any, and the canvas thumbnail for review.
+
 ### Traditional painting workflows
 
 ```powershell

@@ -93,3 +93,5 @@ Live capture is ordered with paint requests on the attachment worker. The workbe
 The CLI open command creates a new workbench for the requested file. Native projects use the desktop project loader. PNGs use the reference layer on a blank canvas. Existing windows retain their session and painting state.
 
 The Codex App Server proof of concept lives in an optional Python demo. It uses the experimental dynamic tool interface to prove image input and output, conversation streaming, and tool dispatch using the existing standalone Studio session. The integration can evolve independently of Studio's paint protocol.
+
+The workbench Codex panel starts the same adapter in live mode. The provider process receives the attachment token through stdin and paints through the standard live batch API. Studio owns the canvas, pass-boundary controls, and Undo. The optional runtime starts only when a prompt is sent, and each request opens an ephemeral conversation.

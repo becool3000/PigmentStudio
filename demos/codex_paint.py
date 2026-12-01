@@ -37,6 +37,8 @@ class JsonProcess:
             message = self.inbox.get(timeout=max(0, deadline - time.monotonic()))
         except queue.Empty:
             raise TimeoutError("Timed out waiting for a subprocess response.") from None
+        if isinstance(message, KeyboardInterrupt):
+            raise message
         if isinstance(message, Exception):
             raise RuntimeError(f"Invalid subprocess response: {message}")
         if message is None:
@@ -92,10 +94,13 @@ TOOLS = [
 
 
 class Studio:
-    def __init__(self, process):
+    def __init__(self, process, live=False):
         self.process = process
-        self.request("set_canvas_size", width=512, height=512)
-        self.revision = self.request("ping")["revision"]
+        if not live:
+            self.request("set_canvas_size", width=512, height=512)
+        state = self.request("ping")
+        self.size = (state["width"], state["height"]) if live else (512, 512)
+        self.revision = state["revision"]
         self.painted = False
         self.captured = False
 
@@ -136,7 +141,7 @@ class Studio:
 
 
 class CodexAdapter:
-    def __init__(self, process, studio):
+    def __init__(self, process, studio, stream_json=False):
         self.process = process
         self.studio = studio
         self.next_id = 0
@@ -144,6 +149,13 @@ class CodexAdapter:
         self.turn = None
         self.completed = None
         self.interrupted = False
+        self.stream_json = stream_json
+
+    def activity(self, message, preview=False):
+        if self.stream_json:
+            print(json.dumps({"text": message, "preview": preview}), flush=True)
+        else:
+            print(message, end="", flush=True)
 
     def send(self, method, params):
         self.next_id += 1
@@ -162,7 +174,10 @@ class CodexAdapter:
                 if args["turnId"] != self.turn:
                     raise ValueError("Tool call belongs to a different turn.")
                 result = self.studio.tool(args["tool"], args["arguments"])
-                print(f"Studio {args['tool']} completed at revision {self.studio.revision}.", flush=True)
+                self.activity(
+                    f"\nStudio {args['tool']} completed at revision {self.studio.revision}.\n",
+                    preview=args["tool"] == "capture_canvas",
+                )
             except (ValueError, KeyError, TypeError, RuntimeError, OSError) as error:
                 result = {"success": False, "contentItems": [{"type": "inputText", "text": str(error)}]}
             self.process.send({"id": message["id"], "result": result})
@@ -175,7 +190,7 @@ class CodexAdapter:
         elif method == "turn/completed":
             self.completed = message["params"]["turn"]
         elif method == "item/agentMessage/delta":
-            print(message["params"]["delta"], end="", flush=True)
+            self.activity(message["params"]["delta"])
 
     def request(self, method, params, deadline):
         request_id = self.send(method, params)
@@ -195,9 +210,13 @@ class CodexAdapter:
         self.process.send({"method": "initialized"})
         params = {
             "ephemeral": True, "sandbox": "read-only",
-            "approvalPolicy": "never", "dynamicTools": TOOLS,
+            "approvalPolicy": "never", "dynamicTools": [
+                dict(tool, description=tool["description"].replace(
+                    "512 x 512", f"{self.studio.size[0]} x {self.studio.size[1]}"))
+                for tool in TOOLS
+            ],
             "developerInstructions": (
-                "Use only the supplied Pigment Studio tools. Interpret the attached image, make one "
+                "Use only the supplied Pigment Studio tools. Interpret the reference image if supplied, make one "
                 "named simplified paint pass using paint_pass, then inspect it with capture_canvas. "
                 "Keep the pass small and summarize what you painted. Do not use shell commands."
             ),
@@ -214,14 +233,17 @@ class CodexAdapter:
         if not (self.studio.painted and self.studio.captured):
             raise RuntimeError("Codex finished without a committed paint pass and subsequent capture.")
         preview = self.studio.process.cwd / "preview.png"
-        print("\nReviewing the Studio capture:", flush=True)
-        self.run_turn("Review the attached canvas thumbnail. Describe one visible shape or edge "
-                      "and how it compares with the reference. Do not call tools.", preview, deadline)
+        self.activity("\nReviewing the Studio capture:\n")
+        comparison = " Compare it with the reference." if reference else ""
+        self.run_turn("Review the attached canvas thumbnail. Describe one visible shape or edge."
+                      + comparison + " Do not call tools.", preview, deadline)
 
     def run_turn(self, prompt, image, deadline):
         self.turn = None
         self.completed = None
-        input_items = [{"type": "text", "text": prompt}, {"type": "localImage", "path": str(image)}]
+        input_items = [{"type": "text", "text": prompt}]
+        if image is not None:
+            input_items.append({"type": "localImage", "path": str(image)})
         self.turn = self.request("turn/start", {
             "threadId": self.thread, "input": input_items,
         }, deadline)["turn"]["id"]
@@ -245,25 +267,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex", required=True, type=Path, help="Path to the Codex executable")
     parser.add_argument("--studio", required=True, type=Path, help="Path to pigment-studio-ink.exe")
-    parser.add_argument("--reference", required=True, type=Path)
-    parser.add_argument("--prompt", required=True)
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--prompt")
+    parser.add_argument("--live-stdin", action="store_true", help="Read a Studio panel request from stdin")
     parser.add_argument("--out", required=True, type=Path, help="New folder for the painting")
     parser.add_argument("--model")
     args = parser.parse_args()
-    codex, studio, reference = (p.resolve(strict=True) for p in (args.codex, args.studio, args.reference))
+    codex, studio = (p.resolve(strict=True) for p in (args.codex, args.studio))
+    reference = args.reference.resolve(strict=True) if args.reference else None
     out = args.out.resolve()
-    out.mkdir()
+    if args.live_stdin:
+        request = json.loads(sys.stdin.buffer.raw.readline())
+        if request.get("reference"):
+            reference = Path(request["reference"]).resolve(strict=True)
+        prompt = request["prompt"]
+        studio_args = [studio, "live", "--session", request["session"]]
+    else:
+        if not args.prompt:
+            parser.error("--prompt is required")
+        out.mkdir()
+        prompt = args.prompt
+        studio_args = [studio, "--serve"]
     # Both processes start outside the repository in the output folder.
-    painting = JsonProcess([studio, "--serve"], out)
+    painting = JsonProcess(studio_args, out)
     agent = None
     adapter = None
     try:
         agent = JsonProcess([codex, "app-server", "--listen", "stdio://"], out)
-        adapter = CodexAdapter(agent, Studio(painting))
-        adapter.paint(reference, args.prompt, args.model, time.monotonic() + 180)
-        adapter.studio.request("save_recording", path="painting.json")
-        adapter.studio.request("render", out="painting.pigment", mode="color")
-        print(f"\nSaved {out / 'painting.pigment'}", flush=True)
+        if args.live_stdin:
+            def listen_for_cancel():
+                if sys.stdin.buffer.raw.readline().strip() in (b"cancel", b""):
+                    agent.inbox.put(KeyboardInterrupt())
+            threading.Thread(target=listen_for_cancel, daemon=True).start()
+        adapter = CodexAdapter(agent, Studio(painting, args.live_stdin), args.live_stdin)
+        adapter.paint(reference, prompt, args.model, time.monotonic() + 180)
+        if not args.live_stdin:
+            adapter.studio.request("save_recording", path="painting.json")
+            adapter.studio.request("render", out="painting.pigment", mode="color")
+            print(f"\nSaved {out / 'painting.pigment'}", flush=True)
     except (KeyboardInterrupt, TimeoutError):
         if adapter:
             try:

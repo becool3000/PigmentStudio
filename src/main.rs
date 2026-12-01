@@ -5,6 +5,7 @@ mod audio;
 mod benchmark;
 mod brush_compare;
 mod cabinet;
+mod codex_chat;
 mod gpu;
 mod live_agent;
 mod notes;
@@ -455,6 +456,7 @@ impl ApplicationHandler for App {
                         studio.paint.layers.reference_opacity = 0.55;
                         studio.commands.push(Command::ImportReference(pixels));
                         studio.status = format!("Loaded reference {}", path.display());
+                        studio.codex_reference = Some(path);
                     }
                     None => {}
                 }
@@ -509,6 +511,28 @@ impl ApplicationHandler for App {
                 WindowPlacement::capture(&studio.window).or(self.normal_placement);
         }
         let mut redraw = studio.drain_pen();
+        #[cfg(windows)]
+        if studio.codex_panel
+            && studio.codex_run.is_none()
+            && studio
+                .egui_state
+                .egui_ctx()
+                .memory(|memory| memory.has_focus(egui::Id::new("codex-prompt")))
+            && studio.egui_state.egui_input_mut().modifiers.ctrl
+            && matches!(&event, WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed && !event.repeat
+                && event.logical_key.to_text().is_some_and(|text| text.eq_ignore_ascii_case("v")))
+        {
+            if let Ok(text) = clipboard_win::get_clipboard_string() {
+                studio
+                    .egui_state
+                    .egui_input_mut()
+                    .events
+                    .push(egui::Event::Paste(text));
+                studio.window.request_redraw();
+                return;
+            }
+        }
         let response = studio.egui_state.on_window_event(&studio.window, &event);
         redraw |= response.repaint;
         if matches!(
@@ -704,6 +728,7 @@ impl ApplicationHandler for App {
             studio.window.request_redraw();
         }
         studio.poll_agent_attachment();
+        studio.poll_codex_chat();
         if studio.exporting.is_some() {
             let _ = studio.device.poll(wgpu::Maintain::Poll);
             if let Some(result) =
@@ -852,6 +877,7 @@ impl ApplicationHandler for App {
         }
         let polling = studio.exporting.is_some()
             || studio.agent_attachment.is_some()
+            || studio.codex_run.is_some()
             || studio.agent_capture.is_some()
             || studio.placement_result.is_some()
             || ink_animating
@@ -930,6 +956,13 @@ struct Studio {
     agent_readback: Option<Receiver<Result<Vec<u8>, String>>>,
     agent_status: String,
     agent_capture: Option<CaptureCompletion>,
+    codex_panel: bool,
+    codex_exe: Option<PathBuf>,
+    codex_reference: Option<PathBuf>,
+    codex_prompt: String,
+    codex_transcript: String,
+    codex_preview: Option<egui::TextureHandle>,
+    codex_run: Option<codex_chat::Run>,
     benchmark_seeded: bool,
     ink_selected: bool,
     splatter_selected: bool,
@@ -1093,6 +1126,13 @@ impl Studio {
             agent_readback: None,
             agent_status: String::new(),
             agent_capture: None,
+            codex_panel: false,
+            codex_exe: None,
+            codex_reference: None,
+            codex_prompt: String::new(),
+            codex_transcript: String::new(),
+            codex_preview: None,
+            codex_run: None,
             benchmark_seeded: false,
             ink_selected: false,
             splatter_selected: false,
@@ -2205,8 +2245,147 @@ impl Studio {
         }
     }
 
+    fn codex_chat_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Codex");
+            if ui.button("Hide").clicked() {
+                self.codex_panel = false;
+            }
+        });
+        let idle = self.codex_run.is_none();
+        ui.add_enabled_ui(idle, |ui| {
+            if ui.button("Choose Codex executable…").clicked() {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_parent(&*self.window)
+                    .add_filter("Executable", &["exe"])
+                    .pick_file()
+                {
+                    self.codex_exe = Some(path);
+                }
+            }
+            if self.codex_exe.is_none() {
+                ui.label("Choose a signed-in Codex executable to begin.");
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Add reference…").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_parent(&*self.window)
+                        .add_filter("Images", &["png", "jpg", "jpeg"])
+                        .pick_file()
+                    {
+                        self.codex_reference = Some(path);
+                    }
+                }
+                if self.codex_reference.is_some() && ui.button("Remove").clicked() {
+                    self.codex_reference = None;
+                }
+            });
+            if let Some(reference) = &self.codex_reference {
+                ui.label(
+                    reference
+                        .file_name()
+                        .unwrap_or(reference.as_os_str())
+                        .to_string_lossy(),
+                );
+                ui.small("The reference and canvas preview are sent to Codex for review.");
+            } else {
+                ui.small("Canvas previews are sent to Codex for review.");
+            }
+            ui.add(
+                egui::TextEdit::multiline(&mut self.codex_prompt)
+                    .id(egui::Id::new("codex-prompt"))
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Describe a paint pass…"),
+            );
+            let ready = self.codex_exe.is_some()
+                && self.agent_attachment.is_none()
+                && self.can_attach_agent()
+                && !self.codex_prompt.trim().is_empty();
+            if ui.add_enabled(ready, egui::Button::new("Send")).clicked() {
+                self.start_codex_chat();
+            }
+        });
+        if let Some(preview) = &self.codex_preview {
+            let size = preview.size_vec2();
+            let scale = (ui.available_width() / size.x).min(1.0);
+            ui.image((preview.id(), size * scale));
+        }
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                ui.label(&self.codex_transcript);
+            });
+    }
+
+    fn start_codex_chat(&mut self) {
+        self.attach_agent();
+        let Some(attachment) = &self.agent_attachment else {
+            return;
+        };
+        let Some(codex) = &self.codex_exe else {
+            return;
+        };
+        let prompt = self.codex_prompt.trim();
+        match codex_chat::Run::start(
+            codex,
+            self.codex_reference.as_deref(),
+            prompt,
+            &attachment.session(),
+        ) {
+            Ok(run) => {
+                self.codex_preview = None;
+                self.codex_transcript = format!("You\n{prompt}\n\nCodex\n");
+                self.codex_prompt.clear();
+                self.codex_run = Some(run);
+                self.agent_status = "Codex is preparing a paint pass.".into();
+            }
+            Err(error) => self.finish_agent_run(&error),
+        }
+    }
+
+    fn poll_codex_chat(&mut self) {
+        let Some(run) = &self.codex_run else {
+            return;
+        };
+        let mut result = None;
+        for activity in run.activity.try_iter().take(128) {
+            match activity {
+                codex_chat::Activity::Text(text) => {
+                    if self.codex_transcript.len() < 48_000 {
+                        self.codex_transcript.push_str(&text);
+                    }
+                }
+                codex_chat::Activity::Preview(image) => {
+                    self.codex_preview = Some(self.egui_state.egui_ctx().load_texture(
+                        "codex-canvas-preview",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ));
+                }
+                codex_chat::Activity::Finished(finished) => result = Some(finished),
+            }
+            self.window.request_redraw();
+        }
+        if let Some(result) = result {
+            self.codex_run = None;
+            let status = match result {
+                Ok(()) => "Codex finished.".to_owned(),
+                Err(err) => err,
+            };
+            self.codex_transcript.push_str(&format!("\n\n{status}"));
+            if self.pending_agent.is_some() {
+                self.cancel_agent_after_pass = true;
+            } else if self.agent_attachment.is_some() {
+                self.finish_agent_run(&format!("{status} You have the brush."));
+            }
+        }
+    }
+
     fn can_attach_agent(&self) -> bool {
         self.drawable
+            && self.codex_run.is_none()
             && self.stroke.is_none()
             && self.commands.is_empty()
             && self.replay_queue.is_empty()
@@ -2243,7 +2422,7 @@ impl Studio {
 
     fn agent_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Copy live command").clicked() {
+            if self.codex_run.is_none() && ui.button("Copy live command").clicked() {
                 if let Some(attachment) = &self.agent_attachment {
                     let command = attachment.command();
                     #[cfg(windows)]
@@ -2277,6 +2456,9 @@ impl Studio {
                 .on_hover_text("Keep completed passes and return the brush after any active pass")
                 .clicked()
             {
+                if let Some(run) = &mut self.codex_run {
+                    run.cancel();
+                }
                 if self.pending_agent.is_some() {
                     if let Some(attachment) = &self.agent_attachment {
                         attachment.set_paused(true);
@@ -2309,6 +2491,9 @@ impl Studio {
     }
 
     fn finish_agent_run(&mut self, status: &str) {
+        if let Some(run) = &mut self.codex_run {
+            run.cancel();
+        }
         self.agent_attachment = None;
         self.cancel_agent_after_pass = false;
         self.reset_pen();
@@ -3034,6 +3219,12 @@ impl Studio {
                 {
                     self.attach_agent();
                 }
+                if ui.selectable_label(self.codex_panel, "Codex").clicked() {
+                    self.codex_panel = !self.codex_panel;
+                    if self.codex_panel && self.codex_exe.is_none() {
+                        self.codex_exe = codex_chat::find_codex();
+                    }
+                }
             });
             if !self.agent_status.is_empty() {
                 ui.label(&self.agent_status);
@@ -3093,6 +3284,13 @@ impl Studio {
         self.palette_clip = None;
         self.rag = None;
         self.overlay = None;
+        if self.codex_panel {
+            egui::SidePanel::left("codex_chat")
+                .resizable(true)
+                .default_width(250.)
+                .width_range(205.0..=340.0)
+                .show(ctx, |ui| self.codex_chat_ui(ui));
+        }
         egui::SidePanel::right("workbench")
             .resizable(false)
             .exact_width(workbench_width(ctx))

@@ -150,6 +150,10 @@ impl Attachment {
             self.token
         )
     }
+
+    pub fn session(&self) -> String {
+        format!("{}/{}", self.address, self.token)
+    }
 }
 
 impl Drop for Attachment {

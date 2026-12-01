@@ -202,6 +202,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 ## Optional agent chat, phase 4
 
 - [x] Prove the Codex App Server adapter with a synthetic reference, streamed activity, one named DX12 paint pass, and visual review in a follow-up turn.
-- [ ] Add the Studio chat panel and connect it to an attached workbench.
-- [ ] Evaluate an Antigravity adapter.
+- [x] Add the Studio chat panel and connect it to an attached workbench.
+- Workbench validation: pasted a prompt into the panel with a synthetic PNG opened from the CLI. Codex streamed activity, committed a named live pass, displayed and reviewed the captured thumbnail, and handed the brush back. A single desktop Undo restored the canvas and empty brush. Attachment and focused DX12 batch tests passed. The 120 Hz benchmark measured 3.99 ms p95 on the initial panel build.
+- [ ] Evaluate an Antigravity adapter when requested.
 - Adapter validation: signed-in Codex App Server accepted the reference, committed six brushstrokes, and used the captured PNG to compare an edge with the reference. The native project and replay were verified. A separate turn emitted the interrupted status on cancellation. The 120 Hz benchmark measured 14.43 ms p95.
