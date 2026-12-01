@@ -23,6 +23,18 @@ pigment-studio-ink.exe open "C:\Art\Portrait Reference.png"
 
 Each invocation opens a new window. A `.pigment` file opens as an editable project. A PNG opens on the reference layer of a blank canvas. Paths can be absolute or relative to the CLI working directory. The process runs until its window closes. To launch it from PowerShell and get the prompt back immediately, use `Start-Process -FilePath pigment-studio-ink.exe -ArgumentList 'open "C:\Art\Portrait.pigment"'`.
 
+### Codex App Server prototype
+
+The optional Python prototype in `demos/codex_paint.py` takes a prompt and an image, starts an ephemeral Codex conversation, and paints on a new headless Studio canvas. It requires Python, the built Studio executable, and a signed-in Codex executable with App Server support. The two processes use the new output directory as their working directory.
+
+```powershell
+python demos/codex_paint.py --codex "C:\Tools\codex.exe" --studio "C:\Art\pigment-studio-ink.exe" --reference "C:\Art\Reference.png" --out "C:\Art\Codex Study" --prompt "Block in the head and shadow as one broad paint pass."
+```
+
+The adapter sends the reference to the configured Codex model. It streams response text and successful Studio tool activity, allows one committed paint pass, and supplies the PNG thumbnail as a local image in a follow-up review turn. The output folder contains `preview.png`, `painting.json`, and `painting.pigment` on success. Ctrl+C requests interruption of the active Codex turn before closing both child processes. Use `--model` to select an image-capable model explicitly.
+
+The prototype uses App Server's experimental dynamic tool interface. Its tools call Studio's existing batch and capture operations. Provider-specific conversation handling lives in the demo.
+
 ### Traditional painting workflows
 
 ```powershell

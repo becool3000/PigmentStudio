@@ -198,3 +198,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - CLI open validation: relative paths containing spaces opened the editable project and PNG reference in separate windows outside the repository. Invalid inputs exited with an error. The focused DX12 project and reference tests passed, and the 120 Hz benchmark measured 13.62 ms p95.
 - Live capture validation: a separate CLI captured the canvas before and after painting, verified a native crop pixel for pixel against the full capture, and rejected out-of-bounds requests. The attachment and DX12 visual feedback tests and the 120 Hz benchmark passed.
 - Live verification: a paused CLI batch was rejected at revision 0 and committed after resume. Cancel between passes revoked the connection and preserved the completed pass. A mouse stroke after handoff and the agent pass each undid separately. Protocol and DX12 batch tests passed. The 120 Hz benchmark measured 2.90 ms p95.
+
+## Optional agent chat, phase 4
+
+- [x] Prove the Codex App Server adapter with a synthetic reference, streamed activity, one named DX12 paint pass, and visual review in a follow-up turn.
+- [ ] Add the Studio chat panel and connect it to an attached workbench.
+- [ ] Evaluate an Antigravity adapter.
+- Adapter validation: signed-in Codex App Server accepted the reference, committed six brushstrokes, and used the captured PNG to compare an edge with the reference. The native project and replay were verified. A separate turn emitted the interrupted status on cancellation. The 120 Hz benchmark measured 14.43 ms p95.

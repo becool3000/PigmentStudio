@@ -91,3 +91,5 @@ Pause and cancellation take effect at pass boundaries. Pause rejects work that h
 Live capture is ordered with paint requests on the attachment worker. The workbench copies the requested part of its rendered canvas texture and maps it asynchronously. The worker writes the PNG using the shared headless capture code and reports the revision it read.
 
 The CLI open command creates a new workbench for the requested file. Native projects use the desktop project loader. PNGs use the reference layer on a blank canvas. Existing windows retain their session and painting state.
+
+The Codex App Server proof of concept lives in an optional Python demo. It uses the experimental dynamic tool interface to prove image input and output, conversation streaming, and tool dispatch using the existing standalone Studio session. The integration can evolve independently of Studio's paint protocol.
