@@ -79,3 +79,7 @@ The standalone executable is the first discovery surface for external painting a
 Painting workflows are built-in guidance. Each checkpoint contains actions, Studio tools, and visual review questions. Readable and JSON output share one registry. The portrait workflow starts with a blank canvas and uses the reference for judgment throughout.
 
 Agent visual feedback reads the current display from the headless DX12 session. Native captures copy only their requested GPU texture region. The worker downsizes previews after one color readback. Palette inspection reads the sampled display RGB and wet pigment masses together in palette-local coordinates.
+
+## Agent paint transactions
+
+The synchronous serve session validates and compiles a bounded batch before submitting it to the existing GPU command queue. One shared GPU undo snapshot is paired with the recording's event offset. Session revisions detect stale writers, and process-local receipts make batch IDs safe to retry even after Undo. Legacy mutations establish an undo boundary. The native project export reads the live session to keep batch history available while saving.

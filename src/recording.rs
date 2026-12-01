@@ -845,29 +845,7 @@ pub(crate) fn render_modes_on_gpu(
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("pigment"))
     {
-        let mut encoder = device.create_command_encoder(&Default::default());
-        let buffer = paint.readback_project(device, &mut encoder);
-        queue.submit([encoder.finish()]);
-        let meta = crate::project::ProjectMeta {
-            calibration_version: crate::project::CURRENT_CALIBRATION_VERSION,
-            canvas_width: paint.dims.width,
-            canvas_height: paint.dims.height,
-            loads: [0.0; crate::gpu::BRUSH_COUNT],
-            jars: vec![false; crate::workbench::CUSTOM_JAR_COUNT],
-            sizes: [48.0, 64.0],
-            angle: 0.0,
-            brush: BrushKind::Round,
-            ink_selected: false,
-            charcoal_erase: false,
-            charcoal_size: 14.0,
-            lighting: paint.lighting.into(),
-            layers: paint.layers.into(),
-            tile: paint.tile,
-            recording: recording.clone(),
-        };
-        let rx = gpu::save_project(buffer, meta, out_path.to_path_buf());
-        let _ = device.poll(wgpu::Maintain::Wait);
-        rx.recv().map_err(|e| e.to_string())??;
+        save_live_project(device, queue, paint, recording, out_path)?;
         outputs.push(("project".to_string(), out_path.to_path_buf()));
     } else {
         for (mode_name, mode) in modes {
@@ -885,6 +863,39 @@ pub(crate) fn render_modes_on_gpu(
         }
     }
     Ok((recording.events.len(), outputs))
+}
+
+pub(crate) fn save_live_project(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    paint: &PaintGpu,
+    recording: &Recording,
+    out_path: &Path,
+) -> Result<(), String> {
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let buffer = paint.readback_project(device, &mut encoder);
+    queue.submit([encoder.finish()]);
+    let meta = crate::project::ProjectMeta {
+        calibration_version: crate::project::CURRENT_CALIBRATION_VERSION,
+        canvas_width: paint.dims.width,
+        canvas_height: paint.dims.height,
+        loads: [0.0; crate::gpu::BRUSH_COUNT],
+        jars: vec![false; crate::workbench::CUSTOM_JAR_COUNT],
+        sizes: [48.0, 64.0],
+        angle: 0.0,
+        brush: BrushKind::Round,
+        ink_selected: false,
+        charcoal_erase: false,
+        charcoal_size: 14.0,
+        lighting: paint.lighting.into(),
+        layers: paint.layers.into(),
+        tile: paint.tile,
+        recording: recording.clone(),
+    };
+    let rx = gpu::save_project(buffer, meta, out_path.to_path_buf());
+    let _ = device.poll(wgpu::Maintain::Wait);
+    rx.recv().map_err(|e| e.to_string())??;
+    Ok(())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

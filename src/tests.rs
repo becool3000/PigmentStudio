@@ -4206,6 +4206,88 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
 }
 
 #[test]
+fn dx12_serve_batches_reject_retry_and_undo_atomically() {
+    use crate::serve::{ServeRequest, ServeSession};
+    use serde_json::json;
+
+    let mut session = ServeSession::new().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let mut call = |r| session.handle_request(serde_json::from_value::<ServeRequest>(r).unwrap());
+    assert!(call(json!({"op": "set_canvas_size", "width": 192, "height": 128})).ok);
+    let revision = call(json!({"op": "ping"})).data.unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    let point = json!({"op": "inspect_pixel", "x": 72, "y": 64});
+    let brush = json!({"op": "brush_state", "brush": "round"});
+    let original_pixel = call(point.clone()).data.unwrap();
+    let original_brush = call(brush.clone()).data.unwrap();
+    let batch = json!({
+        "op": "apply_batch", "id": "first", "name": "Warm block-in", "expected_revision": revision,
+        "events": [
+            {"type": "set_mix", "brush": "round", "recipe": [0.4, 0, 0, 0.5, 0, 0.1, 0, 0]},
+            {"type": "stroke", "surface": "canvas", "brush": "round", "diameter": 38,
+             "samples": [{"x": 72, "y": 64, "pressure": 1.0}]}
+        ]
+    });
+    let mut rejected = batch.clone();
+    rejected["events"].as_array_mut().unwrap().push(json!({
+      "type":"stroke","surface":"canvas","brush":"round","transfer":{"pickup": 3, "laydown": 1},
+      "samples":[{"x": 80, "y": 68, "pressure": 1}]
+    }));
+    assert!(!call(rejected).ok);
+    assert_eq!(call(point.clone()).data.unwrap(), original_pixel);
+    assert_eq!(call(brush.clone()).data.unwrap(), original_brush);
+    let unchanged = call(json!({"op": "ping"})).data.unwrap();
+    assert_eq!(unchanged["revision"], revision);
+    assert_eq!(unchanged["events"], 0);
+    assert_eq!(unchanged["undo_depth"], 0);
+
+    let result = call(batch.clone()).data.unwrap();
+    assert_eq!(result["revision"], revision + 1);
+    assert_eq!(result["events"], 2);
+    let painted = call(point.clone()).data.unwrap();
+    let loaded = call(brush.clone()).data.unwrap();
+    assert_ne!(painted, original_pixel);
+    assert_ne!(loaded, original_brush);
+    let retry = call(batch.clone()).data.unwrap();
+    assert_eq!(retry["duplicate"], true);
+    assert_eq!(retry["revision"], revision + 1);
+    assert_eq!(call(point.clone()).data.unwrap(), painted);
+    assert_eq!(call(brush.clone()).data.unwrap(), loaded);
+
+    let mut conflict = batch.clone();
+    conflict["name"] = "Different request".into();
+    assert!(!call(conflict).ok);
+    let mut second = batch.clone();
+    second["id"] = "second".into();
+    assert!(!call(second.clone()).ok);
+    second["expected_revision"] = (revision + 1).into();
+    assert!(call(second).ok);
+    assert!(
+        !call(json!({"op": "undo_batch", "id": "first", "expected_revision": revision + 2})).ok
+    );
+
+    let path = temp.path().join("after.pigment");
+    assert!(call(json!({"op": "render", "out": path})).ok);
+    assert_eq!(call(json!({"op": "ping"})).data.unwrap()["undo_depth"], 2);
+    assert!(
+        call(json!({"op": "undo_batch", "id": "second", "expected_revision": revision + 2})).ok
+    );
+    assert_eq!(call(point.clone()).data.unwrap(), painted);
+    assert_eq!(call(brush.clone()).data.unwrap(), loaded);
+    let undo = json!({"op": "undo_batch", "id": "first", "expected_revision": revision + 3});
+    let undone = call(undo.clone()).data.unwrap();
+    assert_eq!(undone["status"], "undone");
+    assert_eq!(undone["events"], 0);
+    assert_eq!(call(point).data.unwrap(), original_pixel);
+    assert_eq!(call(brush).data.unwrap(), original_brush);
+    assert_eq!(call(undo).data.unwrap()["duplicate"], true);
+    let stale = call(batch).data.unwrap();
+    assert_eq!(stale["status"], "undone");
+    assert_eq!(stale["revision"], revision + 4);
+}
+
+#[test]
 fn dx12_serve_visual_feedback_matches_canvas_and_palette_pixels() {
     use crate::serve::{ServeRequest, ServeSession};
     use serde_json::json;

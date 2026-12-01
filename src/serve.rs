@@ -1,15 +1,21 @@
 use crate::gpu::{self, CanvasDims, Command, ExportKind, Lighting, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
     compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
-    render_modes_on_gpu, BrushKind, RecordedEvent, Recording, StrokeEdit,
+    render_modes_on_gpu, save_live_project, BrushKind, RecordedEvent, Recording, ServiceAction,
+    StrokeEdit, SurfaceKind,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const CHECKPOINT_STRIDE: usize = 64;
 const MAX_CHECKPOINTS: usize = 8;
+const MAX_BATCH_EVENTS: usize = 64;
+const MAX_BATCH_SAMPLES: usize = 2048;
+const MAX_BATCH_RECEIPTS: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,6 +40,18 @@ struct Checkpoint {
     compressed: Vec<u8>,
 }
 
+struct BatchReceipt {
+    fingerprint: u64,
+    name: String,
+    committed_revision: u64,
+    undone: bool,
+}
+
+struct BatchUndo {
+    id: String,
+    event_index: usize,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ServeRequest {
@@ -49,6 +67,16 @@ pub enum ServeRequest {
     },
     Apply {
         events: Vec<RecordedEvent>,
+    },
+    ApplyBatch {
+        id: String,
+        name: String,
+        expected_revision: u64,
+        events: Vec<RecordedEvent>,
+    },
+    UndoBatch {
+        expected_revision: u64,
+        id: String,
     },
     MoveStroke {
         id: String,
@@ -156,6 +184,9 @@ pub struct ServeSession {
     tile_state: bool,
     applied_len: usize,
     checkpoints: Vec<Checkpoint>,
+    revision: u64,
+    batch_receipts: HashMap<String, BatchReceipt>,
+    batch_undo: VecDeque<BatchUndo>,
 }
 
 impl ServeSession {
@@ -176,6 +207,9 @@ impl ServeSession {
             tile_state: false,
             applied_len: 0,
             checkpoints: Vec::new(),
+            revision: 0,
+            batch_receipts: HashMap::new(),
+            batch_undo: VecDeque::new(),
         };
         session.reset_gpu_to_start()?;
         Ok(session)
@@ -300,6 +334,169 @@ impl ServeSession {
         }
     }
 
+    fn check_revision(&self, expected: u64) -> Result<(), String> {
+        if expected != self.revision {
+            return Err(format!(
+                "Revision mismatch: expected {expected}, current revision {}.",
+                self.revision
+            ));
+        }
+        Ok(())
+    }
+
+    fn apply_batch(
+        &mut self,
+        id: String,
+        name: String,
+        expected_revision: u64,
+        mut events: Vec<RecordedEvent>,
+    ) -> Result<serde_json::Value, String> {
+        if id.is_empty() || id.len() > 96 || name.trim().is_empty() || name.len() > 128 {
+            return Err(
+                "Batch requires an ID of 1–96 bytes and a nonblank name of up to 128 bytes.".into(),
+            );
+        }
+        if events.is_empty() || events.len() > MAX_BATCH_EVENTS {
+            return Err(format!("Batch requires 1–{MAX_BATCH_EVENTS} events."));
+        }
+        let mut hasher = DefaultHasher::new();
+        name.hash(&mut hasher);
+        expected_revision.hash(&mut hasher);
+        serde_json::to_vec(&events)
+            .map_err(|err| err.to_string())?
+            .hash(&mut hasher);
+        let fingerprint = hasher.finish();
+        if let Some(receipt) = self.batch_receipts.get(&id) {
+            if receipt.fingerprint != fingerprint {
+                return Err(format!(
+                    "Batch ID '{id}' was already used for a different request."
+                ));
+            }
+            return Ok(self.batch_response(&id, true));
+        }
+        self.check_revision(expected_revision)?;
+        if self.applied_len != self.recording.events.len() {
+            return Err("Session recording is pending or incomplete. Reload a valid recording before applying a batch.".into());
+        }
+        if self.batch_receipts.len() >= MAX_BATCH_RECEIPTS {
+            return Err(
+                "Batch receipt limit reached. Save the recording and start a new serve process."
+                    .into(),
+            );
+        }
+
+        let mut tile = self.tile_state;
+        let mut commands = vec![Command::Snapshot];
+        let mut sample_count = 0;
+        let mut stroke_ids: HashSet<&str> = self
+            .recording
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                RecordedEvent::Stroke { id, .. } => id.as_deref(),
+                _ => None,
+            })
+            .collect();
+        for event in &events {
+            sample_count += validate_batch_event(event, self.paint.dims)?;
+            if sample_count > MAX_BATCH_SAMPLES {
+                return Err(format!("Batch exceeds {MAX_BATCH_SAMPLES} stroke samples."));
+            }
+            if let RecordedEvent::Stroke {
+                id: Some(stroke_id),
+                ..
+            } = event
+            {
+                if !stroke_ids.insert(stroke_id) {
+                    return Err(format!("Duplicate stroke ID '{stroke_id}'."));
+                }
+            }
+            commands.extend(compile_events_dims(
+                std::slice::from_ref(event),
+                &mut tile,
+                None,
+                self.paint.dims,
+            )?);
+            if commands.len() > MAX_COMMANDS {
+                return Err(format!(
+                    "Batch exceeds {} paint commands. Split the pass into smaller batches.",
+                    MAX_COMMANDS - 1
+                ));
+            }
+        }
+        for event in &mut events {
+            if let RecordedEvent::Stroke { group, .. } = event {
+                group.get_or_insert_with(|| name.clone());
+            }
+        }
+
+        let event_index = self.recording.events.len();
+        self.submit_commands(&commands);
+        let _ = self.device.poll(wgpu::Maintain::Wait);
+        self.recording.events.extend(events);
+        self.recording.ensure_stroke_ids();
+        self.applied_len = self.recording.events.len();
+        if self.batch_undo.len() == self.paint.dims.max_history() {
+            self.batch_undo.pop_front();
+        }
+        self.batch_undo.push_back(BatchUndo {
+            id: id.clone(),
+            event_index,
+        });
+        self.revision += 1;
+        self.batch_receipts.insert(
+            id.clone(),
+            BatchReceipt {
+                fingerprint,
+                name,
+                committed_revision: self.revision,
+                undone: false,
+            },
+        );
+        Ok(self.batch_response(&id, false))
+    }
+
+    fn batch_response(&self, id: &str, duplicate: bool) -> serde_json::Value {
+        let receipt = &self.batch_receipts[id];
+        serde_json::json!({
+            "id": id, "name": receipt.name, "duplicate": duplicate,
+            "status": if receipt.undone { "undone" } else { "committed" },
+            "committed_revision": receipt.committed_revision, "revision": self.revision,
+            "events": self.recording.events.len(), "undo_depth": self.batch_undo.len()
+        })
+    }
+
+    fn undo_batch(
+        &mut self,
+        id: &str,
+        expected_revision: u64,
+    ) -> Result<serde_json::Value, String> {
+        if self
+            .batch_receipts
+            .get(id)
+            .is_some_and(|receipt| receipt.undone)
+        {
+            return Ok(self.batch_response(id, true));
+        }
+        self.check_revision(expected_revision)?;
+        let mark = self
+            .batch_undo
+            .back()
+            .filter(|mark| mark.id == id)
+            .ok_or("Only the latest retained batch can be undone.")?;
+        let start = mark.event_index;
+        self.submit_commands(&[Command::Undo]);
+        let _ = self.device.poll(wgpu::Maintain::Wait);
+        self.recording.events.truncate(start);
+        self.applied_len = start;
+        self.checkpoints
+            .retain(|checkpoint| checkpoint.event_index <= start);
+        self.batch_undo.pop_back();
+        self.batch_receipts.get_mut(id).unwrap().undone = true;
+        self.revision += 1;
+        Ok(self.batch_response(id, false))
+    }
+
     fn capture(
         &self,
         out: &Path,
@@ -369,12 +566,38 @@ impl ServeSession {
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
+        if matches!(
+            req,
+            ServeRequest::LoadRecording { .. }
+                | ServeRequest::Apply { .. }
+                | ServeRequest::MoveStroke { .. }
+                | ServeRequest::EditStroke { .. }
+                | ServeRequest::DeleteStroke { .. }
+                | ServeRequest::ReorderStroke { .. }
+                | ServeRequest::SetCanvasSize { .. }
+        ) {
+            self.revision += 1;
+            self.batch_undo.clear();
+            self.paint.clear_undo_history();
+        }
         match req {
             ServeRequest::Ping => Ok(serde_json::json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "events": self.recording.events.len(),
                 "checkpoints": self.checkpoints.len(),
+                "revision": self.revision,
+                "undo_depth": self.batch_undo.len(),
             })),
+            ServeRequest::ApplyBatch {
+                id,
+                name,
+                expected_revision,
+                events,
+            } => self.apply_batch(id, name, expected_revision, events),
+            ServeRequest::UndoBatch {
+                id,
+                expected_revision,
+            } => self.undo_batch(&id, expected_revision),
             ServeRequest::LoadRecording { path, recording } => {
                 if let Some(p) = path {
                     let pb = PathBuf::from(&p);
@@ -608,20 +831,29 @@ impl ServeSession {
                     .and_then(|e| e.to_str())
                     .is_some_and(|e| e.eq_ignore_ascii_case("pigment"))
                 {
-                    let (_, out_list) = render_modes_on_gpu(
-                        &self.device,
-                        &self.queue,
-                        &mut self.paint,
-                        &self.recording,
-                        self.base_dir.as_deref(),
-                        None,
-                        &out_path,
-                        &modes,
-                    )?;
-                    for (m, p) in out_list {
-                        files
-                            .push(serde_json::json!({ "mode": m, "out": p.display().to_string() }));
+                    if self.applied_len != self.recording.events.len() {
+                        // Legacy resize can leave the recording pending. Preserve
+                        // its existing replay-on-export behavior at that boundary.
+                        render_modes_on_gpu(
+                            &self.device,
+                            &self.queue,
+                            &mut self.paint,
+                            &self.recording,
+                            self.base_dir.as_deref(),
+                            None,
+                            &out_path,
+                            &modes,
+                        )?;
+                    } else {
+                        save_live_project(
+                            &self.device,
+                            &self.queue,
+                            &self.paint,
+                            &self.recording,
+                            &out_path,
+                        )?;
                     }
+                    files.push(serde_json::json!({ "mode": "project", "out": out }));
                 } else {
                     for (mode_name, kind) in modes {
                         let target = format_mode_out_path(&out_path, &mode_name, multi);
@@ -659,6 +891,90 @@ impl ServeSession {
             }
         }
     }
+}
+
+fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize, String> {
+    let valid_recipe = |recipe: &[f32; 8]| {
+        recipe.iter().all(|v| (0.0..=1.0).contains(v)) && recipe.iter().any(|v| *v > 0.0)
+    };
+    let valid_slot = |slot: usize| slot < crate::workbench::CUSTOM_JAR_COUNT;
+    let bounds = |surface| match surface {
+        SurfaceKind::Canvas => dims.canvas_bounds(),
+        SurfaceKind::Palette => dims.palette_bounds(),
+    };
+    match event {
+        RecordedEvent::Stroke {
+            surface,
+            diameter,
+            angle_deg,
+            samples,
+            ink,
+            charcoal,
+            erase,
+            ..
+        } => {
+            if *ink || *charcoal || *erase {
+                return Err("Paint batches support oil strokes only.".into());
+            }
+            if samples.is_empty() || samples.len() > MAX_BATCH_SAMPLES {
+                return Err(format!("Stroke requires 1–{MAX_BATCH_SAMPLES} samples."));
+            }
+            if !(1.0..=512.0).contains(diameter) || !angle_deg.is_finite() {
+                return Err("Stroke diameter must be 1–512 px and angle must be finite.".into());
+            }
+            let [_, _, width, height] = bounds(*surface);
+            if samples.iter().any(|s| {
+                !(0.0..width as f32).contains(&s.x)
+                    || !(0.0..height as f32).contains(&s.y)
+                    || !(0.0..=1.0).contains(&s.pressure)
+                    || s.angle_deg.is_some_and(|angle| !angle.is_finite())
+            }) {
+                return Err("Stroke samples must lie inside the surface and have a pressure of 0–1 and finite angles.".into());
+            }
+            let mut length = 0.0;
+            for pair in samples.windows(2) {
+                if pair[0].timestamp_ms > pair[1].timestamp_ms {
+                    return Err("Stroke sample timestamps must be nondecreasing.".into());
+                }
+                length += (pair[0].x - pair[1].x).hypot(pair[0].y - pair[1].y);
+            }
+            if length > 8192.0 {
+                return Err("Stroke path exceeds 8,192 px. Split it into shorter strokes.".into());
+            }
+            return Ok(samples.len());
+        }
+        RecordedEvent::Service { action, .. } => {
+            let valid = match action {
+                ServiceAction::Load { tube } | ServiceAction::Dip { tube } => *tube < 8,
+                ServiceAction::DipCustom { slot, .. } => valid_slot(*slot),
+                ServiceAction::DipRack { slot, .. } => *slot < crate::cabinet::PIGMENTS.len(),
+                ServiceAction::Wipe { fraction } => (0.0..=1.0).contains(fraction),
+            };
+            if !valid {
+                return Err("Invalid brush service slot, tube, or wipe fraction.".into());
+            }
+        }
+        RecordedEvent::SetMix { recipe, .. } if valid_recipe(recipe) => {}
+        RecordedEvent::SetMix { .. } => {
+            return Err("Mixture requires nonnegative pigment ratios of 0–1 with at least one positive ratio.".into());
+        }
+        RecordedEvent::SaveSwatch {
+            slot,
+            surface,
+            x,
+            y,
+        } => {
+            let [_, _, width, height] = bounds(*surface);
+            if !valid_slot(*slot) || *x >= width || *y >= height {
+                return Err("Invalid swatch slot or sample coordinates.".into());
+            }
+        }
+        RecordedEvent::RemoveSwatch { slot } if valid_slot(*slot) => {}
+        RecordedEvent::Clear { .. } | RecordedEvent::DryCanvas | RecordedEvent::AutoFlow { .. } => {
+        }
+        _ => return Err("Event is unsupported in an undoable oil paint batch.".into()),
+    }
+    Ok(0)
 }
 
 // Box-average the sRGB preview. At native size the original pixels are used.

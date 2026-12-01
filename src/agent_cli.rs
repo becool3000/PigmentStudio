@@ -231,11 +231,21 @@ fn capabilities() -> Value {
             "arguments": ["--serve"],
             "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
             "operations": [
-                "ping", "load_recording", "save_recording", "apply", "move_stroke",
+                "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
                 "inspect_pixel", "inspect_region", "inspect_palette", "capture",
                 "brush_state", "render", "set_canvas_size"
             ],
+            "paint_batches": {
+                "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
+                "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",
+                "limits": "64 events, 2048 stroke samples, and 1023 paint commands per batch. Only the latest retained batch can be undone.",
+                "example_requests": [
+                    {"op": "ping"},
+                    {"op": "apply_batch", "id": "first-pass", "name": "First pass", "expected_revision": 0, "events": example["events"]},
+                    {"op": "undo_batch", "id": "first-pass", "expected_revision": 1}
+                ]
+            },
             "visual_feedback": {
                 "coordinates": "Surface-local pixels. The palette is 512 x 256.",
                 "capture": "Write an sRGB PNG. An omitted region selects the whole surface. max_edge optionally downsizes without upscaling.",

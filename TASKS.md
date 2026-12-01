@@ -185,3 +185,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - Visual feedback validation: the DX12 capture and existing serve regression tests passed. Replaying the portrait checkpoint produced a 256 px overview and pixel-identical native crops. The palette sample matched the displayed PNG pixel and returned wet masses. The 120 Hz benchmark measured 5.02 ms p95.
 - Standalone portrait acceptance: Codex drove a copied executable from a fresh reference folder. The run reviewed and revised a monochrome underpainting, sampled four wet mixes, and refined the eye area from a native crop. Studio reopened the finished project with its palette. Fresh headless replay matched the saved color PNG pixel for pixel. The DX12 visual feedback test passed and the 120 Hz benchmark measured 7.41 ms p95.
 - Validation: the executable ran outside the repository with no companion files. Its embedded schema validated the quickstart recording, and its documented serve requests produced a pixel-identical DX12 PNG. The CLI unit test and focused DX12 Soft Mop test passed. The release 120 Hz benchmark measured 7.05 ms p95.
+
+## Agent live painting, phase 3
+
+- [x] Add named undoable paint batches, expected revisions, and retry receipts to the standalone serve session.
+- Batch validation: focused DX12 batch and legacy serve regressions passed. The published requests verified retry and Undo outside the repository, and legacy resize followed by native export still worked. The 120 Hz benchmark measured 2.80 ms p95 on rerun after a 21.10 ms run exceeded the target.
+- [ ] Attach an outside agent to a user-selected open workbench canvas.
+- [ ] Verify watching, pause, cancellation, and manual takeover on a live canvas.

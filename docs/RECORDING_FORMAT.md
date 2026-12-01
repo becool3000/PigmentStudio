@@ -62,6 +62,23 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true}`
 * `{"op": "set_canvas_size", "width": 3840, "height": 2160}` (resize canvas between `128×128` and `4096×4096`)
 
+### Undoable paint batches
+
+On a fresh `--serve` process, `ping` reports revision 0 and an empty undo stack.
+
+```json
+{"op":"apply_batch","id":"pass-1","name":"Warm block-in","expected_revision":0,"events":[{"type":"set_mix","brush":"round","recipe":[0.4,0,0,0.5,0,0.1,0,0]},{"type":"stroke","surface":"canvas","brush":"round","diameter":38,"samples":[{"x":72,"y":64,"pressure":1}]}]}
+{"op":"undo_batch","id":"pass-1","expected_revision":1}
+```
+
+Check `ping` for the current revision before each new batch. On success the response includes the ID, name, current revision, original commit revision, recording event count, undo depth, and status. Studio validates the entire batch before painting. An accepted batch adds one undo entry. Undo targets the latest retained batch and restores the GPU paint and brush state while truncating its recording events. Revisions advance after each commit or undo. The GPU retains up to 8, 4, or 2 undo steps depending on canvas size.
+
+Retry with the same batch ID and original payload, including the original expected revision. The response reports `duplicate: true` and the batch's current receipt status, without applying the strokes again. Reusing an accepted ID with different content fails. Repeating an already completed undo also returns a duplicate receipt. Receipts are retained for the lifetime of the process, with a limit of 4,096 distinct accepted batch IDs.
+
+Each batch can contain up to 64 events, 2,048 stroke samples, and 1,023 compiled paint commands. Supported events include oil strokes on the canvas or palette, brush service, pigment mixes, Auto Flow, clear and dry operations, and swatch changes. Stroke samples must stay within their surface and use nondecreasing timestamps. A single stroke can travel up to 8,192 px and use a diameter of 1–512 px.
+
+Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision even if the request fails. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
+
 ### Visual feedback
 
 `capture` writes an sRGB PNG from the current display on the `canvas` (default) or the 512 × 256 mixing `palette`. Coordinates are local to the selected surface. Omit `region` for the whole surface. Add a positive `max_edge` to downsize with a box average while preserving aspect ratio to the nearest output pixel. Captures stay at native size if they already fit. Regions must be nonempty and entirely within the surface. The response includes the output path, source bounds, and final image dimensions. Crops read back only the requested region.
