@@ -1791,12 +1791,15 @@ impl Studio {
                     }
                 }
                 Phase::Down => {
-                    self.start_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms)
+                    self.cursor = Some(pos);
+                    self.start_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms);
                 }
                 Phase::Move => {
-                    self.move_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms)
+                    self.cursor = Some(pos);
+                    self.move_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms);
                 }
                 Phase::Up => {
+                    self.cursor = Some(pos);
                     self.wipe_gesture(Source::Pen, pos);
                     self.end_pen_stroke();
                 }
@@ -3323,15 +3326,25 @@ impl Studio {
                     gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims),
                     Color32::WHITE,
                 );
+                let active_pen = self
+                    .stroke
+                    .as_ref()
+                    .is_some_and(|s| s.source == Source::Pen);
+                let tip_pos = if active_pen {
+                    self.cursor.map(|p| (p.to_vec2() / scale).to_pos2())
+                } else {
+                    ctx.pointer_latest_pos()
+                        .or_else(|| self.cursor.map(|p| (p.to_vec2() / scale).to_pos2()))
+                };
                 if self.pan_drag.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                } else if ui.rect_contains_pointer(canvas.intersect(room)) {
+                } else if active_pen
+                    || ui.rect_contains_pointer(canvas.intersect(room))
+                    || tip_pos.is_some_and(|p| canvas.intersect(room).contains(p))
+                {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                    let tip_pos = ctx
-                        .pointer_latest_pos()
-                        .or_else(|| self.cursor.map(|p| (p.to_vec2() / scale).to_pos2()));
                     if let Some(hover) = tip_pos {
                         let now = Instant::now();
                         let dt = now
