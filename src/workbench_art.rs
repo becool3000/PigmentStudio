@@ -89,9 +89,79 @@ pub fn pigment_swatch(painter: &Painter, rect: Rect, color: Color32) {
     );
 }
 
+pub fn wordmark(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        let (mark, _) = ui.allocate_exact_size(egui::vec2(27., 23.), egui::Sense::hover());
+        let point = |x, y| mark.min + egui::vec2(x, y);
+        for (offset, colors) in [
+            (
+                0.,
+                [
+                    Color32::from_rgb(155, 62, 149),
+                    Color32::from_rgb(251, 163, 65),
+                ],
+            ),
+            (
+                7.,
+                [
+                    Color32::from_rgb(39, 93, 174),
+                    Color32::from_rgb(71, 192, 174),
+                ],
+            ),
+        ] {
+            let points = [
+                point(1. + offset, 21.),
+                point(5. + offset, 11.),
+                point(19. + offset, 2.),
+                point(14. + offset, 11.),
+            ];
+            let mut mesh = egui::Mesh::default();
+            for (i, pos) in points.into_iter().enumerate() {
+                mesh.colored_vertex(pos, if i < 2 { colors[0] } else { colors[1] });
+            }
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            ui.painter().add(Shape::mesh(mesh));
+        }
+        ui.label(
+            egui::RichText::new("Pigment Studio")
+                .size(18.)
+                .strong()
+                .italics()
+                .color(crate::studio_style::TEXT),
+        );
+    });
+}
+
+fn shaded_profile(painter: &Painter, outline: &[Pos2], base: Color32) {
+    let bounds = Rect::from_points(outline);
+    let mid = bounds.center();
+    let mut mesh = egui::Mesh::default();
+    let shade = |factor: f32| {
+        let [r, g, b, _] = base.to_array();
+        let channel = |value| (f32::from(value) * factor).min(255.) as u8;
+        Color32::from_rgb(channel(r), channel(g), channel(b))
+    };
+    mesh.colored_vertex(mid - egui::vec2(0., bounds.height() * 0.15), shade(1.22));
+    for (index, &point) in outline.iter().enumerate() {
+        mesh.colored_vertex(point, shade(if point.y < mid.y { 0.91 } else { 0.60 }));
+        mesh.add_triangle(
+            0,
+            index as u32 + 1,
+            (index + 1) as u32 % outline.len() as u32 + 1,
+        );
+    }
+    painter.add(Shape::mesh(mesh));
+    painter.add(Shape::closed_line(
+        outline.to_vec(),
+        Stroke::new(0.6, shade(0.48)),
+    ));
+}
+
 pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, load: f32) {
-    let point = |x, y| origin + egui::vec2(x, y);
-    let polygon = |points: &[(f32, f32)]| points.iter().map(|&(x, y)| point(x, y)).collect();
+    let point = |x, y| origin + egui::vec2(x * 1.20, y);
+    let polygon =
+        |points: &[(f32, f32)]| points.iter().map(|&(x, y)| point(x, y)).collect::<Vec<_>>();
     let handle = polygon(&[
         (2., 12.),
         (7., 10.5),
@@ -103,15 +173,13 @@ pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, 
         (2., 17.),
         (1., 15.),
     ]);
-    painter.add(Shape::convex_polygon(
-        handle,
-        Color32::from_rgb(122, 78, 58),
-        Stroke::new(0.7_f32, Color32::from_rgb(68, 43, 36)),
-    ));
-    painter.line_segment(
-        [point(5., 13.), point(23., 12.7)],
-        Stroke::new(0.9_f32, Color32::from_rgb(176, 119, 83)),
-    );
+    shaded_profile(painter, &handle, Color32::from_rgb(141, 85, 43));
+    for (y, length, alpha) in [(12.6, 20., 105), (14.1, 24., 54), (16.7, 23., 45)] {
+        painter.line_segment(
+            [point(4., y + 0.55), point(length, y)],
+            Stroke::new(0.55, Color32::from_white_alpha(alpha)),
+        );
+    }
 
     let (outline, material): (&[(f32, f32)], Color32) = match brush {
         Brush::Round => (
@@ -194,15 +262,11 @@ pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, 
                 (39., 24.3),
                 (32., 20.),
             ],
-            Color32::from_rgb(209, 184, 144),
+            Color32::from_rgb(222, 215, 194),
         ),
     };
     let tip: Vec<Pos2> = polygon(outline);
-    painter.add(Shape::convex_polygon(
-        tip.clone(),
-        material,
-        Stroke::new(0.8_f32, Color32::from_gray(46)),
-    ));
+    shaded_profile(painter, &tip, material);
 
     if brush == Brush::PaletteKnife {
         painter.line_segment(
@@ -219,29 +283,61 @@ pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, 
         );
     } else {
         let base_y = outline[0].1;
-        let tip_end = tip.iter().map(|p| p.x).fold(origin.x, f32::max) - origin.x;
-        let spread = match brush {
-            Brush::Fan => 8.5,
-            Brush::SoftMop => 6.5,
-            Brush::Flat => 5.5,
-            Brush::Round | Brush::Filbert | Brush::PaletteKnife => 3.6,
+        // Each strand ends inside its own profile. The fan spreads while the
+        // round and filbert gather into a point and a curved edge respectively.
+        let (spread, end_x, taper) = match brush {
+            Brush::Round => (3.3, 59., 8.),
+            Brush::Flat => (6.1, 57.5, 0.),
+            Brush::Filbert => (6.0, 58., 6.),
+            Brush::Fan => (10.8, 60., 6.),
+            Brush::SoftMop => (9.0, 56.6, 10.),
+            Brush::PaletteKnife => unreachable!(),
         };
-        for branch in [-1., 0., 1.] {
-            painter.line_segment(
-                [
-                    point(34., 15. + branch * 2.),
-                    point(tip_end - 6., 15. + branch * spread),
+        for index in 0..11 {
+            let offset = (index as f32 - 5.) / 5.;
+            let x = end_x - taper * offset.powi(2);
+            let dy = offset * spread;
+            let tone = if index % 3 == 0 {
+                Color32::from_black_alpha(102)
+            } else {
+                Color32::from_white_alpha(72)
+            };
+            let strand_start = if brush == Brush::Fan {
+                38. + 4. * offset.abs()
+            } else {
+                34.
+            };
+            painter.add(Shape::line(
+                vec![
+                    point(strand_start, 15. + offset * 2.9),
+                    point((strand_start + x) * 0.5, 15. + dy * 0.78),
+                    point(x, 15. + dy),
                 ],
-                Stroke::new(0.8_f32, Color32::from_black_alpha(70)),
+                Stroke::new(0.46, tone),
+            ));
+        }
+        let ferrule = [
+            point(23., 11.3),
+            point(34., base_y - 0.7),
+            point(34., 30.7 - base_y),
+            point(23., 19.),
+        ];
+        let metal = if matches!(brush, Brush::Round | Brush::Fan | Brush::SoftMop) {
+            Color32::from_rgb(181, 127, 64)
+        } else {
+            Color32::from_rgb(156, 165, 166)
+        };
+        shaded_profile(painter, &ferrule, metal);
+        painter.line_segment(
+            [point(24., 13.), point(33.4, 12.5)],
+            Stroke::new(0.85, Color32::from_white_alpha(156)),
+        );
+        for x in [25., 32.6] {
+            painter.line_segment(
+                [point(x, 11.6), point(x, 18.8)],
+                Stroke::new(0.55, Color32::from_black_alpha(116)),
             );
         }
-        let ferrule = Rect::from_min_max(point(24., base_y - 0.6), point(34., 30.6 - base_y));
-        painter.rect_filled(ferrule, 1.4, Color32::from_rgb(111, 123, 125));
-        painter.hline(
-            (ferrule.left() + 1.)..=(ferrule.right() - 1.),
-            ferrule.top() + 1.8,
-            Stroke::new(1.0_f32, Color32::from_rgb(185, 192, 185)),
-        );
     }
 
     if load > 0.005 {

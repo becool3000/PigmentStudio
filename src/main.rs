@@ -2771,7 +2771,7 @@ impl Studio {
             }
 
             egui::menu::bar(ui, |ui| {
-                ui.label(egui::RichText::new("Pigment Studio").size(16.).strong());
+                workbench_art::wordmark(ui);
                 ui.separator();
                 ui.menu_button("File", |ui| {
                     if ui.button("New Canvas").clicked() {
@@ -4292,7 +4292,7 @@ impl Studio {
         let load = self.workbench.session.loads[brush.index()].clamp(0., 1.);
         workbench_art::brush(
             painter,
-            egui::pos2(rect.center().x - 32., rect.top() + 1.),
+            egui::pos2(rect.center().x - 37., rect.top() + 1.),
             brush,
             self.texture_id,
             load,

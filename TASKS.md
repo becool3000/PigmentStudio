@@ -9,6 +9,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 
 - [x] Put the canvas on the left and group pigments and painting controls on the right.
 - [x] Apply the reference mockup's charcoal, bronze and teal styling, with compact pigment swatches and brush cards.
+- [x] Add the toolbar wordmark and shaded brush profiles.
 - [ ] Check the new layout at different Windows display scales and verify pen input on hardware.
 
 ## First priority — Windows validation & regression verification
