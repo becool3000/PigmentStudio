@@ -191,10 +191,7 @@ pub struct ServeSession {
 
 impl ServeSession {
     pub fn new() -> Result<Self, String> {
-        let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::DX12,
-            ..Default::default()
-        });
+        let inst = gpu::instance();
         let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
         let paint = PaintGpu::new(&device);
         let recording = Recording::default();

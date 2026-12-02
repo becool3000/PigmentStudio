@@ -142,13 +142,13 @@ impl Attachment {
     pub fn command(&self) -> String {
         let executable = std::env::current_exe()
             .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_else(|_| "pigment-studio-ink.exe".into());
-        format!(
-            "& '{}' live --session '{}/{}'",
-            executable.replace('\'', "''"),
-            self.address,
-            self.token
-        )
+            .unwrap_or_else(|_| format!("pigment-studio-ink{}", std::env::consts::EXE_SUFFIX));
+        let quoted = if cfg!(windows) {
+            format!("& '{}'", executable.replace('\'', "''"))
+        } else {
+            format!("'{}'", executable.replace('\'', r"'\''"))
+        };
+        format!("{quoted} live --session '{}/{}'", self.address, self.token)
     }
 
     pub fn session(&self) -> String {

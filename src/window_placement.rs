@@ -1,17 +1,49 @@
 use serde::{Deserialize, Serialize};
 use std::{io, io::Write, path::PathBuf};
+#[cfg(windows)]
 use windows_sys::Win32::{
-    Foundation::{POINT, RECT},
+    Foundation::POINT,
     Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     UI::WindowsAndMessaging::IsZoomed,
 };
+#[cfg(windows)]
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    monitor::MonitorHandle,
     window::Window,
 };
 
 pub const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(520, 400);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WorkArea {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+impl WorkArea {
+    fn of(monitor: &MonitorHandle) -> Self {
+        let position = monitor.position();
+        let size = monitor.size();
+        Self {
+            left: position.x,
+            top: position.y,
+            right: position.x.saturating_add(size.width as i32),
+            bottom: position.y.saturating_add(size.height as i32),
+        }
+    }
+
+    fn contains(self, x: i32, y: i32) -> bool {
+        (self.left..self.right).contains(&x) && (self.top..self.bottom).contains(&y)
+    }
+
+    fn is_empty(self) -> bool {
+        self.right <= self.left || self.bottom <= self.top
+    }
+}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct WindowPlacement {
@@ -60,12 +92,10 @@ impl WindowPlacement {
     }
 
     pub fn capture(window: &Window) -> Option<Self> {
-        let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
-            return None;
-        };
-        // Winit's requested maximize flag can lag a native title-bar action.
-        let maximized = unsafe { IsZoomed(handle.hwnd.get() as _) } != 0;
-        if maximized || window.is_minimized() == Some(true) || window.fullscreen().is_some() {
+        if maximized(window)?
+            || window.is_minimized() == Some(true)
+            || window.fullscreen().is_some()
+        {
             return None;
         }
         let position = window.outer_position().ok()?;
@@ -89,7 +119,7 @@ impl WindowPlacement {
 
     pub fn apply(self, window: &Window) {
         let scale = window.scale_factor();
-        if let Some(area) = self.work_area() {
+        if let Some(area) = self.work_area().or_else(|| self.monitor_area(window)) {
             let inner = window.inner_size();
             let outer = window.outer_size();
             let frame = PhysicalSize::new(
@@ -105,7 +135,27 @@ impl WindowPlacement {
         }
     }
 
-    fn work_area(self) -> Option<RECT> {
+    fn monitor_area(self, window: &Window) -> Option<WorkArea> {
+        window
+            .available_monitors()
+            .map(|monitor| WorkArea::of(&monitor))
+            .find(|area| area.contains(self.x, self.y))
+            .or_else(|| {
+                window
+                    .primary_monitor()
+                    .or_else(|| window.current_monitor())
+                    .map(|monitor| WorkArea::of(&monitor))
+            })
+            .filter(|area| !area.is_empty())
+    }
+
+    #[cfg(not(windows))]
+    fn work_area(self) -> Option<WorkArea> {
+        None
+    }
+
+    #[cfg(windows)]
+    fn work_area(self) -> Option<WorkArea> {
         let point = POINT {
             x: self.x,
             y: self.y,
@@ -116,13 +166,18 @@ impl WindowPlacement {
         if monitor.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
             return None;
         }
-        let area = info.rcWork;
-        (area.right > area.left && area.bottom > area.top).then_some(area)
+        let area = WorkArea {
+            left: info.rcWork.left,
+            top: info.rcWork.top,
+            right: info.rcWork.right,
+            bottom: info.rcWork.bottom,
+        };
+        (!area.is_empty()).then_some(area)
     }
 
     fn fit(
         self,
-        area: RECT,
+        area: WorkArea,
         scale: f64,
         frame: PhysicalSize<u32>,
     ) -> (PhysicalPosition<i32>, PhysicalSize<u32>, PhysicalSize<u32>) {
@@ -158,6 +213,21 @@ impl WindowPlacement {
     }
 }
 
+#[cfg(windows)]
+fn maximized(window: &Window) -> Option<bool> {
+    let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
+        return None;
+    };
+    // Winit's requested maximize flag can lag a native title-bar action.
+    Some(unsafe { IsZoomed(handle.hwnd.get() as _) } != 0)
+}
+
+#[cfg(not(windows))]
+fn maximized(window: &Window) -> Option<bool> {
+    Some(window.is_maximized())
+}
+
+#[cfg(windows)]
 fn preferences_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|root| {
         PathBuf::from(root)
@@ -166,13 +236,30 @@ fn preferences_path() -> Option<PathBuf> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn preferences_path() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library/Application Support/Pigment Studio")
+            .join("window.json")
+    })
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn preferences_path() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .map(|root| root.join("pigment-studio").join("window.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn first_launch_matches_the_captured_window_at_100_percent() {
-        let area = RECT {
+        let area = WorkArea {
             left: 0,
             top: 0,
             right: 1920,
@@ -191,7 +278,7 @@ mod tests {
             y: 200,
             ..WindowPlacement::default()
         };
-        let area = RECT {
+        let area = WorkArea {
             left: -1280,
             top: 40,
             right: 0,
