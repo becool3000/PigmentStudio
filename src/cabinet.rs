@@ -4,16 +4,18 @@
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PigmentGroup {
     Essentials,
+    Portrait,
     Historic,
     Precious,
 }
 
 impl PigmentGroup {
-    pub const VISIBLE_IN_STUDIO: [Self; 1] = [Self::Essentials];
+    pub const VISIBLE_IN_STUDIO: [Self; 2] = [Self::Essentials, Self::Portrait];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Essentials => "Studio Essentials",
+            Self::Portrait => "Traditional Portrait",
             Self::Historic => "Natural & Historic",
             Self::Precious => "Precious & Mythic",
         }
@@ -323,9 +325,103 @@ pub const PIGMENTS: &[PigmentDef] = &[
         absorption: [0.5, 0.3, 2.2, 4.4, 0.25, 0.05, 0.02],
         scattering: [0.3, 0.3, 0.28, 0.25, 0.3, 0.4, 0.4],
     },
+
+    // ─── TRADITIONAL PORTRAIT ───────────────────────────────
+    PigmentDef {
+        id: "portrait_yellow_ochre",
+        name: "Yellow Ochre",
+        short_name: "Y. Ochre",
+        group: PigmentGroup::Portrait,
+        code: "PY43 (Natural Hydrated Iron Oxide)",
+        price_tier: "Series 1 — ~$18 / 40ml",
+        opacity: "Semi-opaque",
+        rgb: [204, 154, 52],
+        lore: "Classic earth yellow of the Zorn and Old Master portrait palettes. Quarried from hydrated iron oxide clay, yielding warm golden flesh midtones without overpowering subtle transitions.",
+        recipe: [0.55, 0.0, 0.0, 0.15, 0.0, 0.25, 0.05, 0.0],
+        absorption: [4.2, 3.6, 2.0, 0.8, 0.2, 0.15, 0.12],
+        scattering: [1.1, 1.2, 1.3, 1.3, 1.2, 1.1, 1.0],
+    },
+    PigmentDef {
+        id: "venetian_red",
+        name: "Venetian Red",
+        short_name: "Venetian Red",
+        group: PigmentGroup::Portrait,
+        code: "PR101 (Calcined Red Iron Oxide)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Opaque (High covering)",
+        rgb: [164, 48, 36],
+        lore: "Rich calcined ferric oxide prized since the Venetian Renaissance. Earthier and calmer than Cadmium Red, producing lifelike cheek flushes, warm terracotta shadows, and subtle skin-tone greys.",
+        recipe: [0.06, 0.0, 0.08, 0.04, 0.0, 0.42, 0.40, 0.0],
+        absorption: [7.2, 8.8, 7.6, 5.2, 0.9, 0.25, 0.15],
+        scattering: [0.55, 0.65, 0.70, 0.85, 1.35, 1.55, 1.50],
+    },
+    PigmentDef {
+        id: "portrait_titanium_white",
+        name: "Titanium White",
+        short_name: "White",
+        group: PigmentGroup::Portrait,
+        code: "PW6 (Rutile Titanium Dioxide)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Opaque (High hiding)",
+        rgb: [248, 249, 252],
+        lore: "High-opacity modern portrait white (PW6). Lifts flesh tones cleanly into bright highlights and cools shadow mixtures when paired with Ivory Black.",
+        recipe: [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [0.0327, 0.005, 0.002, 0.001, 0.001, 0.001, 0.0021],
+        scattering: [19.667, 24.758, 29.26, 28.0, 28.0, 24.074, 21.326],
+    },
+    PigmentDef {
+        id: "ivory_black",
+        name: "Ivory Black",
+        short_name: "Ivory Black",
+        group: PigmentGroup::Portrait,
+        code: "PBk9 (Charred Bone Black)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [30, 32, 36],
+        lore: "Historically made by charring ivory scraps and now bone char (PBk9). Acts as the cool blue-grey anchor in the traditional four-color Zorn portrait palette.",
+        recipe: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+        absorption: [7.56, 7.5, 8.0, 8.5, 9.0, 9.785, 10.485],
+        scattering: [0.224, 0.22, 0.194, 0.2, 0.196, 0.131, 0.193],
+    },
+    PigmentDef {
+        id: "burnt_umber",
+        name: "Burnt Umber",
+        short_name: "B. Umber",
+        group: PigmentGroup::Portrait,
+        code: "PBr7 (Calcined Manganese Iron Earth)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [76, 46, 32],
+        lore: "Roasted Cyprus umber with rich chocolate-brown warmth. Traditional portrait artists use Burnt Umber for fast-drying imprimatura, hair, deep shadow accents, and warm neutralizations.",
+        recipe: [0.05, 0.0, 0.0, 0.0, 0.05, 0.55, 0.0, 0.35],
+        absorption: [6.4, 6.0, 4.9, 3.6, 2.2, 1.2, 0.8],
+        scattering: [0.42, 0.48, 0.52, 0.55, 0.52, 0.48, 0.45],
+    },
 ];
 
 #[cfg(test)]
 pub fn find_pigment(id: &str) -> Option<&'static PigmentDef> {
     PIGMENTS.iter().find(|p| p.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn traditional_portrait_collection_is_visible_and_normalized() {
+        assert!(PigmentGroup::VISIBLE_IN_STUDIO.contains(&PigmentGroup::Portrait));
+        for id in [
+            "portrait_yellow_ochre",
+            "venetian_red",
+            "portrait_titanium_white",
+            "ivory_black",
+            "burnt_umber",
+        ] {
+            let p = find_pigment(id).expect(id);
+            assert_eq!(p.group, PigmentGroup::Portrait);
+            let sum: f32 = p.recipe.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
+        }
+    }
 }
