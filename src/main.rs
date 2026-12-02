@@ -3422,8 +3422,8 @@ impl Studio {
                             } else {
                                 16
                             };
-                            let light_alpha = if painting { 98 } else { 75 };
-                            let dark_alpha = if painting { 73 } else { 55 };
+                            let light_alpha = if painting { 49 } else { 38 };
+                            let dark_alpha = if painting { 37 } else { 28 };
                             let painter = ui.painter().with_clip_rect(room);
                             for i in 0..dot_count {
                                 let theta = self.cursor_spin_phase
