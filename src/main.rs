@@ -15,6 +15,8 @@ mod project;
 mod recording;
 mod serve;
 mod splatter;
+#[cfg(windows)]
+mod startup_splash;
 mod stroke;
 mod window_placement;
 mod workbench;
@@ -410,6 +412,12 @@ impl ApplicationHandler for App {
         if self.studio.is_some() {
             return;
         }
+        #[cfg(windows)]
+        let _splash = self
+            .benchmark
+            .is_none()
+            .then(startup_splash::Splash::show)
+            .flatten();
         let ref_path = self.reference.take();
         let rep_path = self.replay.take();
         let placement = self.benchmark.is_none().then(WindowPlacement::load);

@@ -16,6 +16,8 @@ cargo run --release --locked
 
 ## Automated test suite
 
+For a cold desktop launch, confirm the loading splash appears before the workbench, drag it by its body, and check that it dismisses when the workbench window opens. Repeat at a higher Windows display scale. CLI commands and the benchmark should open without the splash.
+
 The automated suite (`cargo test --locked`) exercises both CPU math and GPU Direct3D 12 compute shaders:
 
 - **`tests::canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view`**: Verifies viewport projection, zoom cursor stability, and clamped pan limits.
