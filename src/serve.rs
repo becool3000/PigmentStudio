@@ -929,6 +929,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                 ServiceAction::Load { tube } | ServiceAction::Dip { tube } => *tube < 8,
                 ServiceAction::DipCustom { slot, .. } => valid_slot(*slot),
                 ServiceAction::DipRack { slot, .. } => *slot < crate::cabinet::PIGMENTS.len(),
+                ServiceAction::CleanLane { .. } => true,
                 ServiceAction::Wipe { fraction } => (0.0..=1.0).contains(fraction),
             };
             if !valid {

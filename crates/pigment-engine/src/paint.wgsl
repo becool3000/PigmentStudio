@@ -996,7 +996,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     let single = first == 0u || first == 13u;
     let count = select(3u, 1u, single);
     if (lane >= count) { return; }
-    if ((dab.mode.x == 11u || dab.mode.x == 12u) && dab.mode.w != 0u && lane + 1u != dab.mode.w) { return; }
+    if ((dab.mode.x == 6u || dab.mode.x == 11u || dab.mode.x == 12u) && dab.mode.w != 0u && lane + 1u != dab.mode.w) { return; }
     let i = first + lane;
     let flow_index = (first + 2u) / 3u;
     let capacity = select(61333.333, 184000.0, single);
@@ -1075,6 +1075,15 @@ fn preview(@builtin(local_invocation_index) lane: u32) {
         swatch = vec4<f32>(srgb(composite_linear_color(scale(paint, 2.0 / mass), 0u, false)), 1.0);
     }
     textureStore(output, vec2<i32>(512 + i32(lane), i32(ch())), swatch);
+    // Three 64-step meters in the unused atlas area beside the mixing palette.
+    if (lane >= 1u && lane <= 3u) {
+        let load = clamp(mass / 61333.333, 0.0, 1.0);
+        for (var x = 0u; x < 64u; x += 1u) {
+            let coverage = clamp(load * 64.0 - f32(x), 0.0, 1.0);
+            let color = mix(vec3<f32>(0.065, 0.075, 0.090), swatch.rgb, coverage);
+            textureStore(output, vec2<i32>(i32(640u + x), i32(ch() + lane)), vec4<f32>(color, 1.0));
+        }
+    }
     if (lane == 0u && dab.mode.x == 2u) {
         textureStore(output, vec2<i32>(528, i32(ch())), vec4<f32>(f32(state.placement_ok), 0.0, 0.0, 1.0));
     }

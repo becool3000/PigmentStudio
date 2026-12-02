@@ -92,6 +92,9 @@ pub enum ServiceAction {
     Wipe {
         fraction: f32,
     },
+    CleanLane {
+        lane: BrushLane,
+    },
 }
 
 impl From<BrushService> for ServiceAction {
@@ -114,6 +117,7 @@ impl From<BrushService> for ServiceAction {
                 lane: Some(lane),
                 clean: false,
             },
+            BrushService::CleanLane(lane) => Self::CleanLane { lane },
             BrushService::Wipe(fraction) => Self::Wipe { fraction },
         }
     }
@@ -137,6 +141,7 @@ impl From<ServiceAction> for BrushService {
                 lane: Some(lane),
                 ..
             } => Self::DipRackLane(slot, lane),
+            ServiceAction::CleanLane { lane } => Self::CleanLane(lane),
             ServiceAction::Wipe { fraction } => Self::Wipe(fraction),
         }
     }
@@ -437,10 +442,12 @@ pub fn compile_events_dims(
                 if *brush != BrushKind::Flat
                     && matches!(
                         service,
-                        BrushService::DipRackLane(..) | BrushService::DipCustomLane(..)
+                        BrushService::DipRackLane(..)
+                            | BrushService::DipCustomLane(..)
+                            | BrushService::CleanLane(_)
                     )
                 {
-                    return Err("Split jar dips require the flat brush.".into());
+                    return Err("Lane service requires the Flat brush reservoir.".into());
                 }
                 let brush = Brush::from(*brush);
                 let reservoir = if *legacy_reservoir {

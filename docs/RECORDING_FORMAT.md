@@ -256,7 +256,9 @@ Use one stroke for the full sweep so the blade carries wet pigment forward acros
 
 ### Split-loading the hog-bristle flat
 
-Select **Flat** and choose **All**, **Left**, **Middle**, or **Right** under **Jar dip**. Clicking a built-in or custom jar loads the selected part of the tip. The lanes rotate with the brush.
+With **Flat** selected, choose **Left**, **Middle**, or **Right** before dipping into a pigment or custom jar. The meters show the current amount and color in each lane. The lanes rotate with the brush. **Clean** clears one lane and **All** makes subsequent dips load the full brush. Studio disables the shared Auto Flow mix when you dip or clean a single lane to preserve the split load.
+
+Use `{"type":"service","brush":"flat","action":{"kind":"clean_lane","lane":"left"}}` to record a single-lane clean.
 
 In a recording, give a flat brush's `dip_rack` or `dip_custom` action an optional `lane`. For example, this loads Hansa Yellow Light onto the left edge:
 

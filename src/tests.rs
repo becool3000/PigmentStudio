@@ -2365,6 +2365,21 @@ fn dx12_hog_bristle_flat_split_load_turn_and_lift() {
     assert!(lanes[1].iter().all(|mass| *mass == 0.));
     assert!(lanes[2][1] > 15_000. && lanes[2][0] == 0.);
 
+    let clean: RecordedEvent = serde_json::from_str(
+        r#"{"type":"service","brush":"flat","action":{"kind":"clean_lane","lane":"left"}}"#,
+    )
+    .unwrap();
+    let mut commands = vec![Command::Snapshot];
+    commands.extend(recording::compile_events(&[clean], &mut false));
+    let (_, cleaned) = rig.state(&commands);
+    assert_eq!(values(&cleaned).nth(1).unwrap(), [0.; 8]);
+    assert_eq!(values(&cleaned).nth(3).unwrap(), lanes[2]);
+    let (_, restored) = rig.state(&[Command::Undo]);
+    assert_eq!(
+        &restored[..gpu::BRUSH_LOAD_BYTES],
+        &split[..gpu::BRUSH_LOAD_BYTES]
+    );
+
     let (before, loads_before) = rig.state(&recording::compile_events(
         &recording.events[2..4],
         &mut false,

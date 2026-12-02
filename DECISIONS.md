@@ -7,6 +7,7 @@
 | Accepted | Subclass the Win32 HWND for low-level pointer input (`WM_POINTER*`). | Direct Windows pen tablet messaging provides sub-pixel coordinates, hardware pressure curves, and avoids winit event-loop latency. |
 | Accepted | Shared GPU texture atlas for Canvas (1024×1024), Palette (512×256), Swatches, and Brush tips. | Enables single-pass compute shaders and unified sampling between canvas and palette without texture copies or cross-resource sync. |
 | Accepted | Three-lane bristle simulation for the flat brush. | Captures realistic multi-color streaking and edge orientation without full physical hair simulation. |
+| Accepted | Use live GPU reservoir meters for Flat and switch off shared Auto Flow when editing one lane. | The rack shows each lane's actual paint color and amount, and manual split loads keep their separate colors while painting. |
 | Accepted | Mailbox presentation mode for `wgpu` surface. | Delivers the latest completed frame without building a FIFO display queue when pen events arrive faster than monitor refresh. |
 | Accepted | 8-level session snapshot ring buffer for Undo. | Restores both GPU atlas state and CPU session state (swatches, brush rinse state) within bounded memory. |
 | Accepted | Dynamic ink pooling and dripping simulation via compute dispatch. | Dwells at high pressure trigger fluid gravity flow down the canvas until drying conditions are met. |

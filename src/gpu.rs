@@ -117,6 +117,10 @@ impl CanvasDims {
         [0, self.height, PALETTE_WIDTH, PALETTE_HEIGHT]
     }
 
+    pub fn flat_load_meters(self) -> [u32; 4] {
+        [640, self.height + 1, 64, 3]
+    }
+
     pub fn swatch_bounds(self, slot: usize) -> [u32; 4] {
         [544 + slot as u32, self.height, 1, 1]
     }
@@ -692,6 +696,7 @@ pub enum BrushService {
     DipCustomLane(usize, BrushLane),
     DipRackLane(usize, BrushLane),
     Wipe(f32),
+    CleanLane(BrushLane),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1701,6 +1706,10 @@ impl PaintGpu {
                             dab.mode[3] = lane.selector();
                             dab.brush[3] = 46000.;
                         }
+                        BrushService::CleanLane(lane) => {
+                            dab.mode[0] = 6;
+                            dab.mode[3] = lane.selector();
+                        }
                         BrushService::Wipe(fraction) => {
                             dab.mode[0] = 6;
                             dab.brush[3] = fraction;
@@ -1846,7 +1855,8 @@ impl PaintGpu {
             dirty
                 .into_iter()
                 .flatten()
-                .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1])),
+                .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1]))
+                .chain((preview_needed || placement).then_some(self.dims.flat_load_meters())),
         );
         if !upload.is_empty() {
             queue.write_buffer(&self.uniforms, 0, &upload);

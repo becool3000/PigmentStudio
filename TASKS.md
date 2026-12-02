@@ -10,6 +10,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Put the canvas on the left and group pigments and painting controls on the right.
 - [x] Apply the reference mockup's charcoal, bronze and teal styling, with compact pigment swatches and brush cards.
 - [x] Add the toolbar wordmark and shaded brush profiles.
+- [x] Show live Flat brush lane colors and amounts and allow independent dipping and cleaning.
+- Split-load validation: DX12 verified lane isolation and Undo. The suite passed 67 tests in parallel and the five DX12 memory failures passed in a sequential retry. The release Flat 120 Hz benchmark measured 8.43 ms p95 against 8.87 ms on the preceding build.
 - [ ] Check the new layout at different Windows display scales and verify pen input on hardware.
 
 ## First priority — Windows validation & regression verification

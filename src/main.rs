@@ -1344,6 +1344,7 @@ impl Studio {
             service,
             BrushService::DipRackLane(..) | BrushService::DipCustomLane(..)
         ) {
+            self.disable_flat_auto_flow();
             0.25 / 3.0
         } else {
             0.25
@@ -1383,6 +1384,31 @@ impl Studio {
             action: action.into(),
         });
         self.commands.push(Command::Service(self.brush, action));
+    }
+
+    // The Flat brush's shared Auto Flow mix would refill or blend the split load.
+    fn disable_flat_auto_flow(&mut self) {
+        if self.workbench.session.auto_flow[Brush::Flat.index()] {
+            self.workbench.session.auto_flow[Brush::Flat.index()] = false;
+            self.recording.events.push(RecordedEvent::AutoFlow {
+                brush: Brush::Flat.into(),
+                enabled: false,
+            });
+            self.commands.push(Command::AutoFlow(Brush::Flat, false));
+        }
+    }
+
+    fn clean_flat_lane(&mut self, lane: gpu::BrushLane) {
+        self.end_stroke();
+        self.snapshot();
+        self.disable_flat_auto_flow();
+        let action = BrushService::CleanLane(lane);
+        self.recording.events.push(RecordedEvent::Service {
+            legacy_reservoir: false,
+            brush: Brush::Flat.into(),
+            action: action.into(),
+        });
+        self.commands.push(Command::Service(Brush::Flat, action));
     }
 
     fn clean_brush(&mut self) {
@@ -3845,6 +3871,13 @@ impl Studio {
                 }
             });
         }
+        if self.brush == Brush::Flat
+            && self.paint.layers.active == gpu::ActiveLayer::Paint
+            && !self.ink_selected
+            && !self.splatter_selected
+        {
+            self.flat_load_ui(ui);
+        }
         ui.horizontal_wrapped(|ui| {
             let splat_on =
                 self.paint.layers.active == gpu::ActiveLayer::Paint && self.splatter_selected;
@@ -3973,25 +4006,6 @@ impl Studio {
                     )
                     .on_hover_text("Manual angle when Auto-follow is off.");
                 });
-            });
-        }
-        if self.brush == Brush::Flat
-            && self.paint.layers.active == gpu::ActiveLayer::Paint
-            && !self.ink_selected
-        {
-            use gpu::BrushLane::{Left, Middle, Right};
-            ui.horizontal(|ui| {
-                ui.label("Jar dip").on_hover_text(
-                    "Choose which part of the flat brush to load from the next jar.",
-                );
-                for (lane, label) in [
-                    (None, "All"),
-                    (Some(Left), "Left"),
-                    (Some(Middle), "Middle"),
-                    (Some(Right), "Right"),
-                ] {
-                    ui.selectable_value(&mut self.flat_dip_lane, lane, label);
-                }
             });
         }
         ui.add(egui::ProgressBar::new(self.pressure).text(format!(
@@ -4250,6 +4264,53 @@ impl Studio {
         }
     }
 
+    fn flat_load_ui(&mut self, ui: &mut egui::Ui) {
+        use gpu::BrushLane::{Left, Middle, Right};
+        ui.horizontal(|ui| {
+            ui.strong("Flat brush load");
+            ui.selectable_value(&mut self.flat_dip_lane, None, "All");
+        });
+        ui.columns(3, |columns| {
+            for (index, (lane, label)) in [(Left, "Left"), (Middle, "Middle"), (Right, "Right")]
+                .into_iter()
+                .enumerate()
+            {
+                let ui = &mut columns[index];
+                let size = egui::vec2(ui.available_width(), 24.);
+                let selected = self.flat_dip_lane == Some(lane);
+                if ui
+                    .add_sized(size, egui::Button::new(label).selected(selected))
+                    .on_hover_text("Dip only this lane from a pigment or jar")
+                    .clicked()
+                {
+                    self.flat_dip_lane = Some(lane);
+                }
+                let (meter, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 12.),
+                    egui::Sense::hover(),
+                );
+                ui.painter().image(
+                    self.texture_id,
+                    meter,
+                    self.flat_load_uv(index as u32),
+                    Color32::WHITE,
+                );
+                if ui
+                    .small_button("Clean")
+                    .on_hover_text(format!("Clean the {label} lane"))
+                    .clicked()
+                {
+                    self.clean_flat_lane(lane);
+                }
+            }
+        });
+    }
+
+    fn flat_load_uv(&self, index: u32) -> Rect {
+        let [x, y, width, _] = self.paint.dims.flat_load_meters();
+        gpu::atlas_uv_dims([x, y + index, width, 1], self.paint.dims)
+    }
+
     fn brush_color_uv(&self, brush: Brush) -> Rect {
         let lane = brush.load_start() + u32::from(brush.is_directional());
         gpu::atlas_uv_dims([512 + lane, self.paint.dims.height, 1, 1], self.paint.dims)
@@ -4295,7 +4356,7 @@ impl Studio {
             egui::pos2(rect.center().x - 37., rect.top() + 1.),
             brush,
             self.texture_id,
-            load,
+            if brush == Brush::Flat { 1. } else { load },
         );
         let content_x = rect.left() + 8.;
         painter.text(
@@ -4310,7 +4371,19 @@ impl Studio {
             egui::pos2(rect.right() - 8., rect.top() + 53.),
         );
         painter.rect_filled(track, 2., Color32::from_gray(22));
-        if load > 0.005 {
+        if brush == Brush::Flat {
+            let lane_width = (track.width() - 4.) / 3.;
+            for lane in 0..3 {
+                let min = track.min + egui::vec2(lane as f32 * (lane_width + 2.), 0.);
+                let meter = Rect::from_min_size(min, egui::vec2(lane_width, track.height()));
+                painter.image(
+                    self.texture_id,
+                    meter,
+                    self.flat_load_uv(lane),
+                    Color32::WHITE,
+                );
+            }
+        } else if load > 0.005 {
             let fill_width = (track.width() * load).max(2.);
             let fill_rect = Rect::from_min_size(track.min, egui::vec2(fill_width, track.height()));
             painter.rect_filled(fill_rect, 2., Color32::from_gray(97));
@@ -4328,13 +4401,15 @@ impl Studio {
         } else {
             format!("{load_pct}%")
         };
-        painter.text(
-            egui::pos2(rect.right() - 8., rect.top() + 37.),
-            egui::Align2::RIGHT_CENTER,
-            status,
-            egui::FontId::proportional(11.),
-            studio_style::MUTED,
-        );
+        if brush != Brush::Flat {
+            painter.text(
+                egui::pos2(rect.right() - 8., rect.top() + 37.),
+                egui::Align2::RIGHT_CENTER,
+                status,
+                egui::FontId::proportional(11.),
+                studio_style::MUTED,
+            );
+        }
 
         let flow_rect = Rect::from_min_max(
             rect.min + egui::vec2(7., 56.),
