@@ -45,10 +45,7 @@ pub fn run(manifest_path: &Path, output: &Path) -> Result<(), String> {
         fs::read_to_string(&base_path).map_err(|err| format!("{}: {err}", base_path.display()))?;
     let mut recording = Recording::parse(&text)?;
 
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
-        ..Default::default()
-    });
+    let instance = gpu::instance();
     let (device, queue, _) = pollster::block_on(gpu::device(&instance, None))?;
     let mut paint = PaintGpu::new(&device);
     replay_on_gpu(

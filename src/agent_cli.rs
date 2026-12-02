@@ -14,18 +14,18 @@ const HELP: &str = r#"Pigment Studio
 Run without arguments to open the desktop workbench.
 
 Agent and painting commands
-  --help, -h                         Show this help without starting Direct3D.
+  --help, -h                         Show this help without starting the GPU.
   capabilities --json                 Print tool examples, pigments, and recording schema.
   workflows list [--json]             List built-in painting workflows.
   workflows describe <id> [--json]    Show a workflow and its review checkpoints.
   live --session <address/token>      Send JSON lines to a workbench attachment.
   open <file.pigment|reference.png>   Open the file in a new workbench window.
   example stroke --out <new-folder>   Mix paint, render a stroke, and save its recording.
-  --serve                             Keep one DX12 session open over stdin/stdout.
+  --serve                             Keep one GPU session open over stdin/stdout.
   --render <recording.json> --out <image.png|project.pigment>
                                       Replay recorded brushstrokes. PNG modes include
                                       color, transparent, height, and normal.
-  --batch <manifest.json>             Replay multiple render jobs on one DX12 device.
+  --batch <manifest.json>             Replay multiple render jobs on one GPU device.
   --compare-brushes <manifest.json> <new-folder>
                                       Export matched before/after crops from a wet base.
   --export-palette <palette.json|palette.gpl>
@@ -34,7 +34,7 @@ Agent and painting commands
   --benchmark                         Measure the desktop's 120 Hz input path.
 
 Start here
-  pigment-studio-ink.exe example stroke --out first-stroke
+  pigment-studio-ink example stroke --out first-stroke
 
 No repository is required. For an interactive headless session, start --serve,
 send one JSON object per line, and read one response per line. See
@@ -125,7 +125,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 "open" => "open <file.pigment|reference.png>",
                 _ => "--help",
             };
-            eprintln!("Usage: pigment-studio-ink.exe {usage}");
+            eprintln!("Usage: pigment-studio-ink {usage}");
             return ExitCode::FAILURE;
         }
         [] => unreachable!("CLI dispatch requires a command"),
@@ -226,7 +226,7 @@ fn capabilities() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "executable": "pigment-studio-ink",
         "requires_repository": false,
-        "render_backend": "Direct3D 12",
+        "render_backend": crate::gpu::BACKEND_NAME,
         "open": {
             "arguments": ["open", "<file.pigment|reference.png>"],
             "extensions": [".pigment", ".png"],

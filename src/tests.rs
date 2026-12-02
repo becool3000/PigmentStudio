@@ -44,7 +44,8 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
-        let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();
+        let (device, queue, adapter) =
+            pollster::block_on(gpu::device(&gpu::instance(), None)).unwrap();
         eprintln!("Testing on {}", adapter.get_info().name);
         let paint = PaintGpu::new(&device);
         Self {
@@ -60,7 +61,7 @@ impl Rig {
             .encode(&self.device, &self.queue, &mut encoder, commands);
         let buffer = self.paint.readback(&self.device, &mut encoder);
         self.queue.submit([encoder.finish()]);
-        pixels(&buffer, &self.device)
+        gpu::unpad_rgba(&pixels(&buffer, &self.device), self.paint.dims)
     }
 
     fn export(&self, kind: gpu::ExportKind) -> Vec<u8> {
