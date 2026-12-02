@@ -2,6 +2,12 @@
 
 Status: v0.1 prototype is implemented and passes all automated tests and benchmarks. Ready for hands-on pen tablet validation and new feature implementation.
 
+## Painting workspace refresh
+
+- [x] Put the canvas on the left and group pigments and painting controls on the right.
+- [ ] Apply the reference mockup's visual styling.
+- [ ] Check the new layout at different Windows display scales and verify pen input on hardware.
+
 ## First priority — Windows validation & regression verification
 
 - [x] Implement DX12 compute shader paint pipeline and Kubelka-Munk spectral mixing.

@@ -3292,15 +3292,16 @@ impl Studio {
         self.rag = None;
         self.overlay = None;
         if self.codex_panel {
-            egui::SidePanel::left("codex_chat")
+            egui::SidePanel::right("codex_chat")
                 .resizable(true)
                 .default_width(250.)
                 .width_range(205.0..=340.0)
                 .show(ctx, |ui| self.codex_chat_ui(ui));
         }
+        let dock_width = workbench_width(ctx.available_rect().width());
         egui::SidePanel::right("workbench")
             .resizable(false)
-            .exact_width(workbench_width(ctx))
+            .exact_width(dock_width)
             .show(ctx, |ui| {
                 if self.agent_attachment.is_some() {
                     ui.disable();
@@ -3525,32 +3526,51 @@ impl Studio {
     }
 
     fn workbench_ui(&mut self, ui: &mut egui::Ui) {
-        let height = ui.available_height();
-        // Keep palette and brush controls in view while leaving room for jars in short windows.
-        egui::ScrollArea::vertical()
-            .id_salt("paint_tools")
-            .max_height((height - 110.).max(height * 0.65))
-            .min_scrolled_height(0.)
-            .auto_shrink([false, true])
-            .drag_to_scroll(false)
-            .show(ui, |ui| {
-                self.mixing_palette_ui(ui);
-                self.brush_controls_ui(ui);
-                self.layers_ui(ui);
+        if ui.available_width() >= 495. {
+            ui.columns(2, |columns| {
+                self.pigment_dock_ui(&mut columns[0]);
+                self.paint_dock_ui(&mut columns[1]);
             });
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("compact_workbench")
+                .drag_to_scroll(false)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    self.paint_controls_ui(ui);
+                    ui.separator();
+                    self.pigment_controls_ui(ui);
+                });
+        }
+    }
 
-        ui.separator();
-        ui.heading("Atelier Rack");
+    fn pigment_dock_ui(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
-            .id_salt("atelier_rack")
+            .id_salt("pigment_dock")
             .drag_to_scroll(false)
-            .min_scrolled_height(0.)
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                self.atelier_rack_ui(ui);
-                self.custom_jars_ui(ui);
-                self.studio_settings_ui(ui);
-            });
+            .show(ui, |ui| self.pigment_controls_ui(ui));
+    }
+
+    fn paint_dock_ui(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical()
+            .id_salt("paint_dock")
+            .drag_to_scroll(false)
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.paint_controls_ui(ui));
+    }
+
+    fn pigment_controls_ui(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Atelier Rack");
+        self.atelier_rack_ui(ui);
+        self.custom_jars_ui(ui);
+    }
+
+    fn paint_controls_ui(&mut self, ui: &mut egui::Ui) {
+        self.mixing_palette_ui(ui);
+        self.brush_controls_ui(ui);
+        self.layers_ui(ui);
+        self.studio_settings_ui(ui);
     }
 
     fn mixing_palette_ui(&mut self, ui: &mut egui::Ui) {
@@ -4781,7 +4801,7 @@ impl Studio {
         let window = egui::Window::new(pigment.name)
             .id(egui::Id::new("pigment_info"))
             .open(&mut open)
-            .anchor(egui::Align2::RIGHT_TOP, [-workbench_width(ctx) - 12., 48.])
+            .anchor(egui::Align2::LEFT_TOP, [12., 48.])
             .default_width(300.)
             .max_width(320.)
             .collapsible(false)
@@ -5065,8 +5085,12 @@ impl Studio {
     }
 }
 
-fn workbench_width(ctx: &egui::Context) -> f32 {
-    (ctx.screen_rect().width() * 0.38).clamp(304., 452.)
+fn workbench_width(available_width: f32) -> f32 {
+    if available_width >= 1_180. {
+        (available_width * 0.44).clamp(515., 610.)
+    } else {
+        (available_width * 0.37).clamp(235., 365.)
+    }
 }
 
 fn physical_rect(ctx: &egui::Context, rect: Rect) -> Rect {

@@ -15,13 +15,13 @@ Pigment Studio is a standalone Windows desktop workbench for wet oil painting wi
 ## Workspace layout
 
 - **Menu bar & Top toolbar:** `File` (including `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (`Canvas Size…`, Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
-- **Central canvas viewport:** Pan (right-drag) and zoom (scroll wheel anchored at cursor), live dual-contrast brush cursor ring (`[` / `]` resize), optional **⚡ FPS** performance HUD, and pinned diagnostic notes (`N`).
-- **Right workbench dock:**
+- **Left canvas viewport:** Pan (right-drag) and zoom (scroll wheel anchored at cursor), live dual-contrast brush cursor ring (`[` / `]` resize), optional **⚡ FPS** performance HUD, and pinned diagnostic notes (`N`).
+- **Right workbench dock:** Pigments and painting controls sit side by side at wider sizes and stack in a single scrollable dock in narrower windows. The optional Codex panel also opens on the right.
   - **Mixing palette (`512 × 256`):** Dedicated wet surface for mixing colors and sampling into up to **64 custom jars** (`Fill Jar` works from both palette and canvas).
   - **Brush rack:** Round, Flat (3-lane split loading), Filbert, Fan, Palette Knife, and Soft Mop, plus Splatter / Sling (with 5 presets), Ink Pen, Charcoal, and Eraser.
   - **Brush maintenance:** Wipe rag (`-10%` per swipe), Clean brush (`0%`), live pressure bar, **3D Impasto & Studio Light** controls, and **Gravity & Viscosity** controls.
   - **Layers panel:** Switch between **Paint** and **Sketch** (Charcoal), toggle **Reference** visibility (`R`), and adjust layer opacities.
-  - **Atelier Rack:** Scrollable two-column rack for **Studio Essentials** and **Traditional Portrait** (Zorn palette: *Yellow Ochre PY43, Venetian Red PR101, Titanium White PW6, Ivory Black PBk9*, plus *Burnt Umber PBr7*), with Curator's Dossiers via **Info** and guided drills (**Get to know your blue** and **Get to know your Zorn**).
+  - **Atelier Rack:** Scrollable rack with one or two columns for **Studio Essentials** and **Traditional Portrait** (Zorn palette: *Yellow Ochre PY43, Venetian Red PR101, Titanium White PW6, Ivory Black PBk9*, plus *Burnt Umber PBr7*), with Curator's Dossiers via **Info** and guided drills (**Get to know your blue** and **Get to know your Zorn**).
 
 ## Color and simulation model
 
