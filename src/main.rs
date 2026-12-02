@@ -473,9 +473,9 @@ impl ApplicationHandler for App {
                     for x in 0..9_i32 {
                         let distance = (x - 4).pow(2) + (y - 4).pow(2);
                         let color = if distance <= 2 {
-                            [250, 250, 250, 255]
+                            [150, 150, 150, 112]
                         } else if distance <= 8 {
-                            [20, 24, 28, 255]
+                            [75, 75, 75, 64]
                         } else {
                             [0, 0, 0, 0]
                         };
@@ -3422,23 +3422,45 @@ impl Studio {
                             } else {
                                 16
                             };
-                            let light_alpha = if painting { 49 } else { 38 };
-                            let dark_alpha = if painting { 37 } else { 28 };
+                            let alpha = if painting { 88 } else { 72 };
+                            let gray = Color32::from_rgba_unmultiplied(132, 132, 132, alpha);
+                            let has_oil_color = !is_sketch
+                                && !self.ink_selected
+                                && self.workbench.session.loads[self.brush.index()] > 0.005;
+                            let mut paint_marks = egui::Mesh::with_texture(self.texture_id);
+                            let uv = self.brush_color_uv(self.brush).center();
+                            let tint = Color32::from_white_alpha(alpha);
                             let painter = ui.painter().with_clip_rect(room);
                             for i in 0..dot_count {
                                 let theta = self.cursor_spin_phase
                                     + (i as f32) * std::f32::consts::TAU / dot_count as f32;
                                 let pt = hover + egui::vec2(theta.cos(), theta.sin()) * r;
-                                painter.circle_filled(
-                                    pt,
-                                    2.4,
-                                    Color32::from_rgba_unmultiplied(0, 0, 0, dark_alpha),
-                                );
-                                painter.circle_filled(
-                                    pt,
-                                    1.7,
-                                    Color32::from_rgba_unmultiplied(245, 248, 255, light_alpha),
-                                );
+                                if has_oil_color {
+                                    // Retain a faint edge so even white paint reads on white canvas.
+                                    painter.circle_stroke(pt, 2.3, egui::Stroke::new(0.65, gray));
+                                    let first = paint_marks.vertices.len() as u32;
+                                    for corner in 0..8 {
+                                        let angle = corner as f32 * std::f32::consts::TAU / 8.0;
+                                        let pos = pt + egui::vec2(angle.cos(), angle.sin()) * 1.95;
+                                        paint_marks.vertices.push(egui::epaint::Vertex {
+                                            pos,
+                                            uv,
+                                            color: tint,
+                                        });
+                                    }
+                                    for corner in 1..7 {
+                                        paint_marks.add_triangle(
+                                            first,
+                                            first + corner,
+                                            first + corner + 1,
+                                        );
+                                    }
+                                } else {
+                                    painter.circle_filled(pt, 2.2, gray);
+                                }
+                            }
+                            if has_oil_color {
+                                painter.add(egui::Shape::mesh(paint_marks));
                             }
                         }
                     }
@@ -4222,6 +4244,11 @@ impl Studio {
         }
     }
 
+    fn brush_color_uv(&self, brush: Brush) -> Rect {
+        let lane = brush.load_start() + u32::from(brush.is_directional());
+        gpu::atlas_uv_dims([512 + lane, self.paint.dims.height, 1, 1], self.paint.dims)
+    }
+
     fn brush_card(&mut self, ui: &mut egui::Ui, width: f32, brush: Brush, name: &str) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 82.), egui::Sense::hover());
         let response = ui.interact(
@@ -4272,12 +4299,11 @@ impl Studio {
         if load > 0.005 {
             let fill_width = (track.width() * load).max(2.);
             let fill_rect = Rect::from_min_size(track.min, egui::vec2(fill_width, track.height()));
-            let lane = brush.load_start() + u32::from(brush.is_directional());
             painter.rect_filled(fill_rect, 2., Color32::from_gray(97));
             painter.image(
                 self.texture_id,
                 fill_rect,
-                gpu::atlas_uv_dims([512 + lane, self.paint.dims.height, 1, 1], self.paint.dims),
+                self.brush_color_uv(brush),
                 Color32::WHITE,
             );
         }

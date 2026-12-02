@@ -5,7 +5,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 ## Painting workspace refresh
 
 - [x] Show a draggable loading splash during Windows workbench startup.
-- [x] Lower the spinning cursor opacity to roughly a quarter of its original value and provide a toolbar visibility toggle.
+- [x] Tint the translucent spinning cursor with loaded brush color, with gray marks for an empty brush and a toolbar visibility toggle.
 
 - [x] Put the canvas on the left and group pigments and painting controls on the right.
 - [ ] Apply the reference mockup's visual styling.
