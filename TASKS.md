@@ -206,3 +206,13 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - Workbench validation: pasted a prompt into the panel with a synthetic PNG opened from the CLI. Codex streamed activity, committed a named live pass, displayed and reviewed the captured thumbnail, and handed the brush back. A single desktop Undo restored the canvas and empty brush. Attachment and focused DX12 batch tests passed. The 120 Hz benchmark measured 3.99 ms p95 on the initial panel build.
 - [ ] Evaluate an Antigravity adapter when requested.
 - Adapter validation: signed-in Codex App Server accepted the reference, committed six brushstrokes, and used the captured PNG to compare an edge with the reference. The native project and replay were verified. A separate turn emitted the interrupted status on cancellation. The 120 Hz benchmark measured 14.43 ms p95.
+
+## v0.3.2–v0.3.3 — 4K UHD, Swept Brushes, Pollock Splatter & Pen-Lift Polish
+
+- [x] Custom canvas dimensions (`128 × 128` to `4096 × 4096`, 4K UHD `3840 × 2160`), adaptive undo history, and `--benchmark-size WxH`.
+- [x] GPU Paint Gravity & Viscosity simulation with 6 viscosity presets and coalesced `gravity_step` recording (`v3`).
+- [x] Jackson Pollock Splatter / Sling tool with 5 one-click presets (*Pollock Whip*, *Fine Mist*, *Heavy Enamel*, *Dry Flick*, *Matrix Plow*) and inline Gravity Drip toggle.
+- [x] Swept-capsule optimization across all 6 brushes (including Soft Mop) running at 284–450 FPS (`p95 <= 3.52 ms`) at 4K UHD on Radeon RX 5700 XT.
+- [x] Live diagnostic **⚡ FPS** viewport HUD with active Splatter preset & Gravity readout, `[` / `]` brush size hotkeys (`4..=300 px` oil, `4..=128 px` splatter), and dual-contrast cursor ring.
+- [x] `File → Open Demo` submenu with both `Studio Essentials Mixing Matrix (1024×1024)` and `4K UHD Mixing Matrix (3840×2160)`.
+- [x] Pen-lift puddle fix (enable Soft Mop sweep in `start_stroke`, ignore stationary pressure drops on lift-off) and multi-resolution `--serve` / `--batch` / `v3` `legacy_sweep` compatibility fixes.

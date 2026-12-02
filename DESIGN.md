@@ -2,46 +2,34 @@
 
 *Authentic color mixing. Wet paint mechanics. Tactile digital oil painting.*
 
-Pigment Studio is a standalone Windows desktop workbench for learning wet oil painting with a pen tablet or mouse. Instead of blending RGB values like a standard digital paint program, it simulates real pigment interactions—such as tinting strength, optical scattering, and physical transfer—using Kubelka-Munk theory implemented in WGSL compute shaders on Direct3D 12.
+Pigment Studio is a standalone Windows desktop workbench for wet oil painting with a pen tablet or mouse. Instead of blending RGB values like a standard digital paint program, it simulates real pigment interactions—such as tinting strength, optical scattering, and physical transfer—using 31-band Kubelka-Munk theory implemented in WGSL compute shaders on Direct3D 12.
 
 ## Technical direction
 
-- Build the desktop app natively in Rust using `wgpu` on Direct3D 12 for compute and rendering, `winit` for windowing, and `egui` for the studio chrome.
-- Use Kubelka-Munk spectral reflectance math across 31 wavelength bands (CIE 1931 2° observer, 400–700 nm under D65 illumination). Subtractive mixing produces authentic physical results (e.g. Hansa Yellow + Phthalo Blue yields brilliant green rather than dark digital gray).
-- Capture pen tablet input via native Win32 pointer window subclassing (`WM_POINTERDOWN`, `WM_POINTERUPDATE`, `WM_POINTERUP`). This bypasses standard event queue latency, delivering sub-pixel precision, high-frequency sampling, and hardware pressure curves.
-- Unify paint memory into a single GPU texture atlas holding the 1024×1024 canvas, the 512×256 mixing palette, brush load registers, and swatch slots.
-- Simulate dynamic liquid ink alongside wet oil paint: ink marks pool under pressure and dwell time, dripping with gravity down the canvas until drying.
+- **Native Rust + DX12 Stack:** Built with `wgpu` on Direct3D 12 for compute and rendering, `winit` for windowing, `egui` for studio chrome, and an extracted MIT `pigment-engine` crate.
+- **Spectral Colorimetry:** Kubelka-Munk absorption ($K$) and scattering ($S$) across 31 wavelength bands (CIE 1931 2° observer, 400–700 nm under D65) with Saunderson surface boundary optics (`k2 = 0.60`) and Kubelka 1954 optical strata transfer over dried layers.
+- **Low-Latency Stylus Input:** Native Win32 pointer window subclassing (`WM_POINTERDOWN`, `WM_POINTERUPDATE`, `WM_POINTERUP`) captures sub-pixel coordinates and hardware pressure curves while ignoring stationary pressure drops on lift-off.
+- **Dynamic GPU Texture Atlas:** Unified GPU storage holding variable-dimension canvases (`128 × 128` up to `4096 × 4096` / 4K UHD), the `512 × 256` mixing palette, independent brush reservoirs, custom jars, `dry_canvas` / `dry_substrate`, `ink_canvas`, and `sketch_canvas`.
+- **Swept-Capsule Brushes & Ballistic Tools:** All 6 oil brushes (**Round, Flat, Filbert, Fan, Palette Knife, Soft Mop**, up to `300 px`) use continuous swept-capsule integration (`280–450 FPS` at 4K UHD), alongside **Ink Pen**, **Charcoal**, **Jackson Pollock Splatter / Sling**, and **GPU Gravity & Viscosity** simulation.
 
 ## Workspace layout
 
-- **Top toolbar:** Quick access to 8-step Undo (`Ctrl+Z`), Fit canvas, Clear canvas, and 1024×1024 sRGB Export PNG.
-- **Central canvas viewport:** Smoothly pan (right-click drag) and zoom (scroll wheel anchored at cursor) around the 1024×1024 digital canvas.
-- **Right workbench dock (304–452 logical pixels):**
-  - **Mixing palette:** A dedicated 512×256 surface for tapping or painting with a loaded brush, mixing colors, and saving mixtures into up to 64 custom jars. Guided drills can still set out dabs in clear spots automatically.
-  - **Atelier Rack:** The eight Studio Essentials pigments are available in the workbench. Slots for Natural & Historic and Precious & Mythic are reserved for existing recordings and future calibration. The rack uses two columns when there is room and one in narrow windows. Each tile has a 40×36 jar beside its name. Tapping the tile dips the brush by 25%, and a separate Info button opens pigment details. The rack scrolls below the mixing palette and brush controls.
-  - **Brush rack:** Round brush, Flat brush (with angle rotation and 3-lane transfer), and Ink Pen. Visual brush tips render active paint loads and multi-color pigment distribution.
-  - **Brush maintenance:** Wipe rag (gesture wipe), Rinse cup (animated flick), Clean brush button, and dynamic stylus pressure meter.
-  - **Guided drills:** Step-by-step exercises (e.g. "Get to know your blue") to compare pigment tinting strength and optical properties.
+- **Menu bar & Top toolbar:** `File` (including `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (`Canvas Size…`, Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
+- **Central canvas viewport:** Pan (right-drag) and zoom (scroll wheel anchored at cursor), live dual-contrast brush cursor ring (`[` / `]` resize), optional **⚡ FPS** performance HUD, and pinned diagnostic notes (`N`).
+- **Right workbench dock:**
+  - **Mixing palette (`512 × 256`):** Dedicated wet surface for mixing colors and sampling into up to **64 custom jars** (`Fill Jar` works from both palette and canvas).
+  - **Brush rack:** Round, Flat (3-lane split loading), Filbert, Fan, Palette Knife, and Soft Mop, plus Splatter / Sling (with 5 presets), Ink Pen, Charcoal, and Eraser.
+  - **Brush maintenance:** Wipe rag (`-10%` per swipe), Clean brush (`0%`), live pressure bar, **3D Impasto & Studio Light** controls, and **Gravity & Viscosity** controls.
+  - **Layers panel:** Switch between **Paint** and **Sketch** (Charcoal), toggle **Reference** visibility (`R`), and adjust layer opacities.
+  - **Atelier Rack:** Scrollable two-column rack for the 20 curated historical, mineral, and studio pigments (with Curator's Dossiers via **Info**).
 
 ## Color and simulation model
 
-- **Kubelka-Munk optical engine:** Pigments are defined by absorption ($K$) and scattering ($S$) anchor spectra interpolated across the visible spectrum. Total reflectance produces realistic body color and undertones.
-- **Mass conservation:** Paint transferred from jars to palette, picked up by brush bristles, and deposited onto the canvas strictly conserves pigment mass.
-- **Bristle dynamics:** The flat brush models three distinct bristle lanes, allowing multi-pigment streaking along oriented stroke paths.
-- **Fluid ink model:** Dwell time with pressure > 0.56 accumulates pooling ink that spreads and flows downward over sequential advance steps.
+- **Kubelka-Munk optical engine:** Pigments use calibrated $K$ and $S$ anchor spectra; wet paint transfers conservatively between jars, palette, bristles, and canvas.
+- **3D Impasto Relief & Studio Lighting:** Tracks wet + dry thickness, primed linen weave, central-difference surface normals, directional raking light, and wet-vs-satin Blinn-Phong specular sheen.
+- **Layer Stratification:** `Dry Canvas` (`Ctrl+D`) locks wet paint into `dry_canvas` and 16-bit packed `dry_substrate` for non-bleed glazing.
+- **Fluid Ink & Gravity:** Ink pools under dwell time (`pressure > 0.56`), and GPU Gravity runs mass-conserving directional flow across wet paint.
 
-## First prototype verification
+## Roadmap
 
-Verify on Windows that:
-
-- Automated test suite (`cargo test --locked`) passes all DX12 compute shader checks: spectral output, paint mass conservation, brush loading, palette dab collision checking, swatch saving, undo recovery, and PNG export.
-- Benchmark (`cargo run --release --locked -- --benchmark`) completes 1,200 synthetic inputs over 10 seconds with a p95 total frame latency under 16.7 ms (60 FPS target).
-- Stylus drawing on pen tablets feels direct and low-latency, with responsive pressure spreading and clean palm rejection across both 100% and 150% display DPI scaling.
-
-## Future directions
-
-Let hands-on painting guide subsequent features:
-- Impasto paint thickness modeling with surface normal mapping and directional relief lighting.
-- Layer drying and glazing mode to paint over set paint without disturbing underlying work.
-- Palette knife tool for scraping and spreading flat opaque patches.
-- Native `.pigment` session file persistence (preserving pigment mass maps, swatches, and history).
+See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) for completed milestones and remaining hardware tablet checks.

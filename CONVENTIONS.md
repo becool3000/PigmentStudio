@@ -2,31 +2,40 @@
 
 Use standard Rust naming. Files, modules, functions, and fields use `snake_case`. Types and traits use `PascalCase`. Constants use `SCREAMING_SNAKE_CASE`.
 
-The project is structured as a single Cargo package (`pigment-prototype`) producing the binary `pigment-studio-ink`.
+The repository is a Cargo workspace with three crates:
+- `.` (`pigment-prototype` -> binary `pigment-studio-ink`, `GPL-3.0-only`)
+- `crates/pigment-engine` (`pigment-engine`, `MIT` — spectral Kubelka-Munk math & WGSL shaders)
+- `crates/pigment-blender` (`pigment-blender`, `MIT` — C-ABI native GPU bridge for Blender 4.2+)
 
 | Path | Responsibility |
 | --- | --- |
-| `src/main.rs` | App entry, winit event loop, egui UI layout, canvas viewport zoom/pan, and stroke dispatch. |
-| `src/gpu.rs` | wgpu Direct3D 12 device setup, command encoders, atlas layout, dab structs, and PNG export worker. |
-| `src/paint.wgsl` | Compute shaders for Kubelka-Munk spectral evaluation, dab deposition, pigment pickup, and ink flow. |
+| `src/main.rs` | App entry, winit event loop, egui UI layout, viewport zoom/pan, FPS HUD, cursor ring, and stroke dispatch. |
+| `src/gpu.rs` | wgpu Direct3D 12 device setup, `CanvasDims` (`128..=4096`), command encoders, atlas layout, and PNG export worker. |
+| `crates/pigment-engine/src/paint.wgsl` | WGSL compute shaders for Kubelka-Munk evaluation, swept-capsule strokes, gravity flow, 3D impasto lighting, and ink/charcoal. |
 | `src/pen.rs` | Win32 window subclassing, `WM_POINTER*` message handling, pressure extraction, and palm rejection. |
-| `src/pigment.rs` | Optical constants (CIE 1931 2° observer, D65 illuminant, $K$ and $S$ anchor spectra, CPU RGB conversion). |
-| `src/stroke.rs` | Stroke state machine, sample interpolation, dab spacing, flat brush orientation, and ink dwell detection. |
-| `src/workbench.rs` | Workbench session state, 8-entry undo history, brush sizing/angle, swatch strip, and pigment guide metadata. |
+| `src/pigment.rs` | CPU colorimetry wrapper over `pigment-engine` (CIE 1931 2° observer, D65, $K$/$S$ spectra, sRGB/substrate uplift). |
+| `src/stroke.rs` | Stroke state machine, swept-capsule contact stepping (`legacy_sweep` support for `v1`/`v2`), and ink dwell detection. |
+| `src/splatter.rs` | Velocity- and whip-driven Jackson Pollock splatter engine and 5 one-click presets. |
+| `src/workbench.rs` | Workbench session state, adaptive undo history, brush sizing/angle, swatch strip, and pigment dossiers. |
+| `src/recording.rs` | `pigment-studio-recording-v3` JSON format (with `v1`/`v2` auto-upgrade), `--render`, and `--batch` runner. |
+| `src/serve.rs` | Persistent `--serve` JSON-RPC daemon with RLE GPU checkpoints and non-destructive stroke editing. |
+| `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
+| `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |
 | `src/benchmark.rs` | 120 Hz synthetic stroke benchmark tracking p95 latency across acquire, encode, GPU submit, and present. |
-| `src/tests.rs` | Unit and integration tests (viewport math, undo restore, and full DX12 GPU test suite). |
+| `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |
+| `src/tests.rs` | Unit and DX12 hardware integration tests. |
 
 ## Coordinate spaces and surfaces
 
-- **Atlas memory:** Canvas occupies `[0, 0, 1024, 1024]`, mixing palette occupies `[0, 1024, 512, 256]`, and swatches occupy `[512 + slot, 1024, 1, 1]`.
+- **Dynamic atlas memory:** Canvas occupies `[0, 0, W, H]` where `W, H` ∈ `128..=4096` (default `1024 × 1024`). Mixing palette occupies `[0, H, 512, 256]`, and custom jar swatches occupy `[512 + slot, H, 1, 1]`.
 - **Display mapping:** Viewport coordinates map to physical canvas pixels via `CanvasView`. Stylus input coordinates from Win32 are converted to virtual canvas or palette space respecting window DPI `scale_factor`.
-- **Hit testing:** Always clip interaction areas to visible screen bounds (e.g. `palette_clip`, `viewport`) and check overlay popups to prevent painting underneath floating modal cards.
+- **Hit testing:** Always clip interaction areas to visible screen bounds (e.g. `palette_clip`, `viewport`) and check overlay popups (`self.overlay`) to prevent painting underneath floating modal cards.
 
 ## Performance and safety rules
 
-- Only run one build at a time. Active Windows processes lock the output executable (`pigment-studio-ink.exe`), causing `os error 5 (Access is denied)` if a build is triggered while testing. Check for running app processes and close them (or notify the user) before invoking `cargo build` or `cargo test`.
+- Only run one build at a time. Active Windows processes lock the output executable (`pigment-studio-ink.exe`), causing `os error 5 (Access is denied)` during linking. Close running instances before invoking `cargo build` or `cargo test`.
 - Keep the Win32 pointer subclass callback (`window_proc`) fast and non-blocking; do not allocate heavily inside input handlers.
-- Maintain pigment mass conservation in compute passes (verified via `totals` checks in integration tests).
-- Never block the UI thread on GPU readback or image encoding; run PNG exports on background threads communicating via `mpsc::channel`.
-- Keep memory bounded: snapshot queues must discard old states beyond `HISTORY` (8 steps).
+- Maintain pigment mass conservation in compute passes (verified via `totals` checks in DX12 tests).
+- Never block the UI thread on GPU readback or image encoding; run PNG/project exports on background threads via `mpsc::channel`.
+- Keep undo memory bounded dynamically by canvas resolution (adaptive GPU snapshot ring + deterministic recording replay up to 64 steps).
 - Follow [TESTING.md](TESTING.md) for local verification before committing changes.

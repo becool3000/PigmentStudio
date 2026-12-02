@@ -66,7 +66,7 @@ Run these hands-on checks with a pen tablet or mouse:
 4. **Flat brush angle:** Set angle to 0° and draw a vertical stroke; set to 90° and draw along the same path. Verify that 90° presents the broad edge and creates a wider mark.
 5. **Wipe rag and clean brush:** Swipe across the wipe rag to reduce paint load by 10% per swipe; click **Clean brush** to purge all paint back to 0% (Empty). Verify the load bar and percentage text update accordingly.
 6. **Ink pen dripping:** Switch to **Ink Pen**, press down firmly (>56% pressure), and pause. Verify that ink pools at the tip and continues dripping downward under gravity after lifting.
-7. **Undo:** Perform painting, swatching, and dabbing actions; press `Ctrl+Z` or click **Undo** up to 8 times to confirm step-by-step restoration.
+7. **Undo:** Perform painting, swatching, and dabbing actions; press `Ctrl+Z` or click **Undo** (up to 64 steps via deep undo) to confirm step-by-step restoration.
 8. **Rapid pen input:** Start a stroke with very light pressure, then press harder without lifting. Lift while moving sideways and hover across the canvas. Confirm that paint stops at the last point of contact. Tap a color jar, make a short stroke immediately, then repeat with other jars and the Clean brush control. Confirm that each new stroke starts with the latest brush load.
 9. **Independent brush loads:** Dip the Flat and Knife in different jars. Switch between them, clean one, and verify that the other keeps its paint. Use a clean brush to lift wet palette paint, click **Clean brush** even if the meter says Empty, and try a stroke on bare canvas.
 10. **Window placement:** Move and resize Studio, close it, and relaunch. Verify that the normal bounds return after closing from a maximized window. Repeat after changing display scaling or disconnecting the monitor that hosted the window. Confirm the window fits within the remaining work area.
@@ -75,7 +75,7 @@ Run these hands-on checks with a pen tablet or mouse:
 
 - **Direct3D 12 adapter initialization fails:** Check graphics driver updates. Ensure the Windows display adapter supports Direct3D 12 Feature Level 11_0 or higher.
 - **Tablet pressure not recognized:** Ensure the tablet driver supports Windows Ink / `WM_POINTER` APIs. If input falls back to mouse mode, strokes will use default mouse pressure (65% for oil, 87% for ink).
-- **Shader compilation error:** Inspect WGSL syntax in `src/paint.wgsl`. If validation errors occur, run with `RUST_BACKTRACE=1` to pinpoint the failing pipeline descriptor.
+- **Shader compilation error:** Inspect WGSL syntax in `crates/pigment-engine/src/paint.wgsl`. If validation errors occur, run with `RUST_BACKTRACE=1` to pinpoint the failing pipeline descriptor.
 
 ## Pen input diagnostic trace
 Launch with the environment variable PIGMENT_INPUT_TRACE=1. The session retains the latest 4,096 input diagnostic entries in memory. Hover without touching, draw and lift, then press F12 to write %TEMP%/pigment-input-trace.txt. Closing the app also writes the trace. Disable the variable for ordinary sessions. Test rapid jar-to-canvas taps and undo while touching, then lift and hover again. Verify a real mouse can still paint and widget presses receive their releases.
