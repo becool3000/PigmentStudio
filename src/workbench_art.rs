@@ -1,12 +1,7 @@
 use crate::gpu::{self, Brush};
 use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId};
 
-pub enum JarSwatch {
-    Pigment(Color32),
-    Mixture { texture: TextureId, uv: Rect },
-}
-
-pub fn jar(painter: &Painter, rect: Rect, swatch: JarSwatch) {
+pub fn jar(painter: &Painter, rect: Rect, texture: TextureId, uv: Rect) {
     if !painter.clip_rect().intersects(rect) {
         return;
     }
@@ -41,10 +36,7 @@ pub fn jar(painter: &Painter, rect: Rect, swatch: JarSwatch) {
     // Keep the colour face flat and leave reflections on the glass around it.
     painter.rect_filled(area(7., 12., 34., 30.), 1. * scale, Color32::from_gray(23));
     let face = area(8., 13., 33., 29.);
-    match swatch {
-        JarSwatch::Pigment(color) => painter.rect_filled(face, 0., color),
-        JarSwatch::Mixture { texture, uv } => painter.image(texture, face, uv, Color32::WHITE),
-    };
+    painter.image(texture, face, uv, Color32::WHITE);
 
     let lid = area(6., 2., 34., 10.5);
     painter.rect_filled(lid, 2. * scale, Color32::from_rgb(49, 48, 46));
@@ -64,6 +56,37 @@ pub fn jar(painter: &Painter, rect: Rect, swatch: JarSwatch) {
             Stroke::new(scale, Color32::from_rgb(83, 79, 71)),
         );
     }
+}
+
+pub fn pigment_swatch(painter: &Painter, rect: Rect, color: Color32) {
+    if !painter.clip_rect().intersects(rect) {
+        return;
+    }
+    painter.rect_filled(rect, 4., color);
+    let point = |x, y| {
+        pos2(
+            rect.left() + rect.width() * x,
+            rect.top() + rect.height() * y,
+        )
+    };
+    // Low-contrast bristle marks keep the spectral color readable.
+    for (x, y, end_x, end_y) in [
+        (0.10, 0.68, 0.56, 0.16),
+        (0.16, 0.82, 0.73, 0.16),
+        (0.34, 0.87, 0.87, 0.26),
+        (0.52, 0.86, 0.92, 0.39),
+    ] {
+        painter.line_segment(
+            [point(x, y), point(end_x, end_y)],
+            Stroke::new(0.7, Color32::from_white_alpha(32)),
+        );
+    }
+    painter.rect_stroke(
+        rect,
+        4.,
+        Stroke::new(1., Color32::from_white_alpha(46)),
+        StrokeKind::Inside,
+    );
 }
 
 pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, load: f32) {

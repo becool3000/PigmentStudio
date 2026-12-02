@@ -8,7 +8,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Tint the translucent spinning cursor with loaded brush color, with gray marks for an empty brush and a toolbar visibility toggle.
 
 - [x] Put the canvas on the left and group pigments and painting controls on the right.
-- [ ] Apply the reference mockup's visual styling.
+- [x] Apply the reference mockup's charcoal, bronze and teal styling, with compact pigment swatches and brush cards.
 - [ ] Check the new layout at different Windows display scales and verify pen input on hardware.
 
 ## First priority — Windows validation & regression verification

@@ -18,6 +18,7 @@ mod splatter;
 #[cfg(windows)]
 mod startup_splash;
 mod stroke;
+mod studio_style;
 mod window_placement;
 mod workbench;
 mod workbench_art;
@@ -955,6 +956,7 @@ struct Studio {
     auto_follow: bool,
     flat_dip_lane: Option<gpu::BrushLane>,
     workbench: workbench::Workbench,
+    compact_pigments: bool,
     placement_pending: bool,
     placement_result: Option<Receiver<Option<bool>>>,
     workbench_status: String,
@@ -1053,10 +1055,7 @@ impl Studio {
             return Err(format!("The GPU could not initialize the paint shaders. Update your graphics driver and restart.\n{error}"));
         }
         let ctx = egui::Context::default();
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = Color32::from_rgb(30, 32, 35);
-        visuals.selection.bg_fill = Color32::from_rgb(46, 86, 81);
-        ctx.set_visuals(visuals);
+        studio_style::apply(&ctx);
         let egui_state = egui_winit::State::new(
             ctx,
             egui::ViewportId::ROOT,
@@ -1128,6 +1127,7 @@ impl Studio {
             auto_follow: true,
             flat_dip_lane: None,
             workbench,
+            compact_pigments: false,
             placement_pending: false,
             placement_result: None,
             workbench_status: String::new(),
@@ -2639,7 +2639,7 @@ impl Studio {
             return;
         }
         let prev_lighting = self.workbench.lighting;
-        egui::TopBottomPanel::top("tools").show(ctx, |ui| {
+        egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
                 self.agent_controls(ui);
                 return;
@@ -2771,6 +2771,8 @@ impl Studio {
             }
 
             egui::menu::bar(ui, |ui| {
+                ui.label(egui::RichText::new("Pigment Studio").size(16.).strong());
+                ui.separator();
                 ui.menu_button("File", |ui| {
                     if ui.button("New Canvas").clicked() {
                         self.set_canvas_dims(self.paint.dims);
@@ -3173,7 +3175,7 @@ impl Studio {
                     self.perform_undo();
                 }
                 if ui
-                    .button("☀️ Dry")
+                    .button("Dry")
                     .on_hover_text("Cure wet paint into a permanent dry underlayer (Ctrl+D)")
                     .clicked()
                 {
@@ -3322,7 +3324,7 @@ impl Studio {
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)))
+            .frame(egui::Frame::new().fill(studio_style::INK).inner_margin(8))
             .show(ctx, |ui| {
                 let room = ui.available_rect_before_wrap();
                 let viewport = physical_rect(ctx, room);
@@ -3338,6 +3340,12 @@ impl Studio {
                     canvas,
                     gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims),
                     Color32::WHITE,
+                );
+                ui.painter().with_clip_rect(room).rect_stroke(
+                    canvas.expand(1.),
+                    1.,
+                    egui::Stroke::new(1., studio_style::BRONZE),
+                    egui::StrokeKind::Outside,
                 );
                 let active_pen = self
                     .stroke
@@ -3566,15 +3574,16 @@ impl Studio {
                 self.paint_dock_ui(&mut columns[1]);
             });
         } else {
-            egui::ScrollArea::vertical()
-                .id_salt("compact_workbench")
-                .drag_to_scroll(false)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    self.paint_controls_ui(ui);
-                    ui.separator();
-                    self.pigment_controls_ui(ui);
-                });
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.compact_pigments, false, "Paint");
+                ui.selectable_value(&mut self.compact_pigments, true, "Pigments");
+            });
+            ui.separator();
+            if self.compact_pigments {
+                self.pigment_dock_ui(ui);
+            } else {
+                self.paint_dock_ui(ui);
+            }
         }
     }
 
@@ -3595,23 +3604,26 @@ impl Studio {
     }
 
     fn pigment_controls_ui(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Atelier Rack");
-        self.atelier_rack_ui(ui);
-        self.custom_jars_ui(ui);
+        studio_style::section().show(ui, |ui| {
+            ui.heading("Atelier Rack");
+            self.atelier_rack_ui(ui);
+            self.custom_jars_ui(ui);
+        });
     }
 
     fn paint_controls_ui(&mut self, ui: &mut egui::Ui) {
-        self.mixing_palette_ui(ui);
-        self.brush_controls_ui(ui);
-        self.layers_ui(ui);
-        self.studio_settings_ui(ui);
+        studio_style::section().show(ui, |ui| self.mixing_palette_ui(ui));
+        studio_style::section().show(ui, |ui| self.brush_controls_ui(ui));
+        studio_style::section().show(ui, |ui| {
+            self.layers_ui(ui);
+            self.studio_settings_ui(ui);
+        });
     }
 
     fn mixing_palette_ui(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.);
         ui.heading("Mixing palette");
         ui.add_space(4.);
-        let width = ui.available_width().min(288.);
+        let width = ui.available_width();
         let (palette, _) =
             ui.allocate_exact_size(egui::vec2(width, width * 0.5), egui::Sense::hover());
         ui.painter().image(
@@ -3619,6 +3631,12 @@ impl Studio {
             palette,
             gpu::atlas_uv_dims(self.paint.dims.palette_bounds(), self.paint.dims),
             Color32::WHITE,
+        );
+        ui.painter().rect_stroke(
+            palette,
+            2.,
+            egui::Stroke::new(1., studio_style::BRONZE),
+            egui::StrokeKind::Inside,
         );
         let edge_y = palette.top() + palette.height() * 0.25;
         let line = egui::Stroke::new(1.0_f32, Color32::from_gray(215));
@@ -3637,7 +3655,7 @@ impl Studio {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         }
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .selectable_label(self.workbench.sampling, "Fill Jar")
                 .on_hover_text(
@@ -3701,19 +3719,19 @@ impl Studio {
         slot: usize,
         pigment: &'static cabinet::PigmentDef,
     ) {
-        let jar_size = egui::vec2(40., 36.);
+        let jar_size = egui::vec2(35., 23.);
         let info_width = 35.;
         let padding = 5.;
         let name_x = jar_size.x + 2. * padding;
         let name_width = (width - info_width - name_x - padding).max(1.);
-        let name_color = Color32::from_rgb(229, 229, 225);
+        let name_color = studio_style::TEXT;
         let name = ui.painter().layout(
             pigment.name.to_owned(),
-            egui::FontId::proportional(15.),
+            egui::FontId::proportional(13.),
             name_color,
             name_width,
         );
-        let height = (name.size().y + 6.).max(46.);
+        let height = (name.size().y + 8.).max(34.);
         let (tile, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         let dip_rect = Rect::from_min_max(tile.min, tile.max - egui::vec2(info_width, 0.));
         let dip = ui.interact(dip_rect, ui.id().with("dip"), egui::Sense::click());
@@ -3721,20 +3739,14 @@ impl Studio {
         let visuals = ui.style().interact(&dip);
         let card = dip_rect.shrink(1.);
         ui.painter().rect_filled(card, 5., visuals.weak_bg_fill);
-        if dip.hovered() || dip.has_focus() {
-            ui.painter()
-                .rect_stroke(card, 5., visuals.bg_stroke, egui::StrokeKind::Inside);
-        }
+        ui.painter()
+            .rect_stroke(card, 5., visuals.bg_stroke, egui::StrokeKind::Inside);
         let jar = Rect::from_min_size(
             egui::pos2(tile.left() + padding, tile.center().y - jar_size.y * 0.5),
             jar_size,
         );
         let [r, g, b] = pigment::rgb(pigment.recipe);
-        workbench_art::jar(
-            ui.painter(),
-            jar,
-            workbench_art::JarSwatch::Pigment(Color32::from_rgb(r, g, b)),
-        );
+        workbench_art::pigment_swatch(ui.painter(), jar, Color32::from_rgb(r, g, b));
         let name_pos = egui::pos2(tile.left() + name_x, tile.center().y - name.size().y * 0.5);
         ui.painter().galley(name_pos, name, name_color);
         if dip
@@ -3789,13 +3801,8 @@ impl Studio {
                     workbench_art::jar(
                         ui.painter(),
                         jar,
-                        workbench_art::JarSwatch::Mixture {
-                            texture: self.texture_id,
-                            uv: gpu::atlas_uv_dims(
-                                self.paint.dims.swatch_bounds(slot),
-                                self.paint.dims,
-                            ),
-                        },
+                        self.texture_id,
+                        gpu::atlas_uv_dims(self.paint.dims.swatch_bounds(slot), self.paint.dims),
                     );
                     let name = format!("Jar {}", slot + 1);
                     let dip = ui
@@ -3825,8 +3832,7 @@ impl Studio {
     }
 
     fn brush_controls_ui(&mut self, ui: &mut egui::Ui) {
-        ui.separator();
-        ui.strong("Brush rack");
+        ui.heading("Brush rack");
         let card_width = ((ui.available_width() - ui.spacing().item_spacing.x) * 0.5).floor();
         for row in [
             [(Brush::Round, "Round"), (Brush::Flat, "Flat")],
@@ -3843,7 +3849,7 @@ impl Studio {
             let splat_on =
                 self.paint.layers.active == gpu::ActiveLayer::Paint && self.splatter_selected;
             if ui
-                .selectable_label(splat_on, "🎨 Splatter")
+                .selectable_label(splat_on, "Splatter")
                 .on_hover_text("Jackson Pollock Splatter / Sling tool: slow pour = beaded strings, fast whip = flung droplets using your active pigment mix.")
                 .clicked()
             {
@@ -3865,7 +3871,7 @@ impl Studio {
             }
             let sketch_on = self.paint.layers.active == gpu::ActiveLayer::Sketch;
             if ui
-                .selectable_label(sketch_on && !self.charcoal_erase, "✏ Charcoal")
+                .selectable_label(sketch_on && !self.charcoal_erase, "Charcoal")
                 .on_hover_text("Sketch with charcoal pencil on the Sketch Layer.")
                 .clicked()
             {
@@ -3875,7 +3881,7 @@ impl Studio {
                 self.charcoal_erase = false;
             }
             if ui
-                .selectable_label(sketch_on && self.charcoal_erase, "⌫ Eraser")
+                .selectable_label(sketch_on && self.charcoal_erase, "Eraser")
                 .on_hover_text("Erase charcoal on the Sketch Layer.")
                 .clicked()
             {
@@ -4250,26 +4256,34 @@ impl Studio {
     }
 
     fn brush_card(&mut self, ui: &mut egui::Ui, width: f32, brush: Brush, name: &str) {
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 82.), egui::Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 80.), egui::Sense::hover());
+        let mut card_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        card_ui.set_clip_rect(ui.clip_rect().intersect(rect));
+        let ui = &mut card_ui;
         let response = ui.interact(
-            Rect::from_min_size(rect.min, egui::vec2(width, 43.)),
+            Rect::from_min_size(rect.min, egui::vec2(width, 55.)),
             response.id.with("select"),
             egui::Sense::click(),
         );
         let selected = self.paint.layers.active == gpu::ActiveLayer::Paint
             && !self.ink_selected
+            && !self.splatter_selected
             && self.brush == brush;
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, name)
         });
         let painter = ui.painter();
         let fill = if selected {
-            Color32::from_rgb(41, 64, 62)
+            studio_style::TEAL_FILL
         } else {
             ui.style().interact(&response).weak_bg_fill
         };
         let border = if selected {
-            egui::Stroke::new(1.0_f32, Color32::from_rgb(102, 159, 149))
+            egui::Stroke::new(1., studio_style::TEAL)
         } else {
             ui.style().interact(&response).bg_stroke
         };
@@ -4278,22 +4292,22 @@ impl Studio {
         let load = self.workbench.session.loads[brush.index()].clamp(0., 1.);
         workbench_art::brush(
             painter,
-            rect.min + egui::vec2(8., 8.),
+            egui::pos2(rect.center().x - 32., rect.top() + 1.),
             brush,
             self.texture_id,
             load,
         );
-        let content_x = rect.left() + 76.;
+        let content_x = rect.left() + 8.;
         painter.text(
-            egui::pos2(content_x, rect.top() + 7.),
+            egui::pos2(content_x, rect.top() + 29.),
             egui::Align2::LEFT_TOP,
             name,
             egui::FontId::proportional(14.),
-            Color32::from_rgb(237, 237, 231),
+            studio_style::TEXT,
         );
         let track = Rect::from_min_max(
-            egui::pos2(content_x, rect.top() + 31.),
-            egui::pos2(rect.right() - 44., rect.top() + 36.),
+            egui::pos2(content_x, rect.top() + 49.),
+            egui::pos2(rect.right() - 8., rect.top() + 53.),
         );
         painter.rect_filled(track, 2., Color32::from_gray(22));
         if load > 0.005 {
@@ -4315,15 +4329,15 @@ impl Studio {
             format!("{load_pct}%")
         };
         painter.text(
-            egui::pos2(rect.right() - 9., track.center().y),
+            egui::pos2(rect.right() - 8., rect.top() + 37.),
             egui::Align2::RIGHT_CENTER,
             status,
             egui::FontId::proportional(11.),
-            Color32::from_gray(190),
+            studio_style::MUTED,
         );
 
         let flow_rect = Rect::from_min_max(
-            rect.min + egui::vec2(7., 46.),
+            rect.min + egui::vec2(7., 56.),
             rect.max - egui::vec2(29., 2.),
         );
         let mut enabled = self.workbench.session.auto_flow[brush.index()];
@@ -4353,7 +4367,8 @@ impl Studio {
             rect.right_bottom() - egui::vec2(25., 23.),
             egui::vec2(16., 16.),
         );
-        if self.workbench.session.feed_ready[brush.index()] {
+        let feed_ready = self.workbench.session.feed_ready[brush.index()];
+        if feed_ready {
             ui.painter().image(
                 self.texture_id,
                 feed_rect,
@@ -4363,12 +4378,13 @@ impl Studio {
                 ),
                 Color32::WHITE,
             );
-            ui.allocate_rect(feed_rect, egui::Sense::hover())
-                .on_hover_text("Auto Flow supply color");
-        } else {
-            ui.allocate_rect(feed_rect, egui::Sense::hover())
-                .on_hover_text("Dip to choose paint");
         }
+        ui.interact(feed_rect, response.id.with("feed"), egui::Sense::hover())
+            .on_hover_text(if feed_ready {
+                "Auto Flow supply color"
+            } else {
+                "Dip to choose paint"
+            });
 
         if response
             .on_hover_text(format!("{name} · {load_pct}% loaded"))
