@@ -524,16 +524,13 @@ impl Stroke {
         if self.ink_hold.is_some() {
             return Dab::ink_radius(pressure);
         }
-        let spread = if self.round_pressure {
-            0.12 + 0.88 * pressure.powf(0.75)
-        } else if self.sweep && self.brush == Brush::Filbert {
-            0.18 + 0.82 * pressure.powf(0.65)
-        } else if self.sweep && self.brush == Brush::Fan {
-            0.36 + 0.64 * pressure.sqrt()
-        } else {
-            0.22 + 0.78 * pressure.sqrt()
-        };
-        (0.5 * self.diameter * spread).max(0.75)
+        contact_radius(
+            self.brush,
+            self.diameter,
+            pressure,
+            self.round_pressure,
+            self.sweep,
+        )
     }
 
     fn dab(&self, sample: Sample, angle: f32, commands: &mut Vec<Command>) {
@@ -591,6 +588,26 @@ fn angle_delta(from: f32, to: f32) -> f32 {
     } else {
         diff
     }
+}
+
+/// Exact active brush contact radius in canvas pixels for a given pressure.
+pub fn contact_radius(
+    brush: Brush,
+    diameter: f32,
+    pressure: f32,
+    round_pressure: bool,
+    sweep: bool,
+) -> f32 {
+    let spread = if round_pressure {
+        0.12 + 0.88 * pressure.powf(0.75)
+    } else if sweep && brush == Brush::Filbert {
+        0.18 + 0.82 * pressure.powf(0.65)
+    } else if sweep && brush == Brush::Fan {
+        0.36 + 0.64 * pressure.sqrt()
+    } else {
+        0.22 + 0.78 * pressure.sqrt()
+    };
+    (0.5 * diameter * spread).max(0.75)
 }
 
 #[cfg(test)]

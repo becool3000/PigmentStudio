@@ -981,6 +981,8 @@ struct Studio {
     show_canvas_size: bool,
     show_fps_hud: bool,
     paint_ms_ema: f32,
+    cursor_spin_phase: f32,
+    cursor_spin_last: Instant,
     pending_canvas_w: u32,
     pending_canvas_h: u32,
     active_note_at: Option<Pos2>,
@@ -1150,6 +1152,8 @@ impl Studio {
             show_canvas_size: false,
             show_fps_hud: true,
             paint_ms_ema: 2.0,
+            cursor_spin_phase: 0.0,
+            cursor_spin_last: Instant::now(),
             pending_canvas_w: SIDE,
             pending_canvas_h: SIDE,
             active_note_at: None,
@@ -3325,44 +3329,90 @@ impl Studio {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 } else if ui.rect_contains_pointer(canvas.intersect(room)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                    if self.stroke.is_none() {
-                        if let Some(hover) = ctx.pointer_hover_pos() {
-                            let diameter = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
-                                self.charcoal_size
-                            } else if self.splatter_selected {
-                                self.splatter.droplet_size
-                            } else if self.ink_selected {
-                                12.0
+                    let tip_pos = ctx
+                        .pointer_latest_pos()
+                        .or_else(|| self.cursor.map(|p| (p.to_vec2() / scale).to_pos2()));
+                    if let Some(hover) = tip_pos {
+                        let now = Instant::now();
+                        let dt = now
+                            .saturating_duration_since(self.cursor_spin_last)
+                            .as_secs_f32()
+                            .min(0.05);
+                        self.cursor_spin_last = now;
+                        let painting = self.stroke.is_some();
+                        let active_pressure = self.pressure.clamp(0.0, 1.0);
+                        let omega = if painting {
+                            1.2 + 14.0 * active_pressure.powf(1.4)
+                        } else {
+                            0.65
+                        };
+                        self.cursor_spin_phase =
+                            (self.cursor_spin_phase + dt * omega) % std::f32::consts::TAU;
+                        ctx.request_repaint();
+
+                        let is_sketch = self.paint.layers.active == gpu::ActiveLayer::Sketch;
+                        let canvas_radius = if is_sketch {
+                            if painting {
+                                stroke::contact_radius(
+                                    Brush::Round,
+                                    self.charcoal_size,
+                                    active_pressure,
+                                    false,
+                                    false,
+                                )
                             } else {
-                                self.workbench.sizes[self.brush.size_index()]
+                                self.charcoal_size * 0.5
+                            }
+                        } else if self.splatter_selected {
+                            if painting {
+                                (self.splatter.droplet_size * 0.5)
+                                    * (0.45 + 0.65 * active_pressure.clamp(0.05, 1.0))
+                            } else {
+                                self.splatter.droplet_size * 0.5
+                            }
+                        } else if self.ink_selected {
+                            Dab::ink_radius(if painting { active_pressure } else { 0.87 })
+                        } else {
+                            let diameter = self.workbench.sizes[self.brush.size_index()];
+                            if painting {
+                                stroke::contact_radius(
+                                    self.brush,
+                                    diameter,
+                                    active_pressure,
+                                    self.brush == Brush::Round,
+                                    true,
+                                )
+                            } else {
+                                diameter * 0.5
+                            }
+                        };
+                        let px_per_canvas = canvas.width() / self.paint.dims.width.max(1) as f32;
+                        let r = canvas_radius * px_per_canvas;
+                        if r >= 2.5 {
+                            let dot_count = if r < 24.0 {
+                                8
+                            } else if r < 64.0 {
+                                12
+                            } else {
+                                16
                             };
-                            let px_per_canvas =
-                                canvas.width() / self.paint.dims.width.max(1) as f32;
-                            let r = diameter * 0.5 * px_per_canvas;
-                            if r >= 3.0 {
-                                let dot_count = if r < 24.0 {
-                                    8
-                                } else if r < 64.0 {
-                                    12
-                                } else {
-                                    16
-                                };
-                                let painter = ui.painter().with_clip_rect(room);
-                                for i in 0..dot_count {
-                                    let theta =
-                                        (i as f32) * std::f32::consts::TAU / dot_count as f32;
-                                    let pt = hover + egui::vec2(theta.cos(), theta.sin()) * r;
-                                    painter.circle_filled(
-                                        pt,
-                                        1.6,
-                                        Color32::from_rgba_unmultiplied(0, 0, 0, 42),
-                                    );
-                                    painter.circle_filled(
-                                        pt,
-                                        1.1,
-                                        Color32::from_rgba_unmultiplied(245, 248, 255, 72),
-                                    );
-                                }
+                            let light_alpha = if painting { 195 } else { 150 };
+                            let dark_alpha = if painting { 145 } else { 110 };
+                            let painter = ui.painter().with_clip_rect(room);
+                            for i in 0..dot_count {
+                                let theta = self.cursor_spin_phase
+                                    + (i as f32) * std::f32::consts::TAU / dot_count as f32;
+                                let pt = hover + egui::vec2(theta.cos(), theta.sin()) * r;
+                                painter.circle_filled(
+                                    pt,
+                                    2.4,
+                                    Color32::from_rgba_unmultiplied(0, 0, 0, dark_alpha),
+                                );
+                                painter.circle_filled(
+                                    pt,
+                                    1.7,
+                                    Color32::from_rgba_unmultiplied(245, 248, 255, light_alpha),
+                                );
                             }
                         }
                     }
