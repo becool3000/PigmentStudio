@@ -34,6 +34,7 @@ The repository is a Cargo workspace with three crates:
 ## Performance and safety rules
 
 - Only run one build at a time. Active Windows processes lock the output executable (`pigment-studio-ink.exe`), causing `os error 5 (Access is denied)` during linking. Close running instances before invoking `cargo build` or `cargo test`.
+- Keep the Windows Desktop shortcut (`Pigment Studio.lnk`) pointing to `target\release\pigment-studio-ink.exe` with the repository root as its working directory so manual testing always runs the latest release build.
 - Keep the Win32 pointer subclass callback (`window_proc`) fast and non-blocking; do not allocate heavily inside input handlers.
 - Maintain pigment mass conservation in compute passes (verified via `totals` checks in DX12 tests).
 - Never block the UI thread on GPU readback or image encoding; run PNG/project exports on background threads via `mpsc::channel`.
