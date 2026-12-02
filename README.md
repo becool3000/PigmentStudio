@@ -23,7 +23,9 @@ cargo test --locked -- --test-threads=1
 cargo run --release --locked -- --benchmark --benchmark-size 3840x2160
 ```
 
-The DX12 tests require a compatible GPU. Close any running copy of Pigment Studio before building. See [TESTING.md](TESTING.md) for all benchmark flags and interactive tablet checks, and [docs/RECORDING_FORMAT.md](docs/RECORDING_FORMAT.md) for `--render`, `--batch`, and `--serve` headless automation.
+On macOS, install Rust with [rustup](https://rustup.rs) and run the same commands from the repository root. The Mac build renders with Metal. Pen pressure comes from Windows Ink, so on a Mac a tablet or trackpad paints like a mouse, with a fixed pressure. Use Cmd where the Windows shortcuts use Ctrl.
+
+The GPU tests require a compatible GPU. Close any running copy of Pigment Studio before building. See [TESTING.md](TESTING.md) for all benchmark flags and interactive tablet checks, and [docs/RECORDING_FORMAT.md](docs/RECORDING_FORMAT.md) for `--render`, `--batch`, and `--serve` headless automation.
 
 ## Workspace & License
 
@@ -34,4 +36,4 @@ Third-party dependencies and bundled fonts keep their own licenses. Official bin
 
 ## Contribute
 
-Windows tablet testing and macOS and Linux ports are welcome. The current build uses Direct3D 12 and Win32 pointer input. See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [CONVENTIONS.md](CONVENTIONS.md).
+Windows tablet testing, macOS pen pressure and a Linux port are welcome. Windows builds use Direct3D 12 and Win32 pointer input; macOS builds use Metal and mouse input. See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [CONVENTIONS.md](CONVENTIONS.md).

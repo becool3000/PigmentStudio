@@ -34,7 +34,7 @@ pub fn find_codex() -> Option<PathBuf> {
     }
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
-            .map(|p| p.join("codex.exe"))
+            .map(|p| p.join(format!("codex{}", std::env::consts::EXE_SUFFIX)))
             .find(|p| p.is_file())
     })
 }
@@ -53,7 +53,7 @@ impl Run {
         let diagnostic = output.path().join("codex.log");
         let log = File::create(&diagnostic).map_err(|err| err.to_string())?;
         let studio = std::env::current_exe().map_err(|err| err.to_string())?;
-        let mut process = Command::new("python");
+        let mut process = Command::new(if cfg!(windows) { "python" } else { "python3" });
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

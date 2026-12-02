@@ -24,6 +24,22 @@ const SKETCH_BYTES: u64 = SIDE as u64 * SIDE as u64 * 4;
 pub const PROJECT_BYTES: u64 =
     PAINT_BYTES + DRY_BYTES + SUBSTRATE_BYTES + INK_BYTES + SKETCH_BYTES + REF_BYTES + BRUSH_BYTES;
 
+#[cfg(windows)]
+const BACKEND: (wgpu::Backends, &str) = (wgpu::Backends::DX12, "Direct3D 12");
+#[cfg(target_os = "macos")]
+const BACKEND: (wgpu::Backends, &str) = (wgpu::Backends::METAL, "Metal");
+#[cfg(not(any(windows, target_os = "macos")))]
+const BACKEND: (wgpu::Backends, &str) = (wgpu::Backends::VULKAN, "Vulkan");
+
+pub const BACKEND_NAME: &str = BACKEND.1;
+
+pub fn instance() -> wgpu::Instance {
+    wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends: BACKEND.0,
+        ..Default::default()
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CanvasDims {
     pub width: u32,
@@ -2763,7 +2779,9 @@ pub async fn device(
             force_fallback_adapter: false,
         })
         .await
-        .ok_or("No Direct3D 12 adapter found. Check your GPU driver.")?;
+        .ok_or(format!(
+            "No {BACKEND_NAME} adapter found. Check your GPU driver."
+        ))?;
     let adapter_limits = adapter.limits();
     let (device, queue) = adapter
         .request_device(
@@ -2784,6 +2802,6 @@ pub async fn device(
             None,
         )
         .await
-        .map_err(|e| format!("Could not start Direct3D 12. Check your GPU driver. {e}"))?;
+        .map_err(|e| format!("Could not start {BACKEND_NAME}. Check your GPU driver. {e}"))?;
     Ok((device, queue, adapter))
 }

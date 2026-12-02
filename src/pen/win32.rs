@@ -14,26 +14,7 @@ use windows_sys::Win32::{
 };
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    Down,
-    Move,
-    Up,
-    Cancel,
-    MouseCaptureLost,
-    UiDown,
-    UiMove,
-    UiUp,
-    UiCancel,
-}
-
-#[derive(Clone, Copy)]
-pub struct PenSample {
-    pub position: [f32; 2],
-    pub pressure: f32,
-    pub timestamp_ms: u32,
-    pub phase: Phase,
-}
+use super::{PenSample, Phase};
 
 type SampleKey = (u64, u32, i32, i32, u32);
 

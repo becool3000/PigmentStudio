@@ -62,6 +62,7 @@ enum PendingReadback {
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let discovery = agent_cli::handles(&args[1..]);
+    #[cfg(windows)]
     let is_cli = discovery
         || args.iter().any(|arg| {
             arg == "--benchmark"
@@ -279,7 +280,7 @@ fn main() -> std::process::ExitCode {
     if let Some(pos) = args.iter().position(|arg| arg == "--inspect-pixel") {
         if let (Some(xs), Some(ys)) = (args.get(pos + 1), args.get(pos + 2)) {
             if let (Ok(x), Ok(y)) = (xs.parse::<u32>(), ys.parse::<u32>()) {
-                let inst = instance();
+                let inst = gpu::instance();
                 if let Ok((device, queue, _)) = pollster::block_on(gpu::device(&inst, None)) {
                     let paint = PaintGpu::new(&device);
                     let diag = paint.sample_diagnostics(&device, &queue, x, y);
@@ -384,13 +385,6 @@ fn open_file(path: &std::path::Path) -> Result<(), String> {
     })()
     .map_err(|err| format!("{}: {err}", path.display()))?;
     run(None, None, None, None, Some(input))
-}
-
-fn instance() -> wgpu::Instance {
-    wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
-        ..Default::default()
-    })
 }
 
 #[derive(Default)]
@@ -1010,7 +1004,7 @@ impl Studio {
         reference_path: Option<PathBuf>,
         replay_path: Option<PathBuf>,
     ) -> Result<Self, String> {
-        let instance = instance();
+        let instance = gpu::instance();
         let surface = instance.create_surface(window.clone()).map_err(|e| {
             format!("Could not open the GPU canvas. Check your graphics driver. {e}")
         })?;
@@ -1018,7 +1012,10 @@ impl Studio {
         let size = window.inner_size();
         let mut surface_config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .ok_or("This Direct3D 12 adapter cannot present to the app window.")?;
+            .ok_or(format!(
+                "This {} adapter cannot present to the app window.",
+                gpu::BACKEND_NAME
+            ))?;
         let capabilities = surface.get_capabilities(&adapter);
         if let Some(format) = capabilities.formats.iter().find(|format| !format.is_srgb()) {
             surface_config.format = *format;
@@ -2639,29 +2636,29 @@ impl Studio {
             let can_export = self.exporting.is_none() && self.export_path.is_none();
 
             let undo_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z));
             let dry_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::D));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::D));
             let tile_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::T));
             let ref_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::R));
             let open_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::O));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O));
             let save_as_shortcut = !typing
                 && ctx.input_mut(|i| {
-                    i.consume_key(egui::Modifiers::CTRL | egui::Modifiers::SHIFT, egui::Key::S)
+                    i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S)
                 });
             let save_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::S));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S));
             let note_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N));
             let fit_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Num0));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Num0));
             let zoom_in_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Equals));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Equals));
             let zoom_out_shortcut = !typing
-                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Minus));
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Minus));
             let shrink_brush = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::OpenBracket));
             let grow_brush = !typing
@@ -3280,7 +3277,7 @@ impl Studio {
                 .open(&mut self.show_about)
                 .show(ctx, |ui| {
                     ui.strong("Pigment Studio");
-                    ui.label("Authentic spectral Kubelka-Munk oil painting, charcoal sketching, and fluid ink workbench on Direct3D 12.");
+                    ui.label(format!("Authentic spectral Kubelka-Munk oil painting, charcoal sketching, and fluid ink workbench on {}.", gpu::BACKEND_NAME));
                     ui.add_space(4.0);
                     ui.label("License: GPL-3.0-only");
                     ui.hyperlink("https://github.com/becool3000/PigmentStudio");

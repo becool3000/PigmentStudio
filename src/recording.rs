@@ -717,10 +717,7 @@ pub fn render_modes_headless(
         .parent()
         .filter(|p| !p.as_os_str().is_empty());
 
-    let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
-        ..Default::default()
-    });
+    let inst = gpu::instance();
     let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
     let mut paint = PaintGpu::new(&device);
     paint.smooth_height = smooth_height;
@@ -1173,10 +1170,7 @@ pub fn render_batch(manifest_path: &Path) -> Result<Vec<BatchJobOutput>, String>
     let manifest: BatchManifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let manifest_dir = manifest_path.parent().filter(|p| !p.as_os_str().is_empty());
 
-    let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
-        ..Default::default()
-    });
+    let inst = gpu::instance();
     let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
     let mut paint = PaintGpu::new(&device);
     let mut cache: std::collections::HashMap<std::path::PathBuf, Recording> =
