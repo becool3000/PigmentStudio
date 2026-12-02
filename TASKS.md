@@ -5,6 +5,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 ## Painting workspace refresh
 
 - [x] Show a draggable loading splash during Windows workbench startup.
+- [x] Reduce the spinning cursor opacity by half and add a toolbar visibility toggle.
 
 - [x] Put the canvas on the left and group pigments and painting controls on the right.
 - [ ] Apply the reference mockup's visual styling.

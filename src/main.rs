@@ -989,6 +989,7 @@ struct Studio {
     show_canvas_size: bool,
     show_fps_hud: bool,
     paint_ms_ema: f32,
+    show_spinning_cursor: bool,
     cursor_spin_phase: f32,
     cursor_spin_last: Instant,
     pending_canvas_w: u32,
@@ -1160,6 +1161,7 @@ impl Studio {
             show_canvas_size: false,
             show_fps_hud: true,
             paint_ms_ema: 2.0,
+            show_spinning_cursor: true,
             cursor_spin_phase: 0.0,
             cursor_spin_last: Instant::now(),
             pending_canvas_w: SIDE,
@@ -3224,6 +3226,8 @@ impl Studio {
                     self.view = CanvasView::default();
                     self.update_canvas();
                 }
+                ui.checkbox(&mut self.show_spinning_cursor, "Spinning cursor")
+                    .on_hover_text("Show the spinning brush-size dots on the canvas.");
                 ui.selectable_label(self.show_fps_hud, "⚡ FPS")
                     .on_hover_text("Toggle live FPS, frame time, and resolution HUD")
                     .clicked()
@@ -3354,7 +3358,7 @@ impl Studio {
                     || tip_pos.is_some_and(|p| canvas.intersect(room).contains(p))
                 {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                    if let Some(hover) = tip_pos {
+                    if let Some(hover) = tip_pos.filter(|_| self.show_spinning_cursor) {
                         let now = Instant::now();
                         let dt = now
                             .saturating_duration_since(self.cursor_spin_last)
@@ -3418,8 +3422,8 @@ impl Studio {
                             } else {
                                 16
                             };
-                            let light_alpha = if painting { 195 } else { 150 };
-                            let dark_alpha = if painting { 145 } else { 110 };
+                            let light_alpha = if painting { 98 } else { 75 };
+                            let dark_alpha = if painting { 73 } else { 55 };
                             let painter = ui.painter().with_clip_rect(room);
                             for i in 0..dot_count {
                                 let theta = self.cursor_spin_phase
