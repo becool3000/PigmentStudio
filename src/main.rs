@@ -3325,6 +3325,47 @@ impl Studio {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 } else if ui.rect_contains_pointer(canvas.intersect(room)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                    if self.stroke.is_none() {
+                        if let Some(hover) = ctx.pointer_hover_pos() {
+                            let diameter = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
+                                self.charcoal_size
+                            } else if self.splatter_selected {
+                                self.splatter.droplet_size
+                            } else if self.ink_selected {
+                                12.0
+                            } else {
+                                self.workbench.sizes[self.brush.size_index()]
+                            };
+                            let px_per_canvas =
+                                canvas.width() / self.paint.dims.width.max(1) as f32;
+                            let r = diameter * 0.5 * px_per_canvas;
+                            if r >= 3.0 {
+                                let dot_count = if r < 24.0 {
+                                    8
+                                } else if r < 64.0 {
+                                    12
+                                } else {
+                                    16
+                                };
+                                let painter = ui.painter().with_clip_rect(room);
+                                for i in 0..dot_count {
+                                    let theta =
+                                        (i as f32) * std::f32::consts::TAU / dot_count as f32;
+                                    let pt = hover + egui::vec2(theta.cos(), theta.sin()) * r;
+                                    painter.circle_filled(
+                                        pt,
+                                        1.6,
+                                        Color32::from_rgba_unmultiplied(0, 0, 0, 42),
+                                    );
+                                    painter.circle_filled(
+                                        pt,
+                                        1.1,
+                                        Color32::from_rgba_unmultiplied(245, 248, 255, 72),
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
                 let note_popup_rect = if self.agent_attachment.is_none() {
                     self.draw_note_pins(ui, room, canvas)
@@ -4066,10 +4107,18 @@ impl Studio {
         });
 
         ui.separator();
-        if ui.button("Get to know your blue").clicked() {
-            self.workbench.guide = None;
-            self.workbench.exercise = true;
-        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Get to know your blue").clicked() {
+                self.workbench.guide = None;
+                self.workbench.zorn_exercise = false;
+                self.workbench.exercise = true;
+            }
+            if ui.button("Get to know your Zorn").clicked() {
+                self.workbench.guide = None;
+                self.workbench.exercise = false;
+                self.workbench.zorn_exercise = true;
+            }
+        });
 
         if self.exporting.is_some() {
             ui.label("Exporting PNG…");
@@ -4745,6 +4794,39 @@ impl Studio {
                 self.overlay = Some(self.overlay.map_or(rect, |o| o.union(rect)));
             }
             self.workbench.exercise = open;
+        }
+        if self.workbench.zorn_exercise {
+            let mut open = true;
+            let area = egui::Window::new("Get to know your Zorn")
+                .open(&mut open)
+                .anchor(egui::Align2::LEFT_TOP, [20., 48.])
+                .resizable(false)
+                .default_width(340.)
+                .show(ctx, |ui| {
+                    ui.set_max_width(350.);
+                    ui.strong("Quit fearing earth tones — work dark-to-light with White:");
+                    ui.add_space(4.);
+                    ui.label("1. Block in darks & imprimatura first with Burnt Umber + Ivory Black, then hit Dry Canvas (Ctrl+D) to lock the underpainting.");
+                    ui.label("2. Mix Yellow Ochre + Venetian Red on the palette, then gradually add Titanium White—the earthy red opens into luminous, lifelike skin tones.");
+                    ui.label("3. Use Ivory Black as your 'blue': Ivory Black + Titanium White gives cool slate half-tones; Ivory Black + Yellow Ochre gives muted olive greens.");
+                    ui.label("4. Keep shadows thin and transparent; build thick opaque Titanium White mixes in the lit planes.");
+                    ui.add_space(4.);
+                    if ui
+                        .add_enabled(
+                            !self.placement_pending,
+                            egui::Button::new("Set out the four Zorn dabs"),
+                        )
+                        .clicked()
+                    {
+                        // Slots 20..=23: Yellow Ochre, Venetian Red, Titanium White, Ivory Black
+                        self.place_tubes([220, 221, 222, 223]);
+                    }
+                });
+            if let Some(area) = area {
+                let rect = physical_rect(ctx, area.response.rect);
+                self.overlay = Some(self.overlay.map_or(rect, |o| o.union(rect)));
+            }
+            self.workbench.zorn_exercise = open;
         }
     }
     fn redraw(&mut self, measure: bool) -> Result<Option<benchmark::FrameTiming>, String> {

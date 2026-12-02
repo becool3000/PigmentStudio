@@ -21,7 +21,7 @@ Pigment Studio is a standalone Windows desktop workbench for wet oil painting wi
   - **Brush rack:** Round, Flat (3-lane split loading), Filbert, Fan, Palette Knife, and Soft Mop, plus Splatter / Sling (with 5 presets), Ink Pen, Charcoal, and Eraser.
   - **Brush maintenance:** Wipe rag (`-10%` per swipe), Clean brush (`0%`), live pressure bar, **3D Impasto & Studio Light** controls, and **Gravity & Viscosity** controls.
   - **Layers panel:** Switch between **Paint** and **Sketch** (Charcoal), toggle **Reference** visibility (`R`), and adjust layer opacities.
-  - **Atelier Rack:** Scrollable two-column rack for the 20 curated historical, mineral, and studio pigments (with Curator's Dossiers via **Info**).
+  - **Atelier Rack:** Scrollable two-column rack for **Studio Essentials** and **Traditional Portrait** (Zorn palette: *Yellow Ochre PY43, Venetian Red PR101, Titanium White PW6, Ivory Black PBk9*, plus *Burnt Umber PBr7*), with Curator's Dossiers via **Info** and guided drills (**Get to know your blue** and **Get to know your Zorn**).
 
 ## Color and simulation model
 

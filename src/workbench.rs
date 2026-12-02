@@ -31,6 +31,7 @@ pub struct Workbench {
     pub sampling: bool,
     pub guide: Option<usize>,
     pub exercise: bool,
+    pub zorn_exercise: bool,
     pub lighting: crate::gpu::Lighting,
 }
 
@@ -44,6 +45,7 @@ impl Default for Workbench {
             sampling: false,
             guide: None,
             exercise: false,
+            zorn_exercise: false,
             lighting: crate::gpu::Lighting::default(),
         }
     }
