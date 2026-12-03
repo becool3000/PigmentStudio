@@ -158,7 +158,63 @@ fn shaded_profile(painter: &Painter, outline: &[Pos2], base: Color32) {
     ));
 }
 
-pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, load: f32) {
+pub fn rag(
+    painter: &Painter,
+    rect: Rect,
+    texture: TextureId,
+    dims: gpu::CanvasDims,
+    stain: Option<egui::Vec2>,
+) {
+    painter.rect_filled(rect, 4., Color32::from_rgb(132, 115, 99));
+    let cloth = painter.with_clip_rect(rect.shrink(2.));
+    let stitch = Stroke::new(0.6, Color32::from_white_alpha(26));
+    for row in 1..6 {
+        let y = rect.top() + row as f32 * 4.;
+        cloth.line_segment([pos2(rect.left(), y), pos2(rect.right(), y + 0.8)], stitch);
+    }
+    if let Some(direction) = stain {
+        let across = egui::vec2(-direction.y, direction.x);
+        let [x, y, _, _] = dims.rag_stain();
+        for (lane, offset, length) in [(0, -3.7, 9.5), (1, 0., 11.), (2, 3.7, 10.)] {
+            let uv = gpu::atlas_uv_dims([x + lane, y, 1, 1], dims).center();
+            let center = rect.center() + across * offset;
+            let mut mesh = egui::Mesh::with_texture(texture);
+            for (along, edge, alpha) in [
+                (-length, -1.0, 25),
+                (-2., -2.5, 225),
+                (length, -0.8, 55),
+                (length - 2., 1.4, 45),
+                (1., 2.4, 215),
+                (-length + 2., 1.0, 30),
+            ] {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: center + direction * along + across * edge,
+                    uv,
+                    color: Color32::from_white_alpha(alpha),
+                });
+            }
+            for (a, b, c) in [(0, 1, 4), (0, 4, 5), (1, 2, 4), (2, 3, 4)] {
+                mesh.add_triangle(a, b, c);
+            }
+            cloth.add(Shape::mesh(mesh));
+        }
+    }
+    painter.rect_stroke(
+        rect,
+        4.,
+        Stroke::new(1., Color32::from_rgb(157, 132, 99)),
+        StrokeKind::Inside,
+    );
+}
+
+pub fn brush(
+    painter: &Painter,
+    origin: Pos2,
+    brush: Brush,
+    texture: TextureId,
+    dims: gpu::CanvasDims,
+    load: f32,
+) {
     let point = |x, y| origin + egui::vec2(x * 1.20, y);
     let polygon =
         |points: &[(f32, f32)]| points.iter().map(|&(x, y)| point(x, y)).collect::<Vec<_>>();
@@ -341,11 +397,18 @@ pub fn brush(painter: &Painter, origin: Pos2, brush: Brush, texture: TextureId, 
     }
 
     if load > 0.005 {
-        paint_on_tip(painter, &tip, brush, texture, load.clamp(0., 1.));
+        paint_on_tip(painter, &tip, brush, texture, dims, load.clamp(0., 1.));
     }
 }
 
-fn paint_on_tip(painter: &Painter, tip: &[Pos2], brush: Brush, texture: TextureId, load: f32) {
+fn paint_on_tip(
+    painter: &Painter,
+    tip: &[Pos2],
+    brush: Brush,
+    texture: TextureId,
+    dims: gpu::CanvasDims,
+    load: f32,
+) {
     let bounds = Rect::from_points(tip);
     let lanes = brush.load_lanes();
     let lane_height = bounds.height() / lanes.len() as f32;
@@ -359,12 +422,19 @@ fn paint_on_tip(painter: &Painter, tip: &[Pos2], brush: Brush, texture: TextureI
             pos2(bounds.right() - painted_width, top),
             pos2(bounds.right(), top + lane_height),
         );
-        let uv = gpu::atlas_uv([512 + lane, gpu::SIDE, 1, 1]).center();
+        let uv = gpu::atlas_uv_dims([512 + lane, dims.height, 1, 1], dims).center();
+        let [x, y, width, _] = dims.flat_load_meters();
+        let flat_uv = gpu::atlas_uv_dims([x, y + index as u32, width, 1], dims);
         let mut mesh = egui::Mesh::with_texture(texture);
         mesh.vertices
             .extend(tip.iter().map(|&point| egui::epaint::Vertex {
                 pos: center + (point - center) * 0.95,
-                uv,
+                uv: if brush == Brush::Flat {
+                    let fraction = (bounds.right() - point.x) / bounds.width();
+                    pos2(egui::lerp(flat_uv.x_range(), fraction), flat_uv.center().y)
+                } else {
+                    uv
+                },
                 color: Color32::WHITE,
             }));
         for index in 1..tip.len() as u32 - 1 {

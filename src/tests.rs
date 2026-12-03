@@ -2365,6 +2365,36 @@ fn dx12_hog_bristle_flat_split_load_turn_and_lift() {
     assert!(lanes[1].iter().all(|mass| *mass == 0.));
     assert!(lanes[2][1] > 15_000. && lanes[2][0] == 0.);
 
+    let [stain_x, stain_y, width, height] = rig.paint.dims.rag_stain();
+    let [meter_x, meter_y, meter_width, _] = rig.paint.dims.flat_load_meters();
+    let (_, wiped) = rig.state(&[
+        Command::Snapshot,
+        Command::Service(Brush::Flat, BrushService::RagWipe(0.5)),
+    ]);
+    let stains = rig
+        .paint
+        .readback_display_region(&rig.device, &rig.queue, [stain_x, stain_y, width, height])
+        .unwrap();
+    for lane in [0, 2] {
+        let remaining = values(&wiped).nth(1 + lane).unwrap();
+        assert_eq!(remaining, lanes[lane].map(|mass| mass * 0.5));
+        let paint = &stains[lane * 4..lane * 4 + 4];
+        assert!(paint[3] > 0 && paint[..3].iter().any(|&channel| channel > 0));
+    }
+    assert_eq!(&stains[4..8], &[0; 4]);
+    assert_ne!(&stains[..4], &stains[8..12]);
+    let left_meter = |rig: &Rig| {
+        rig.paint
+            .readback_display_region(&rig.device, &rig.queue, [meter_x, meter_y, meter_width, 1])
+            .unwrap()
+            .chunks_exact(4)
+            .filter(|pixel| pixel[3] > 0)
+            .count()
+    };
+    let after_wipe = left_meter(&rig);
+    rig.state(&[Command::Undo]);
+    assert!(after_wipe > 0 && left_meter(&rig) > after_wipe);
+
     let clean: RecordedEvent = serde_json::from_str(
         r#"{"type":"service","brush":"flat","action":{"kind":"clean_lane","lane":"left"}}"#,
     )

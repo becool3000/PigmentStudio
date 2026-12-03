@@ -950,6 +950,7 @@ struct Studio {
     overlay: Option<Rect>,
     rag: Option<Rect>,
     rag_gesture: Option<(Source, Pos2)>,
+    rag_stain: Option<egui::Vec2>,
     pen_waits_for_ui: bool,
     selected_dossier: Option<&'static cabinet::PigmentDef>,
     brush: Brush,
@@ -1122,6 +1123,7 @@ impl Studio {
             overlay: None,
             rag: None,
             rag_gesture: None,
+            rag_stain: None,
             pen_waits_for_ui: false,
             brush: Brush::Round,
             auto_follow: true,
@@ -1266,6 +1268,7 @@ impl Studio {
         self.reset_pen();
         self.pan_drag = None;
         self.rag_gesture = None;
+        self.rag_stain = None;
         self.replay_queue.clear();
         self.commands.clear();
         self.undo_marks.clear();
@@ -1299,6 +1302,7 @@ impl Studio {
         if !self.workbench.undo() {
             return;
         }
+        self.rag_stain = None;
         self.workbench_status.clear();
         if let Some(mark) = self.undo_marks.pop() {
             self.recording.events.truncate(mark);
@@ -1367,7 +1371,7 @@ impl Studio {
         self.workbench.sampling = false;
     }
 
-    fn wipe(&mut self) {
+    fn wipe(&mut self, direction: egui::Vec2) {
         let current = self.workbench.session.loads[self.brush.index()];
         if current <= 0.0001 {
             return;
@@ -1377,7 +1381,8 @@ impl Studio {
         self.end_stroke();
         self.snapshot();
         self.workbench.session.loads[self.brush.index()] = target;
-        let action = BrushService::Wipe(scale);
+        self.rag_stain = Some(direction.normalized());
+        let action = BrushService::RagWipe(scale);
         self.recording.events.push(RecordedEvent::Service {
             legacy_reservoir: false,
             brush: self.brush.into(),
@@ -1634,7 +1639,7 @@ impl Studio {
             if source == owner
                 && position.distance(start) >= 12. * self.window.scale_factor() as f32
             {
-                self.wipe();
+                self.wipe(position - start);
             }
         }
     }
@@ -4019,20 +4024,19 @@ impl Studio {
         } else {
             ui.horizontal(|ui| {
                 let (rag, _) = ui.allocate_exact_size(egui::vec2(72., 25.), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rag, 4., Color32::from_rgb(89, 75, 67));
-                ui.painter().text(
-                    rag.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "Wipe rag",
-                    egui::FontId::proportional(12.),
-                    Color32::WHITE,
+                workbench_art::rag(
+                    ui.painter(),
+                    rag,
+                    self.texture_id,
+                    self.paint.dims,
+                    self.rag_stain,
                 );
                 let visible = rag.intersect(ui.clip_rect());
                 if visible.is_positive() {
                     self.rag = Some(physical_rect(ui.ctx(), visible));
                 }
-                ui.label(egui::RichText::new("Swipe to wipe off 10% load.").weak());
+                ui.label("Wipe rag")
+                    .on_hover_text("Swipe to wipe off 10% load.");
             });
             if ui
                 .add_sized(
@@ -4289,6 +4293,7 @@ impl Studio {
                     egui::vec2(ui.available_width(), 12.),
                     egui::Sense::hover(),
                 );
+                ui.painter().rect_filled(meter, 2., Color32::from_gray(22));
                 ui.painter().image(
                     self.texture_id,
                     meter,
@@ -4356,6 +4361,7 @@ impl Studio {
             egui::pos2(rect.center().x - 37., rect.top() + 1.),
             brush,
             self.texture_id,
+            self.paint.dims,
             if brush == Brush::Flat { 1. } else { load },
         );
         let content_x = rect.left() + 8.;

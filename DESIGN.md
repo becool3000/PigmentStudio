@@ -21,7 +21,7 @@ Pigment Studio opens a draggable Windows splash on a separate message loop while
 - **Right workbench dock:** Pigments and painting controls sit side by side at wider sizes and switch via Paint and Pigments tabs in narrower windows. The optional Codex panel also opens on the right.
   - **Mixing palette (`512 × 256`):** Dedicated wet surface for mixing colors and sampling into up to **64 custom jars** (`Fill Jar` works from both palette and canvas).
   - **Brush rack:** Round, Flat (live Left, Middle and Right load meters, with individual dip and clean controls), Filbert, Fan, Palette Knife, and Soft Mop, plus Splatter / Sling (with 5 presets), Ink Pen, Charcoal, and Eraser.
-  - **Brush maintenance:** Wipe rag (`-10%` per swipe), Clean brush (`0%`), live pressure bar, **3D Impasto & Studio Light** controls, and **Gravity & Viscosity** controls.
+  - **Brush maintenance:** Wipe rag (`-10%` per swipe) shows the latest swipe as a stain colored by the removed paint. Clean brush (`0%`), live pressure bar, **3D Impasto & Studio Light** controls, and **Gravity & Viscosity** controls.
   - **Layers panel:** Switch between **Paint** and **Sketch** (Charcoal), toggle **Reference** visibility (`R`), and adjust layer opacities.
   - **Atelier Rack:** Scrollable rack with one or two columns for **Studio Essentials** and **Traditional Portrait** (Zorn palette: *Yellow Ochre PY43, Venetian Red PR101, Titanium White PW6, Ivory Black PBk9*, plus *Burnt Umber PBr7*), with Curator's Dossiers via **Info** and guided drills (**Get to know your blue** and **Get to know your Zorn**).
 

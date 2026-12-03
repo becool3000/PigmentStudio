@@ -118,7 +118,9 @@ impl From<BrushService> for ServiceAction {
                 clean: false,
             },
             BrushService::CleanLane(lane) => Self::CleanLane { lane },
-            BrushService::Wipe(fraction) => Self::Wipe { fraction },
+            BrushService::Wipe(fraction) | BrushService::RagWipe(fraction) => {
+                Self::Wipe { fraction }
+            }
         }
     }
 }

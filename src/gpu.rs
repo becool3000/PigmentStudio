@@ -121,6 +121,10 @@ impl CanvasDims {
         [640, self.height + 1, 64, 3]
     }
 
+    pub fn rag_stain(self) -> [u32; 4] {
+        [704, self.height + 1, 3, 1]
+    }
+
     pub fn swatch_bounds(self, slot: usize) -> [u32; 4] {
         [544 + slot as u32, self.height, 1, 1]
     }
@@ -696,6 +700,7 @@ pub enum BrushService {
     DipCustomLane(usize, BrushLane),
     DipRackLane(usize, BrushLane),
     Wipe(f32),
+    RagWipe(f32),
     CleanLane(BrushLane),
 }
 
@@ -1430,6 +1435,7 @@ impl PaintGpu {
         assert!(commands.len() <= MAX_COMMANDS);
         let mut upload = Vec::new();
         let mut preview_needed = false;
+        let mut rag_wiped = false;
         let mut placement = false;
         let mut dirty = [None; 3];
         for command in commands {
@@ -1710,9 +1716,13 @@ impl PaintGpu {
                             dab.mode[0] = 6;
                             dab.mode[3] = lane.selector();
                         }
-                        BrushService::Wipe(fraction) => {
+                        BrushService::Wipe(fraction) | BrushService::RagWipe(fraction) => {
                             dab.mode[0] = 6;
                             dab.brush[3] = fraction;
+                            if matches!(action, BrushService::RagWipe(_)) {
+                                dab.mode[2] = 1;
+                                rag_wiped = true;
+                            }
                         }
                     }
                     dab
@@ -1856,7 +1866,8 @@ impl PaintGpu {
                 .into_iter()
                 .flatten()
                 .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1]))
-                .chain((preview_needed || placement).then_some(self.dims.flat_load_meters())),
+                .chain((preview_needed || placement).then_some(self.dims.flat_load_meters()))
+                .chain(rag_wiped.then_some(self.dims.rag_stain())),
         );
         if !upload.is_empty() {
             queue.write_buffer(&self.uniforms, 0, &upload);
@@ -2410,6 +2421,7 @@ fn union(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
     ]
 }
 
+#[cfg(test)]
 pub fn atlas_uv([x, y, width, height]: [u32; 4]) -> egui::Rect {
     atlas_uv_dims([x, y, width, height], CanvasDims::default())
 }
