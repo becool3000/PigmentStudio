@@ -3687,8 +3687,7 @@ impl Studio {
         }
 
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .selectable_label(self.workbench.sampling, "Fill Jar")
+            if workbench_art::fill_jar_button(ui, self.workbench.sampling)
                 .on_hover_text(
                     "Then tap a mixed color on the canvas or palette to fill a custom jar",
                 )

@@ -1,6 +1,42 @@
 use crate::gpu::{self, Brush};
 use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId};
 
+pub fn fill_jar_button(ui: &mut egui::Ui, selected: bool) -> egui::Response {
+    let mut label = egui::text::LayoutJob::default();
+    label.append(
+        "Fill Jar",
+        18.,
+        egui::TextFormat {
+            font_id: egui::TextStyle::Button.resolve(ui.style()),
+            color: Color32::PLACEHOLDER,
+            ..Default::default()
+        },
+    );
+    let response = ui.selectable_label(selected, label);
+    if ui.is_rect_visible(response.rect) {
+        let x = response.rect.left() + ui.spacing().button_padding.x;
+        let y = response.rect.center().y - 7.;
+        let point = |dx, dy| pos2(x + dx, y + dy);
+        let color = ui
+            .style()
+            .interact_selectable(&response, selected)
+            .text_color();
+        let painter = ui.painter();
+        let edge = Stroke::new(1.1, color);
+        // The outlined glass stem meets the filled rubber bulb at the collar.
+        painter.add(Shape::closed_line(
+            [(7., 4.5), (10., 7.5), (5., 12.5), (2., 13.5), (2., 10.5)]
+                .map(|(x, y)| point(x, y))
+                .to_vec(),
+            edge,
+        ));
+        painter.line_segment([point(6., 3.5), point(11., 8.5)], edge);
+        painter.line_segment([point(9., 5.5), point(12., 2.5)], Stroke::new(3.5, color));
+        painter.circle_filled(point(12., 2.5), 1.75, color);
+    }
+    response
+}
+
 pub fn jar(painter: &Painter, rect: Rect, texture: TextureId, uv: Rect) {
     if !painter.clip_rect().intersects(rect) {
         return;
