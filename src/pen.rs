@@ -16,6 +16,8 @@ use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
+    Hover,
+    HoverLeave,
     Down,
     Move,
     Up,
@@ -39,6 +41,7 @@ type SampleKey = (u64, u32, i32, i32, u32);
 
 #[derive(Default)]
 struct Input {
+    track_hover: Cell<bool>,
     surfaces: Cell<[Option<egui::Rect>; 3]>,
     overlay: Cell<Option<egui::Rect>>,
     active: Cell<Option<u32>>,
@@ -58,6 +61,14 @@ pub struct PenInput {
 }
 
 impl PenInput {
+    pub fn track_hover(&self, enabled: bool) {
+        self.input.track_hover.set(enabled);
+    }
+
+    pub fn has_contact(&self) -> bool {
+        self.input.active.get().is_some() && !self.input.ui_contact.get()
+    }
+
     pub fn attach(window: &winit::window::Window) -> Result<Self, String> {
         let handle = window.window_handle().map_err(|e| e.to_string())?;
         let RawWindowHandle::Win32(handle) = handle.as_raw() else {
@@ -168,10 +179,12 @@ unsafe extern "system" fn window_proc(
         WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => {
             let queued = !input.samples.borrow().is_empty();
             let message_contact = (wparam >> 16) as u32 & POINTER_MESSAGE_FLAG_INCONTACT != 0;
-            if unsafe { read_pointer(input, hwnd, pointer_id, message, message_contact) } {
-                if !queued && !input.samples.borrow().is_empty() {
-                    unsafe { PostMessageW(hwnd, WM_NULL, 0, 0) };
-                }
+            let handled =
+                unsafe { read_pointer(input, hwnd, pointer_id, message, message_contact) };
+            if !queued && !input.samples.borrow().is_empty() {
+                unsafe { PostMessageW(hwnd, WM_NULL, 0, 0) };
+            }
+            if handled {
                 return 0;
             }
         }
@@ -179,6 +192,18 @@ unsafe extern "system" fn window_proc(
             end_contact(input, None);
             unsafe {
                 PostMessageW(hwnd, WM_NULL, 0, 0);
+            }
+        }
+        WM_POINTERLEAVE if input.track_hover.get() => {
+            let mut pen = MaybeUninit::uninit();
+            if unsafe { GetPointerPenInfo(pointer_id, pen.as_mut_ptr()) } != 0 {
+                input.samples.borrow_mut().push(PenSample {
+                    position: [0.; 2],
+                    pressure: 0.,
+                    timestamp_ms: 0,
+                    phase: Phase::HoverLeave,
+                });
+                unsafe { PostMessageW(hwnd, WM_NULL, 0, 0) };
             }
         }
         WM_KILLFOCUS | WM_CANCELMODE => {
@@ -301,6 +326,13 @@ fn end_contact(input: &Input, release: Option<(egui::Pos2, u32)>) {
             timestamp_ms,
             phase: ui_phase(phase, was_ui),
         });
+    } else if let Some((point, timestamp_ms)) = release.filter(|_| input.track_hover.get()) {
+        input.samples.borrow_mut().push(PenSample {
+            position: [point.x, point.y],
+            pressure: 0.,
+            timestamp_ms,
+            phase: Phase::Hover,
+        });
     }
 }
 
@@ -313,10 +345,26 @@ unsafe fn read_pointer(
 ) -> bool {
     let active = input.active.get() == Some(id);
     if message != WM_POINTERDOWN && !active {
-        if input.trace_enabled {
+        if input.track_hover.get() || input.trace_enabled {
             let mut hover = MaybeUninit::uninit();
             if unsafe { GetPointerPenInfo(id, hover.as_mut_ptr()) } != 0 {
                 let hover = unsafe { hover.assume_init() };
+                let flags = hover.pointerInfo.pointerFlags;
+                if input.track_hover.get()
+                    && message == WM_POINTERUPDATE
+                    && !message_contact
+                    && flags & (POINTER_FLAG_INCONTACT | POINTER_FLAG_CANCELED) == 0
+                    && flags & POINTER_FLAG_INRANGE != 0
+                {
+                    if let Some(pos) = client_position(hwnd, hover.pointerInfo.ptPixelLocation) {
+                        input.samples.borrow_mut().push(PenSample {
+                            position: [pos.x, pos.y],
+                            pressure: 0.,
+                            timestamp_ms: hover.pointerInfo.dwTime,
+                            phase: Phase::Hover,
+                        });
+                    }
+                }
                 trace(input, format_args!(
                     "unowned pen msg={message:#x} id={id} flags={:#x} message_contact={message_contact} pressure={} mask={:#x}",
                     hover.pointerInfo.pointerFlags, hover.pressure, hover.penMask

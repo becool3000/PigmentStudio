@@ -18,9 +18,9 @@ Pigment Studio opens a draggable Windows splash on a separate message loop while
 The native title bar uses Pigment Studio's two-stroke mark.
 
 - **Menu bar & Top toolbar:** `File` (including `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (`Canvas Size…`, Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
-- **Left canvas viewport:** Pan (right-drag) and zoom (scroll wheel anchored at cursor), faint spinning brush-size dots (`[` / `]` resize), optional **⚡ FPS** performance HUD, and pinned diagnostic notes (`N`).
+- **Left canvas viewport:** Pan with Shift and pen hover, Shift and mouse drag, or right-drag. Scroll to zoom at the cursor. The FPS overlay starts off and can be enabled from the toolbar or View menu.
 - **Dry canvas:** After **Dry** or `Ctrl+D`, a brief confirmation appears at the canvas edge. **Undo Dry canvas** restores the previous paint state when drying is the latest undo step.
-- **Right workbench dock:** Pigments and painting controls sit side by side at wider sizes and switch via Paint and Pigments tabs in narrower windows. The optional Codex panel also opens on the right.
+- **Right workbench dock:** Space toggles the painting and pigment dock. Pigments and painting controls sit side by side at wider sizes and switch via Paint and Pigments tabs in narrower windows. The optional Codex panel also opens on the right.
   - **Paint column order:** Mixing palette, brush maintenance, then the brush rack and settings. The whole column can scroll in short windows.
   - **Mixing palette (`512 × 256`):** Dedicated wet surface for mixing colors and sampling into up to **64 custom jars**. The eyedropper on `Fill Jar` identifies the sampling control for both palette and canvas. In a narrow window, sampling opens Pigments and scrolls the new jar into view.
   - **Brush rack:** Round, Flat (live Left, Middle and Right load meters, with individual dip and clean controls), Filbert, Fan, Palette Knife, and Soft Mop, plus Splatter / Sling (with 5 presets), Ink Pen, Charcoal, and Eraser.

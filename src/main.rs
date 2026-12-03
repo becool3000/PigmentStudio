@@ -613,9 +613,21 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(false) => {
                 studio.pan_drag = None;
+                studio.shift_mouse_pan = false;
+                studio.shift_pan = false;
                 studio.reset_pen();
                 studio.end_stroke();
                 studio.cursor = None;
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                let state = modifiers.state();
+                let shift = state.shift_key()
+                    && !state.control_key()
+                    && !state.alt_key()
+                    && !state.super_key()
+                    && !studio.egui_state.egui_ctx().wants_keyboard_input();
+                studio.set_shift_pan(shift);
+                redraw = true;
             }
             WindowEvent::CursorMoved { position, .. } => {
                 studio.cursor = Some(egui::pos2(position.x as f32, position.y as f32));
@@ -630,6 +642,8 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorLeft { .. } => {
                 studio.pan_drag = None;
+                studio.shift_mouse_pan = false;
+                studio.pen_pan_last = None;
                 if studio
                     .rag_gesture
                     .is_some_and(|(source, _)| source == Source::Mouse)
@@ -689,13 +703,22 @@ impl ApplicationHandler for App {
                 }
                 if state == ElementState::Pressed {
                     if let Some(pos) = studio.cursor {
-                        studio.start_stroke(
-                            Source::Mouse,
-                            pos,
-                            studio.mouse_pressure(),
-                            studio.elapsed(),
-                        );
+                        if studio.shift_pan && studio.over_viewport(pos) {
+                            studio.end_stroke();
+                            studio.shift_mouse_pan = true;
+                            studio.pan_drag = Some(pos);
+                        } else {
+                            studio.start_stroke(
+                                Source::Mouse,
+                                pos,
+                                studio.mouse_pressure(),
+                                studio.elapsed(),
+                            );
+                        }
                     }
+                } else if studio.shift_mouse_pan {
+                    studio.shift_mouse_pan = false;
+                    studio.pan_drag = None;
                 } else if studio
                     .stroke
                     .as_ref()
@@ -959,6 +982,10 @@ struct Studio {
     viewport: Option<Rect>,
     view: CanvasView,
     pan_drag: Option<Pos2>,
+    shift_pan: bool,
+    shift_mouse_pan: bool,
+    pen_pan_last: Option<Pos2>,
+    pen_pan_requires_lift: bool,
     cursor: Option<Pos2>,
     paint_cursor: Option<winit::window::CustomCursor>,
     stroke: Option<Stroke>,
@@ -1009,6 +1036,7 @@ struct Studio {
     show_about: bool,
     show_canvas_size: bool,
     show_fps_hud: bool,
+    workbench_visible: bool,
     paint_ms_ema: f32,
     show_spinning_cursor: bool,
     cursor_spin_phase: f32,
@@ -1134,6 +1162,10 @@ impl Studio {
             viewport: None,
             view: CanvasView::default(),
             pan_drag: None,
+            shift_pan: false,
+            shift_mouse_pan: false,
+            pen_pan_last: None,
+            pen_pan_requires_lift: false,
             cursor: None,
             paint_cursor: None,
             stroke: None,
@@ -1181,7 +1213,8 @@ impl Studio {
             show_shortcuts: false,
             show_about: false,
             show_canvas_size: false,
-            show_fps_hud: true,
+            show_fps_hud: false,
+            workbench_visible: true,
             paint_ms_ema: 2.0,
             show_spinning_cursor: true,
             cursor_spin_phase: 0.0,
@@ -1240,7 +1273,7 @@ impl Studio {
     }
 
     fn zoom_at(&mut self, cursor: Pos2, steps: f32) {
-        if steps == 0. || self.pan_drag.is_some() {
+        if steps == 0. || self.pan_drag.is_some() || self.pen_pan_last.is_some() {
             return;
         }
         if let Some(viewport) = self.viewport {
@@ -1814,6 +1847,38 @@ impl Studio {
         );
     }
 
+    fn set_shift_pan(&mut self, enabled: bool) {
+        if self.shift_pan == enabled {
+            return;
+        }
+        if enabled {
+            if self
+                .stroke
+                .as_ref()
+                .is_some_and(|stroke| stroke.surface == Surface::Canvas)
+            {
+                self.end_stroke();
+            }
+        } else if self.shift_mouse_pan {
+            self.pan_drag = None;
+            self.shift_mouse_pan = false;
+        }
+        self.shift_pan = enabled;
+        self.pen_pan_last = None;
+        self.pen_pan_requires_lift |= self.pen.has_contact();
+        self.pen.track_hover(enabled || self.pen_pan_requires_lift);
+    }
+
+    fn pan_with_pen(&mut self, position: Pos2) {
+        if self.over_viewport(position) && self.pan_drag.is_none() {
+            if let Some(previous) = self.pen_pan_last.replace(position) {
+                self.pan_by(position - previous);
+            }
+        } else {
+            self.pen_pan_last = None;
+        }
+    }
+
     fn drain_pen(&mut self) -> bool {
         if self.restoring_undo {
             self.pen.reset_contact();
@@ -1827,6 +1892,15 @@ impl Studio {
             let [x, y] = sample.position;
             let pos = egui::pos2(x, y);
             match sample.phase {
+                Phase::Hover => {
+                    self.cursor = Some(pos);
+                    self.pen_pan_requires_lift = false;
+                    self.pen.track_hover(self.shift_pan);
+                    if self.shift_pan {
+                        self.pan_with_pen(pos);
+                    }
+                }
+                Phase::HoverLeave => self.pen_pan_last = None,
                 Phase::UiDown | Phase::UiMove | Phase::UiUp | Phase::UiCancel => {
                     let point = if sample.phase == Phase::UiCancel {
                         egui::pos2(-100_000., -100_000.)
@@ -1846,6 +1920,8 @@ impl Studio {
                     self.pen
                         .trace(format_args!("UI {:?} point={point:?}", sample.phase));
                     if sample.phase == Phase::UiUp {
+                        self.pen_pan_requires_lift = false;
+                        self.pen.track_hover(self.shift_pan);
                         // Apply this widget release before a rapid pen-down on canvas.
                         self.pen_waits_for_ui = true;
                         self.pen.defer(&samples[index + 1..]);
@@ -1854,20 +1930,40 @@ impl Studio {
                 }
                 Phase::Down => {
                     self.cursor = Some(pos);
+                    if self.shift_pan && self.over_viewport(pos) {
+                        self.pen_pan_requires_lift = true;
+                        self.pan_with_pen(pos);
+                        continue;
+                    }
+                    if self.pen_pan_requires_lift {
+                        continue;
+                    }
                     self.start_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms);
                 }
                 Phase::Move => {
                     self.cursor = Some(pos);
+                    if self.pen_pan_requires_lift {
+                        if self.shift_pan {
+                            self.pan_with_pen(pos);
+                        }
+                        continue;
+                    }
                     self.move_stroke(Source::Pen, pos, sample.pressure, sample.timestamp_ms);
                 }
                 Phase::Up => {
                     self.cursor = Some(pos);
+                    self.pen_pan_requires_lift = false;
+                    self.pen.track_hover(self.shift_pan);
                     self.wipe_gesture(Source::Pen, pos);
                     self.end_pen_stroke();
                 }
-                Phase::Cancel => self.end_pen_stroke(),
+                Phase::Cancel => {
+                    self.pen_pan_last = None;
+                    self.end_pen_stroke();
+                }
                 Phase::MouseCaptureLost => {
                     self.pan_drag = None;
+                    self.shift_mouse_pan = false;
                     if self
                         .rag_gesture
                         .is_some_and(|(source, _)| source == Source::Mouse)
@@ -1889,6 +1985,9 @@ impl Studio {
 
     fn reset_pen(&mut self) {
         self.pen_waits_for_ui = false;
+        self.pen_pan_last = None;
+        self.pen_pan_requires_lift = false;
+        self.pen.track_hover(self.shift_pan);
         self.pen.reset_contact();
     }
 
@@ -2692,6 +2791,30 @@ impl Studio {
             });
             return;
         }
+        if !ctx.wants_keyboard_input()
+            && ctx.input_mut(|input| {
+                let mut toggle = false;
+                input.events.retain(|event| {
+                    if let egui::Event::Key {
+                        key: egui::Key::Space,
+                        pressed: true,
+                        repeat,
+                        modifiers,
+                        ..
+                    } = event
+                    {
+                        if *modifiers == egui::Modifiers::NONE {
+                            toggle |= !repeat;
+                            return false;
+                        }
+                    }
+                    true
+                });
+                toggle
+            })
+        {
+            self.workbench_visible = !self.workbench_visible;
+        }
         let prev_lighting = self.workbench.lighting;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
@@ -3329,7 +3452,9 @@ impl Studio {
                                 ("F12", "Quick diagnostic dump at cursor"),
                                 ("Ctrl+0 / Ctrl+= / Ctrl+-", "Fit / Zoom In / Zoom Out"),
                                 ("[ / ]", "Decrease / Increase brush size"),
+                                ("Shift + pen hover / Shift + drag", "Pan canvas"),
                                 ("Right-drag / Scroll", "Pan / Zoom canvas"),
+                                ("Space", "Show or hide the right workbench dock"),
                             ] {
                                 ui.strong(key);
                                 ui.label(desc);
@@ -3364,16 +3489,18 @@ impl Studio {
                 .width_range(205.0..=340.0)
                 .show(ctx, |ui| self.codex_chat_ui(ui));
         }
-        let dock_width = workbench_width(ctx.available_rect().width());
-        egui::SidePanel::right("workbench")
-            .resizable(false)
-            .exact_width(dock_width)
-            .show(ctx, |ui| {
-                if self.agent_attachment.is_some() {
-                    ui.disable();
-                }
-                self.workbench_ui(ui);
-            });
+        if self.workbench_visible {
+            let dock_width = workbench_width(ctx.available_rect().width());
+            egui::SidePanel::right("workbench")
+                .resizable(false)
+                .exact_width(dock_width)
+                .show(ctx, |ui| {
+                    if self.agent_attachment.is_some() {
+                        ui.disable();
+                    }
+                    self.workbench_ui(ui);
+                });
+        }
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(studio_style::INK).inner_margin(8))
@@ -3409,7 +3536,7 @@ impl Studio {
                     ctx.pointer_latest_pos()
                         .or_else(|| self.cursor.map(|p| (p.to_vec2() / scale).to_pos2()))
                 };
-                if self.pan_drag.is_some() {
+                if self.pan_drag.is_some() || self.pen_pan_last.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
