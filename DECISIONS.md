@@ -10,6 +10,7 @@
 | Accepted | Use live GPU reservoir meters for Flat and switch off shared Auto Flow when editing one lane. | The rack shows each lane's actual paint color and amount, and manual split loads keep their separate colors while painting. |
 | Accepted | Mailbox presentation mode for `wgpu` surface. | Delivers the latest completed frame without building a FIFO display queue when pen events arrive faster than monitor refresh. |
 | Accepted | 8-level session snapshot ring buffer for Undo. | Restores both GPU atlas state and CPU session state (swatches, brush rinse state) within bounded memory. |
+| Accepted | Name the local drying snapshot and confirm drying at the canvas edge. | Artists can see when the underlayer is ready for glazing and identify the drying step before undoing it. |
 | Accepted | Dynamic ink pooling and dripping simulation via compute dispatch. | Dwells at high pressure trigger fluid gravity flow down the canvas until drying conditions are met. |
 | Accepted for prototype | Use `egui` for workbench chrome and docking. | Lightweight, immediate-mode UI that integrates cleanly with `wgpu` and renders custom texture views directly. |
 | Accepted | Group the pigment rack and painting controls on the right of the canvas. | Keep paint selection and tool changes within reach on one side, with Paint and Pigments tabs for smaller windows. |

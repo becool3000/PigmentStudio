@@ -893,8 +893,17 @@ impl ApplicationHandler for App {
             || gravity_animating
             || studio.stroke.is_some()
             || !studio.commands.is_empty();
+        if studio
+            .dry_notice_until
+            .is_some_and(|deadline| deadline <= now)
+        {
+            studio.dry_notice_until = None;
+            studio.window.request_redraw();
+        }
         event_loop.set_control_flow(if polling {
             ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(8))
+        } else if let Some(deadline) = studio.dry_notice_until {
+            ControlFlow::WaitUntil(deadline)
         } else {
             ControlFlow::Wait
         });
@@ -924,6 +933,13 @@ type CaptureCompletion = (
     Receiver<Result<Vec<u8>, String>>,
     std::sync::mpsc::SyncSender<Result<Vec<u8>, String>>,
 );
+
+const DRY_CANVAS_LABEL: &str = "Dry canvas";
+
+struct UndoMark {
+    event_count: usize,
+    label: Option<&'static str>,
+}
 
 struct Studio {
     // The subclass is removed before this type releases its window handles.
@@ -1006,7 +1022,8 @@ struct Studio {
     replay_queue: VecDeque<Command>,
     recording: Recording,
     active_stroke_samples: Vec<RecordedSample>,
-    undo_marks: Vec<usize>,
+    undo_marks: Vec<UndoMark>,
+    dry_notice_until: Option<Instant>,
     gpu_undo_depth: usize,
     restoring_undo: bool,
     current_project: Option<PathBuf>,
@@ -1177,6 +1194,7 @@ impl Studio {
             recording,
             active_stroke_samples: Vec::new(),
             undo_marks: Vec::new(),
+            dry_notice_until: None,
             gpu_undo_depth: 0,
             restoring_undo: false,
             current_project: None,
@@ -1272,6 +1290,7 @@ impl Studio {
         self.replay_queue.clear();
         self.commands.clear();
         self.undo_marks.clear();
+        self.dry_notice_until = None;
         self.workbench.history.clear();
         self.gpu_undo_depth = 0;
         self.restoring_undo = false;
@@ -1281,15 +1300,29 @@ impl Studio {
     }
 
     fn snapshot(&mut self) {
+        self.snapshot_with_label(None);
+    }
+
+    fn snapshot_with_label(&mut self, label: Option<&'static str>) {
         let limit = self.paint.dims.max_history();
         if self.undo_marks.len() == limit {
             self.undo_marks.remove(0);
             self.workbench.history.pop_front();
         }
-        self.undo_marks.push(self.recording.events.len());
+        self.undo_marks.push(UndoMark {
+            event_count: self.recording.events.len(),
+            label,
+        });
         self.gpu_undo_depth = (self.gpu_undo_depth + 1).min(limit);
         self.workbench.snapshot();
         self.commands.push(Command::Snapshot);
+    }
+
+    fn undo_label(&self) -> String {
+        match self.undo_marks.last().and_then(|mark| mark.label) {
+            Some(label) => format!("Undo {label}"),
+            None => format!("Undo ({})", self.gpu_undo_depth),
+        }
     }
 
     fn perform_undo(&mut self) {
@@ -1305,7 +1338,10 @@ impl Studio {
         self.rag_stain = None;
         self.workbench_status.clear();
         if let Some(mark) = self.undo_marks.pop() {
-            self.recording.events.truncate(mark);
+            self.recording.events.truncate(mark.event_count);
+            if mark.label == Some(DRY_CANVAS_LABEL) {
+                self.dry_notice_until = None;
+            }
         }
         self.gpu_undo_depth -= 1;
         self.commands.push(Command::Undo);
@@ -1894,9 +1930,11 @@ impl Studio {
 
     fn dry_canvas(&mut self) {
         self.end_stroke();
-        self.snapshot();
+        self.snapshot_with_label(Some(DRY_CANVAS_LABEL));
         self.recording.events.push(RecordedEvent::DryCanvas);
         self.commands.push(Command::DryCanvas);
+        self.dry_notice_until = Some(Instant::now() + Duration::from_secs(3));
+        self.window.request_redraw();
         audio::play(audio::Sound::BrassClick);
     }
 
@@ -2940,7 +2978,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Edit", |ui| {
-                    let undo_label = format!("Undo ({})\tCtrl+Z", self.gpu_undo_depth);
+                    let undo_label = format!("{}\tCtrl+Z", self.undo_label());
                     if ui
                         .add_enabled(can_undo, egui::Button::new(undo_label))
                         .clicked()
@@ -3198,7 +3236,7 @@ impl Studio {
                 if ui
                     .add_enabled(
                         can_undo,
-                        egui::Button::new(format!("Undo ({})", self.gpu_undo_depth)),
+                        egui::Button::new(self.undo_label()),
                     )
                     .on_hover_text("Undo an available GPU snapshot (Ctrl+Z)")
                     .clicked()
@@ -3207,7 +3245,7 @@ impl Studio {
                 }
                 if ui
                     .button("Dry")
-                    .on_hover_text("Cure wet paint into a permanent dry underlayer (Ctrl+D)")
+                    .on_hover_text("Set the wet paint as a dry underlayer (Ctrl+D)")
                     .clicked()
                 {
                     self.dry_canvas();
@@ -3577,6 +3615,9 @@ impl Studio {
                         egui::StrokeKind::Inside,
                     );
                     painter.galley(pos + egui::vec2(9.0, 5.0), galley, Color32::WHITE);
+                }
+                if self.dry_notice_until.is_some() {
+                    self.draw_dry_notice(ui, room, canvas);
                 }
                 self.canvas = Some(physical);
             });
@@ -5046,6 +5087,30 @@ impl Studio {
             self.workbench.zorn_exercise = open;
         }
     }
+    fn draw_dry_notice(&self, ui: &egui::Ui, room: Rect, canvas: Rect) {
+        let painter = ui.painter().with_clip_rect(room);
+        let text = painter.layout_no_wrap(
+            "Canvas dry · Ready to glaze".into(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            studio_style::TEXT,
+        );
+        let padding = egui::vec2(10., 5.);
+        let size = text.size() + padding * 2.;
+        let visible = canvas.intersect(room);
+        let x = (visible.center().x - size.x * 0.5)
+            .clamp(room.left(), (room.right() - size.x).max(room.left()));
+        let y = (visible.bottom() + 8.).min(room.bottom() - size.y - 8.);
+        let pill = Rect::from_min_size(egui::pos2(x, y.max(room.top())), size);
+        painter.rect(
+            pill,
+            5.,
+            studio_style::PANEL,
+            egui::Stroke::new(1., studio_style::BRONZE),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(pill.min + padding, text, studio_style::TEXT);
+    }
+
     fn redraw(&mut self, measure: bool) -> Result<Option<benchmark::FrameTiming>, String> {
         if !self.drawable {
             return Ok(None);
