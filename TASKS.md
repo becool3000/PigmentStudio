@@ -14,6 +14,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Show a paint stain on the wipe rag and the remaining paint on the brush tip after a swipe.
 - [x] Add an eyedropper icon to the Fill Jar sampling button.
 - [x] Confirm drying at the canvas edge and name its undo step.
+- [x] Pin size and brush cleaning controls and reveal newly filled jars in the narrow layout.
+- Workbench validation: checked the pinned controls in Paint, Pigments, and Ink Pen. Sampling a red palette swatch opened Pigments with the new red jar visible. The DX12 jar test passed and the final 120 Hz benchmark measured 7.59 ms p95.
 - Dry validation: the confirmation cleared after three seconds in the release workbench, and Undo kept its drying label until invoked. The DX12 layer separation and undo test passed. The 120 Hz benchmark measured 3.62 ms p95.
 - Rag validation: DX12 verified split stain colors, proportional wipe, and load-preview restoration on Undo. A mouse swipe in the release workbench left a red stain and reduced the Round load from 25% to 15%. The Flat 120 Hz benchmark measured 7.50 ms p95.
 - Split-load validation: DX12 verified lane isolation and Undo. The suite passed 67 tests in parallel and the five DX12 memory failures passed in a sequential retry. The release Flat 120 Hz benchmark measured 8.43 ms p95 against 8.87 ms on the preceding build.

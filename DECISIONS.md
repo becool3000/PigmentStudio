@@ -14,6 +14,7 @@
 | Accepted | Dynamic ink pooling and dripping simulation via compute dispatch. | Dwells at high pressure trigger fluid gravity flow down the canvas until drying conditions are met. |
 | Accepted for prototype | Use `egui` for workbench chrome and docking. | Lightweight, immediate-mode UI that integrates cleanly with `wgpu` and renders custom texture views directly. |
 | Accepted | Group the pigment rack and painting controls on the right of the canvas. | Keep paint selection and tool changes within reach on one side, with Paint and Pigments tabs for smaller windows. |
+| Accepted | Pin size and brush cleaning above the scrolling workbench controls. | Keeps these controls within reach as tool settings change. Filling a jar in the tabbed layout reveals the new jar on the Pigments tab. |
 | Accepted for prototype | Approximate paint curves with 6 foundational artist pigments. | Compact artist-grade starter palette covers the spectral range and powers core color theory drills. |
 | Accepted | Suppress terminal window with `#![cfg_attr(not(test), windows_subsystem = "windows")]` and attach parent console for benchmark. | Native Windows GUI presentation without an extra command prompt window while preserving CLI console output for `--benchmark`. |
 | Accepted | 4-dip (25% step) brush capacity with tip-inward reservoir visual. | Reflects physical paint dipping (tip coats first, creeps inward to ferrule at 100%), with 184,000 max load providing multi-stroke, long-distance painting runs. |

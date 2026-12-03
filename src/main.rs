@@ -974,6 +974,7 @@ struct Studio {
     flat_dip_lane: Option<gpu::BrushLane>,
     workbench: workbench::Workbench,
     compact_pigments: bool,
+    reveal_jar: Option<usize>,
     placement_pending: bool,
     placement_result: Option<Receiver<Option<bool>>>,
     workbench_status: String,
@@ -1147,6 +1148,7 @@ impl Studio {
             flat_dip_lane: None,
             workbench,
             compact_pigments: false,
+            reveal_jar: None,
             placement_pending: false,
             placement_result: None,
             workbench_status: String::new(),
@@ -1287,6 +1289,7 @@ impl Studio {
         self.pan_drag = None;
         self.rag_gesture = None;
         self.rag_stain = None;
+        self.reveal_jar = None;
         self.replay_queue.clear();
         self.commands.clear();
         self.undo_marks.clear();
@@ -1336,6 +1339,7 @@ impl Studio {
             return;
         }
         self.rag_stain = None;
+        self.reveal_jar = None;
         self.workbench_status.clear();
         if let Some(mark) = self.undo_marks.pop() {
             self.recording.events.truncate(mark.event_count);
@@ -1475,6 +1479,39 @@ impl Studio {
         }
     }
 
+    fn fill_jar_at(&mut self, surface: Surface, point: Pos2) {
+        self.workbench.sampling = false;
+        let Some(slot) = self
+            .workbench
+            .session
+            .jars
+            .iter()
+            .position(|occupied| !*occupied)
+        else {
+            self.workbench_status =
+                "Custom jar shelf full (64 jars). Empty a jar to make room.".into();
+            return;
+        };
+        let [x, y] = [point.x as u32, point.y as u32];
+        self.snapshot();
+        self.workbench.session.jars[slot] = true;
+        self.recording.events.push(RecordedEvent::SaveSwatch {
+            slot,
+            surface: surface.into(),
+            x,
+            y,
+        });
+        self.commands
+            .push(Command::SaveSwatch(slot, surface, [x, y]));
+        self.reveal_jar = Some(slot);
+        let source = match surface {
+            Surface::Palette => "palette mixture",
+            Surface::Canvas => "canvas color",
+        };
+        self.workbench_status = format!("Filled Jar {} with {source}.", slot + 1);
+        audio::play(audio::Sound::JarClack);
+    }
+
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
         if self.agent_attachment.is_some() {
             return;
@@ -1505,34 +1542,7 @@ impl Studio {
                 return;
             }
             if self.workbench.sampling {
-                self.workbench.sampling = false;
-                if let Some(slot) = self
-                    .workbench
-                    .session
-                    .jars
-                    .iter()
-                    .position(|occupied| !*occupied)
-                {
-                    self.snapshot();
-                    self.workbench.session.jars[slot] = true;
-                    self.recording.events.push(RecordedEvent::SaveSwatch {
-                        slot,
-                        surface: recording::SurfaceKind::Palette,
-                        x: point.x as u32,
-                        y: point.y as u32,
-                    });
-                    self.commands.push(Command::SaveSwatch(
-                        slot,
-                        Surface::Palette,
-                        [point.x as u32, point.y as u32],
-                    ));
-                    self.workbench_status =
-                        format!("Filled Jar {} with palette mixture.", slot + 1);
-                    audio::play(audio::Sound::JarClack);
-                } else {
-                    self.workbench_status =
-                        "Custom jar shelf full (64 jars). Empty a jar to make room.".into();
-                }
+                self.fill_jar_at(Surface::Palette, point);
                 return;
             }
             if self.ink_selected {
@@ -1553,33 +1563,7 @@ impl Studio {
                 return;
             }
             if self.workbench.sampling {
-                self.workbench.sampling = false;
-                if let Some(slot) = self
-                    .workbench
-                    .session
-                    .jars
-                    .iter()
-                    .position(|occupied| !*occupied)
-                {
-                    self.snapshot();
-                    self.workbench.session.jars[slot] = true;
-                    self.recording.events.push(RecordedEvent::SaveSwatch {
-                        slot,
-                        surface: recording::SurfaceKind::Canvas,
-                        x: point.x as u32,
-                        y: point.y as u32,
-                    });
-                    self.commands.push(Command::SaveSwatch(
-                        slot,
-                        Surface::Canvas,
-                        [point.x as u32, point.y as u32],
-                    ));
-                    self.workbench_status = format!("Filled Jar {} with canvas color.", slot + 1);
-                    audio::play(audio::Sound::JarClack);
-                } else {
-                    self.workbench_status =
-                        "Custom jar shelf full (64 jars). Empty a jar to make room.".into();
-                }
+                self.fill_jar_at(Surface::Canvas, point);
                 return;
             }
             (Surface::Canvas, point)
@@ -3641,16 +3625,22 @@ impl Studio {
 
     fn workbench_ui(&mut self, ui: &mut egui::Ui) {
         if ui.available_width() >= 495. {
+            self.reveal_jar = None;
             ui.columns(2, |columns| {
                 self.pigment_dock_ui(&mut columns[0]);
+                studio_style::section().show(&mut columns[1], |ui| self.brush_essentials_ui(ui));
                 self.paint_dock_ui(&mut columns[1]);
             });
         } else {
+            if self.reveal_jar.is_some() {
+                self.compact_pigments = true;
+            }
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.compact_pigments, false, "Paint");
                 ui.selectable_value(&mut self.compact_pigments, true, "Pigments");
             });
             ui.separator();
+            studio_style::section().show(ui, |ui| self.brush_essentials_ui(ui));
             if self.compact_pigments {
                 self.pigment_dock_ui(ui);
             } else {
@@ -3850,6 +3840,7 @@ impl Studio {
     }
 
     fn custom_jars_ui(&mut self, ui: &mut egui::Ui) {
+        let reveal_jar = self.reveal_jar.take();
         ui.separator();
         ui.strong("Custom jars");
         let custom_count = self.workbench.session.jars.iter().filter(|&&o| o).count();
@@ -3866,7 +3857,7 @@ impl Studio {
                 if !occupied {
                     continue;
                 }
-                ui.horizontal(|ui| {
+                let row = ui.horizontal(|ui| {
                     let (jar, icon) =
                         ui.allocate_exact_size(egui::vec2(27., 24.), egui::Sense::click());
                     workbench_art::jar(
@@ -3898,6 +3889,9 @@ impl Studio {
                         self.workbench_status = format!("Emptied {name}.");
                     }
                 });
+                if reveal_jar == Some(slot) {
+                    row.response.scroll_to_me(None);
+                }
             }
         }
     }
@@ -3969,14 +3963,10 @@ impl Studio {
                 self.charcoal_erase = true;
             }
         });
-        if self.paint.layers.active == gpu::ActiveLayer::Sketch {
-            ui.add(
-                egui::Slider::new(&mut self.charcoal_size, 2.0..=64.0)
-                    .text("Charcoal Size")
-                    .suffix(" px")
-                    .integer(),
-            );
-        } else if self.splatter_selected {
+        if self.paint.layers.active == gpu::ActiveLayer::Paint
+            && self.splatter_selected
+            && !self.ink_selected
+        {
             ui.group(|ui| {
                 ui.strong("🎨 Pollock Splatter / Sling");
                 let active_preset = self.splatter.matching_preset();
@@ -4004,12 +3994,6 @@ impl Studio {
                 )
                 .on_hover_text("How far fast flicks & whips fling paint ahead of the cursor");
                 ui.add(
-                    egui::Slider::new(&mut self.splatter.droplet_size, 4.0..=128.0)
-                        .text("Droplet Size")
-                        .suffix(" px")
-                        .integer(),
-                );
-                ui.add(
                     egui::Slider::new(&mut self.splatter.spray_density, 0.2..=2.0)
                         .text("Spray Density"),
                 );
@@ -4021,16 +4005,6 @@ impl Studio {
                         .on_hover_text("Let splattered paint run & drip in real time");
                 });
             });
-        } else if !self.ink_selected {
-            ui.add(
-                egui::Slider::new(
-                    &mut self.workbench.sizes[self.brush.size_index()],
-                    4.0..=300.0,
-                )
-                .text("Size")
-                .suffix(" px")
-                .integer(),
-            );
         }
         if self.paint.layers.active == gpu::ActiveLayer::Paint
             && !self.ink_selected
@@ -4061,7 +4035,37 @@ impl Studio {
             ui.label("Sketching on Sketch Layer (charcoal & eraser).");
         } else if self.ink_selected {
             ui.label("Press and pause to make ink drip.");
-        } else {
+        }
+    }
+
+    fn brush_essentials_ui(&mut self, ui: &mut egui::Ui) {
+        let sketch = self.paint.layers.active == gpu::ActiveLayer::Sketch;
+        let ink = !sketch && self.ink_selected;
+        ui.horizontal(|ui| {
+            let row_height = ui.spacing().interact_size.y + ui.spacing().button_padding.y * 2.;
+            ui.set_min_height(row_height);
+            ui.label("Size");
+            if ink {
+                ui.add_sized(
+                    egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                    egui::Label::new(egui::RichText::new("Pressure controlled").weak()),
+                );
+            } else {
+                let (size, range) = if sketch {
+                    (&mut self.charcoal_size, 2.0..=64.0)
+                } else if self.splatter_selected {
+                    (&mut self.splatter.droplet_size, 4.0..=128.0)
+                } else {
+                    (
+                        &mut self.workbench.sizes[self.brush.size_index()],
+                        4.0..=300.0,
+                    )
+                };
+                ui.add(egui::Slider::new(size, range).suffix(" px").integer());
+            }
+        });
+        let can_clean = !sketch && !ink && ui.is_enabled();
+        ui.add_enabled_ui(can_clean, |ui| {
             ui.horizontal(|ui| {
                 let (rag, _) = ui.allocate_exact_size(egui::vec2(72., 25.), egui::Sense::hover());
                 workbench_art::rag(
@@ -4072,7 +4076,7 @@ impl Studio {
                     self.rag_stain,
                 );
                 let visible = rag.intersect(ui.clip_rect());
-                if visible.is_positive() {
+                if can_clean && visible.is_positive() {
                     self.rag = Some(physical_rect(ui.ctx(), visible));
                 }
                 ui.label("Wipe rag")
@@ -4088,7 +4092,7 @@ impl Studio {
             {
                 self.clean_brush();
             }
-        }
+        });
     }
 
     fn layers_ui(&mut self, ui: &mut egui::Ui) {
