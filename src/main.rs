@@ -3281,8 +3281,6 @@ impl Studio {
                     self.view = CanvasView::default();
                     self.update_canvas();
                 }
-                ui.checkbox(&mut self.show_spinning_cursor, "Spinning cursor")
-                    .on_hover_text("Show the spinning brush-size dots on the canvas.");
                 ui.selectable_label(self.show_fps_hud, "⚡ FPS")
                     .on_hover_text("Toggle live FPS, frame time, and resolution HUD")
                     .clicked()
@@ -4041,29 +4039,43 @@ impl Studio {
     fn brush_essentials_ui(&mut self, ui: &mut egui::Ui) {
         let sketch = self.paint.layers.active == gpu::ActiveLayer::Sketch;
         let ink = !sketch && self.ink_selected;
-        ui.horizontal(|ui| {
-            let row_height = ui.spacing().interact_size.y + ui.spacing().button_padding.y * 2.;
-            ui.set_min_height(row_height);
+        let size = if ink {
+            None
+        } else if sketch {
+            Some((&mut self.charcoal_size, 2.0..=64.0))
+        } else if self.splatter_selected {
+            Some((&mut self.splatter.droplet_size, 4.0..=128.0))
+        } else {
+            Some((
+                &mut self.workbench.sizes[self.brush.size_index()],
+                4.0..=300.0,
+            ))
+        };
+        let size_ui = |ui: &mut egui::Ui| {
             ui.label("Size");
-            if ink {
-                ui.add_sized(
-                    egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
-                    egui::Label::new(egui::RichText::new("Pressure controlled").weak()),
-                );
-            } else {
-                let (size, range) = if sketch {
-                    (&mut self.charcoal_size, 2.0..=64.0)
-                } else if self.splatter_selected {
-                    (&mut self.splatter.droplet_size, 4.0..=128.0)
-                } else {
-                    (
-                        &mut self.workbench.sizes[self.brush.size_index()],
-                        4.0..=300.0,
-                    )
-                };
+            if let Some((size, range)) = size {
                 ui.add(egui::Slider::new(size, range).suffix(" px").integer());
+            } else {
+                ui.weak("Pressure controlled");
             }
-        });
+        };
+        let show_spinning_cursor = &mut self.show_spinning_cursor;
+        let cursor_ui = |ui: &mut egui::Ui| {
+            ui.checkbox(show_spinning_cursor, "Spinning cursor")
+                .on_hover_text("Show the spinning brush-size dots on the canvas.");
+        };
+        let row_height = ui.spacing().interact_size.y + ui.spacing().button_padding.y * 2.;
+        if ui.available_width() >= 304. {
+            egui::containers::Sides::new()
+                .height(row_height)
+                .show(ui, size_ui, cursor_ui);
+        } else {
+            ui.horizontal(|ui| {
+                ui.set_min_height(row_height);
+                size_ui(ui);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), cursor_ui);
+        }
         let can_clean = !sketch && !ink && ui.is_enabled();
         ui.add_enabled_ui(can_clean, |ui| {
             ui.horizontal(|ui| {
