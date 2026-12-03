@@ -424,6 +424,7 @@ impl ApplicationHandler for App {
         let placement = self.benchmark.is_none().then(WindowPlacement::load);
         let mut attributes = Window::default_attributes()
             .with_title("Pigment Studio")
+            .with_window_icon(workbench_art::window_icon())
             .with_inner_size(LogicalSize::new(1160, 840))
             .with_min_inner_size(window_placement::MIN_SIZE)
             .with_visible(false);
@@ -4074,7 +4075,7 @@ impl Studio {
                 ui.set_min_height(row_height);
                 size_ui(ui);
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), cursor_ui);
+            egui::containers::Sides::new().show(ui, |_| {}, cursor_ui);
         }
         let can_clean = !sketch && !ink && ui.is_enabled();
         ui.add_enabled_ui(can_clean, |ui| {

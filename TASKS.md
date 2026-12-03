@@ -15,6 +15,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Add an eyedropper icon to the Fill Jar sampling button.
 - [x] Confirm drying at the canvas edge and name its undo step.
 - [x] Pin size and brush cleaning controls and reveal newly filled jars in the narrow layout.
+- [x] Keep the brush rack visible when maximized and brand the Windows title bar.
+- Maximized layout validation: the palette and all six brush cards were visible in the 1920-pixel-wide workbench, and the title bar displayed the two-stroke icon. The DX12 reservoir test passed and the 120 Hz benchmark measured 9.63 ms p95.
 - Workbench validation: checked the pinned controls in Paint, Pigments, and Ink Pen. Sampling a red palette swatch opened Pigments with the new red jar visible. The DX12 jar test passed and the final 120 Hz benchmark measured 7.59 ms p95.
 - Dry validation: the confirmation cleared after three seconds in the release workbench, and Undo kept its drying label until invoked. The DX12 layer separation and undo test passed. The 120 Hz benchmark measured 3.62 ms p95.
 - Rag validation: DX12 verified split stain colors, proportional wipe, and load-preview restoration on Undo. A mouse swipe in the release workbench left a red stain and reduced the Round load from 25% to 15%. The Flat 120 Hz benchmark measured 7.50 ms p95.

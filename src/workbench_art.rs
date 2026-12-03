@@ -125,6 +125,15 @@ pub fn pigment_swatch(painter: &Painter, rect: Rect, color: Color32) {
     );
 }
 
+pub fn window_icon() -> Option<winit::window::Icon> {
+    let decoder = png::Decoder::new(&include_bytes!("assets/pigment-studio-icon.png")[..]);
+    let mut reader = decoder.read_info().ok()?;
+    let mut rgba = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut rgba).ok()?;
+    rgba.truncate(info.buffer_size());
+    winit::window::Icon::from_rgba(rgba, info.width, info.height).ok()
+}
+
 pub fn wordmark(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let (mark, _) = ui.allocate_exact_size(egui::vec2(27., 23.), egui::Sense::hover());
