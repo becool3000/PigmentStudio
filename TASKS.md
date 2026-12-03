@@ -16,6 +16,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Confirm drying at the canvas edge and name its undo step.
 - [x] Pin size and brush cleaning controls and reveal newly filled jars in the narrow layout.
 - [x] Keep the brush rack visible when maximized and brand the Windows title bar.
+- [x] Place the mixing palette above brush maintenance and the brush rack below it.
 - Maximized layout validation: the palette and all six brush cards were visible in the 1920-pixel-wide workbench, and the title bar displayed the two-stroke icon. The DX12 reservoir test passed and the 120 Hz benchmark measured 9.63 ms p95.
 - Workbench validation: checked the pinned controls in Paint, Pigments, and Ink Pen. Sampling a red palette swatch opened Pigments with the new red jar visible. The DX12 jar test passed and the final 120 Hz benchmark measured 7.59 ms p95.
 - Dry validation: the confirmation cleared after three seconds in the release workbench, and Undo kept its drying label until invoked. The DX12 layer separation and undo test passed. The 120 Hz benchmark measured 3.62 ms p95.

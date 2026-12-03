@@ -3627,7 +3627,6 @@ impl Studio {
             self.reveal_jar = None;
             ui.columns(2, |columns| {
                 self.pigment_dock_ui(&mut columns[0]);
-                studio_style::section().show(&mut columns[1], |ui| self.brush_essentials_ui(ui));
                 self.paint_dock_ui(&mut columns[1]);
             });
         } else {
@@ -3639,8 +3638,8 @@ impl Studio {
                 ui.selectable_value(&mut self.compact_pigments, true, "Pigments");
             });
             ui.separator();
-            studio_style::section().show(ui, |ui| self.brush_essentials_ui(ui));
             if self.compact_pigments {
+                studio_style::section().show(ui, |ui| self.brush_essentials_ui(ui));
                 self.pigment_dock_ui(ui);
             } else {
                 self.paint_dock_ui(ui);
@@ -3657,11 +3656,26 @@ impl Studio {
     }
 
     fn paint_dock_ui(&mut self, ui: &mut egui::Ui) {
+        // Leave room for the rack even when the window is near its minimum height.
+        let pin_palette = ui.available_height() >= ui.available_width() * 0.5 + 330.;
+        if pin_palette {
+            self.palette_and_brush_care_ui(ui);
+        }
         egui::ScrollArea::vertical()
             .id_salt("paint_dock")
             .drag_to_scroll(false)
             .auto_shrink([false, false])
-            .show(ui, |ui| self.paint_controls_ui(ui));
+            .show(ui, |ui| {
+                if !pin_palette {
+                    self.palette_and_brush_care_ui(ui);
+                }
+                self.paint_controls_ui(ui);
+            });
+    }
+
+    fn palette_and_brush_care_ui(&mut self, ui: &mut egui::Ui) {
+        studio_style::section().show(ui, |ui| self.mixing_palette_ui(ui));
+        studio_style::section().show(ui, |ui| self.brush_essentials_ui(ui));
     }
 
     fn pigment_controls_ui(&mut self, ui: &mut egui::Ui) {
@@ -3673,7 +3687,6 @@ impl Studio {
     }
 
     fn paint_controls_ui(&mut self, ui: &mut egui::Ui) {
-        studio_style::section().show(ui, |ui| self.mixing_palette_ui(ui));
         studio_style::section().show(ui, |ui| self.brush_controls_ui(ui));
         studio_style::section().show(ui, |ui| {
             self.layers_ui(ui);
