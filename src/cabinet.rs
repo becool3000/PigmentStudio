@@ -5,17 +5,19 @@
 pub enum PigmentGroup {
     Essentials,
     Portrait,
+    Landscape,
     Historic,
     Precious,
 }
 
 impl PigmentGroup {
-    pub const VISIBLE_IN_STUDIO: [Self; 2] = [Self::Essentials, Self::Portrait];
+    pub const VISIBLE_IN_STUDIO: [Self; 3] = [Self::Essentials, Self::Portrait, Self::Landscape];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Essentials => "Studio Essentials",
             Self::Portrait => "Traditional Portrait",
+            Self::Landscape => "Classic Landscape",
             Self::Historic => "Natural & Historic",
             Self::Precious => "Precious & Mythic",
         }
@@ -397,6 +399,120 @@ pub const PIGMENTS: &[PigmentDef] = &[
         absorption: [6.4, 6.0, 4.9, 3.6, 2.2, 1.2, 0.8],
         scattering: [0.42, 0.48, 0.52, 0.55, 0.52, 0.48, 0.45],
     },
+
+    // ─── CLASSIC LANDSCAPE ──────────────────────────────────
+    PigmentDef {
+        id: "cerulean_blue",
+        name: "Cerulean Blue",
+        short_name: "Cerulean",
+        group: PigmentGroup::Landscape,
+        code: "PB35 (Cobalt Stannate)",
+        price_tier: "Series 6 — ~$68 / 40ml",
+        opacity: "Semi-opaque",
+        rgb: [44, 134, 198],
+        lore: "Introduced in 1860 as cobalt stannate. Prized by plein-air landscape painters for crisp, cool atmospheric daylight skies and distant mountain haze without staining.",
+        recipe: [0.02, 0.42, 0.0, 0.44, 0.12, 0.0, 0.0, 0.0],
+        absorption: [0.22, 0.12, 0.18, 0.72, 2.8, 5.2, 6.4],
+        scattering: [2.4, 2.8, 2.9, 2.5, 1.8, 1.3, 1.1],
+    },
+    PigmentDef {
+        id: "cobalt_blue",
+        name: "Cobalt Blue",
+        short_name: "Cobalt",
+        group: PigmentGroup::Landscape,
+        code: "PB28 (Cobalt Aluminate)",
+        price_tier: "Series 6 — ~$64 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [36, 86, 196],
+        lore: "Discovered by Louis Jacques Thénard in 1802. Sits cleanly between green-leaning Phthalo and violet-leaning Ultramarine—an Impressionist staple for clear mid-sky gradients and water.",
+        recipe: [0.0, 0.30, 0.02, 0.14, 0.54, 0.0, 0.0, 0.0],
+        absorption: [0.12, 0.10, 0.42, 2.2, 4.6, 4.1, 2.8],
+        scattering: [1.2, 1.3, 1.25, 1.05, 0.9, 0.95, 1.05],
+    },
+    PigmentDef {
+        id: "viridian",
+        name: "Viridian",
+        short_name: "Viridian",
+        group: PigmentGroup::Landscape,
+        code: "PG18 (Hydrated Chromium Oxide)",
+        price_tier: "Series 4 — ~$44 / 40ml",
+        opacity: "Transparent (Clean glaze)",
+        rgb: [20, 114, 90],
+        lore: "Patented in 1859 as a permanent, luminous blue-green alternative to toxic emerald green. Essential for deep conifer shadows, coastal water glazes, and cooling sunlit foliage.",
+        recipe: [0.24, 0.68, 0.0, 0.04, 0.0, 0.0, 0.0, 0.04],
+        absorption: [1.6, 0.85, 0.35, 0.65, 3.4, 6.8, 7.2],
+        scattering: [0.35, 0.42, 0.52, 0.48, 0.36, 0.30, 0.28],
+    },
+    PigmentDef {
+        id: "sap_green",
+        name: "Sap Green",
+        short_name: "Sap Green",
+        group: PigmentGroup::Landscape,
+        code: "PG7 / PY110 / PBr7 (Modern Organic Blend)",
+        price_tier: "Series 2 — ~$24 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [76, 118, 42],
+        lore: "Originally extracted from ripe buckthorn berries in the Middle Ages and now formulated for lightfastness. Produces warm, believable meadow, leaf, and moss greens straight from the tube.",
+        recipe: [0.50, 0.30, 0.0, 0.0, 0.0, 0.14, 0.0, 0.06],
+        absorption: [3.8, 2.2, 0.65, 0.55, 2.4, 3.6, 4.1],
+        scattering: [0.42, 0.50, 0.62, 0.58, 0.45, 0.40, 0.38],
+    },
+    PigmentDef {
+        id: "landscape_yellow_ochre",
+        name: "Yellow Ochre",
+        short_name: "Y. Ochre",
+        group: PigmentGroup::Landscape,
+        code: "PY43 (Natural Hydrated Iron Oxide)",
+        price_tier: "Series 1 — ~$18 / 40ml",
+        opacity: "Semi-opaque",
+        rgb: [204, 154, 52],
+        lore: "Warm hydrated iron oxide earth clay. Grounds vivid greens into natural sunlit grass and foliage while lending golden warmth to cliffs, paths, and horizon light.",
+        recipe: [0.55, 0.0, 0.0, 0.15, 0.0, 0.25, 0.05, 0.0],
+        absorption: [4.2, 3.6, 2.0, 0.8, 0.2, 0.15, 0.12],
+        scattering: [1.1, 1.2, 1.3, 1.3, 1.2, 1.1, 1.0],
+    },
+    PigmentDef {
+        id: "raw_sienna",
+        name: "Raw Sienna",
+        short_name: "R. Sienna",
+        group: PigmentGroup::Landscape,
+        code: "PBr7 (Natural Hydrated Ferric Oxide)",
+        price_tier: "Series 1 — ~$18 / 40ml",
+        opacity: "Transparent",
+        rgb: [176, 112, 42],
+        lore: "Unroasted Tuscan earth—far more transparent and amber-golden than Yellow Ochre. Ideal for glowing landscape underpaintings, autumn foliage, and sunlit bark.",
+        recipe: [0.46, 0.0, 0.0, 0.0, 0.0, 0.46, 0.04, 0.04],
+        absorption: [4.6, 4.1, 2.5, 1.1, 0.35, 0.20, 0.15],
+        scattering: [0.48, 0.58, 0.65, 0.72, 0.68, 0.64, 0.60],
+    },
+    PigmentDef {
+        id: "landscape_burnt_umber",
+        name: "Burnt Umber",
+        short_name: "B. Umber",
+        group: PigmentGroup::Landscape,
+        code: "PBr7 (Calcined Manganese Iron Earth)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [76, 46, 32],
+        lore: "Deep roasted umber earth. Grounds bright greens into rich forest shadows, models tree trunks and rocks, and sets fast-drying warm landscape underpaintings.",
+        recipe: [0.05, 0.0, 0.0, 0.0, 0.05, 0.55, 0.0, 0.35],
+        absorption: [6.4, 6.0, 4.9, 3.6, 2.2, 1.2, 0.8],
+        scattering: [0.42, 0.48, 0.52, 0.55, 0.52, 0.48, 0.45],
+    },
+    PigmentDef {
+        id: "landscape_raw_umber",
+        name: "Raw Umber",
+        short_name: "Raw Umber",
+        group: PigmentGroup::Landscape,
+        code: "PBr7 (Natural Manganese Iron Clay)",
+        price_tier: "Series 1 — ~$18 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [96, 78, 54],
+        lore: "Cool, greenish-brown natural Cyprus earth rich in manganese. Ideal for misty distant shadows, stone, driftwood, and neutralizing warm earth tones without mud.",
+        recipe: [0.15, 0.0, 0.0, 0.0, 0.05, 0.40, 0.0, 0.40],
+        absorption: [4.8, 4.4, 3.6, 2.8, 2.1, 1.5, 1.1],
+        scattering: [0.6, 0.7, 0.75, 0.7, 0.65, 0.6, 0.55],
+    },
 ];
 
 #[cfg(test)]
@@ -420,6 +536,26 @@ mod tests {
         ] {
             let p = find_pigment(id).expect(id);
             assert_eq!(p.group, PigmentGroup::Portrait);
+            let sum: f32 = p.recipe.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
+        }
+    }
+
+    #[test]
+    fn classic_landscape_collection_is_visible_and_normalized() {
+        assert!(PigmentGroup::VISIBLE_IN_STUDIO.contains(&PigmentGroup::Landscape));
+        for id in [
+            "cerulean_blue",
+            "cobalt_blue",
+            "viridian",
+            "sap_green",
+            "landscape_yellow_ochre",
+            "raw_sienna",
+            "landscape_burnt_umber",
+            "landscape_raw_umber",
+        ] {
+            let p = find_pigment(id).expect(id);
+            assert_eq!(p.group, PigmentGroup::Landscape);
             let sum: f32 = p.recipe.iter().sum();
             assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
         }
