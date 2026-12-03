@@ -7,16 +7,18 @@ pub enum PigmentGroup {
     Portrait,
     Landscape,
     OldMasters,
+    ModernHighChroma,
     Historic,
     Precious,
 }
 
 impl PigmentGroup {
-    pub const VISIBLE_IN_STUDIO: [Self; 4] = [
+    pub const VISIBLE_IN_STUDIO: [Self; 5] = [
         Self::Essentials,
         Self::Portrait,
         Self::Landscape,
         Self::OldMasters,
+        Self::ModernHighChroma,
     ];
 
     pub fn title(self) -> &'static str {
@@ -25,6 +27,7 @@ impl PigmentGroup {
             Self::Portrait => "Traditional Portrait",
             Self::Landscape => "Classic Landscape",
             Self::OldMasters => "Old Masters",
+            Self::ModernHighChroma => "Modern High Chroma",
             Self::Historic => "Natural & Historic",
             Self::Precious => "Precious & Mythic",
         }
@@ -634,6 +637,120 @@ pub const PIGMENTS: &[PigmentDef] = &[
         absorption: [0.3, 0.2, 1.8, 4.2, 0.15, 0.03, 0.02],
         scattering: [0.35, 0.35, 0.3, 0.28, 0.35, 0.45, 0.45],
     },
+
+    // ─── MODERN HIGH CHROMA ─────────────────────────────────
+    PigmentDef {
+        id: "pyrrole_red",
+        name: "Pyrrole Red (Ferrari Red)",
+        short_name: "Pyrrole Red",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PR254 (Diketopyrrolopyrrole)",
+        price_tier: "Series 4 — ~$44 / 40ml",
+        opacity: "Semi-opaque (Clean high-chroma)",
+        rgb: [220, 26, 38],
+        lore: "Discovered in the 1970s–80s and famous as automotive 'Ferrari Red'. A neutral, laser-pure high-chroma red with blazing midtones and clean cool mixes without Cadmium's opacity or muddiness.",
+        recipe: [0.02, 0.0, 0.14, 0.0, 0.0, 0.0, 0.84, 0.0],
+        absorption: [11.2, 26.5, 22.0, 16.5, 0.15, 0.015, 0.008],
+        scattering: [0.32, 0.65, 0.62, 1.15, 2.05, 2.35, 2.25],
+    },
+    PigmentDef {
+        id: "dioxazine_violet",
+        name: "Dioxazine Violet",
+        short_name: "Diox. Violet",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PV23 (Carbazole Dioxazine)",
+        price_tier: "Series 3 — ~$34 / 40ml",
+        opacity: "Transparent (Explosive staining)",
+        rgb: [52, 18, 96],
+        lore: "Synthesized in 1928 and prized for its near-black jewel masstone and explosive tinting strength. A pinhead speck turns Titanium White into electric royal lavender and creates dramatic chromatic shadows without black.",
+        recipe: [0.0, 0.04, 0.44, 0.0, 0.42, 0.0, 0.0, 0.10],
+        absorption: [1.8, 1.2, 6.4, 18.5, 16.2, 4.8, 1.6],
+        scattering: [0.14, 0.13, 0.11, 0.11, 0.12, 0.14, 0.18],
+    },
+    PigmentDef {
+        id: "phthalo_green",
+        name: "Phthalo Green (Blue Shade)",
+        short_name: "Phthalo Grn",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PG7 (Chlorinated Copper Phthalocyanine)",
+        price_tier: "Series 2 — ~$24 / 40ml",
+        opacity: "Transparent (High staining)",
+        rgb: [10, 118, 86],
+        lore: "Introduced in 1938 as a hyper-saturated, lightfast emerald-teal organic. Yields blazing turquoises with Titanium White or Phthalo Blue and neon chartreuses with Hansa Yellow.",
+        recipe: [0.22, 0.78, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [3.2, 1.5, 0.52, 1.15, 12.5, 28.0, 32.0],
+        scattering: [0.12, 0.11, 0.10, 0.09, 0.07, 0.13, 0.15],
+    },
+    PigmentDef {
+        id: "modern_quinacridone_magenta",
+        name: "Quinacridone Magenta",
+        short_name: "Magenta",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PR122 (Dimethyl Quinacridone)",
+        price_tier: "Series 3 — ~$32 / 40ml",
+        opacity: "Transparent (Glaze)",
+        rgb: [186, 32, 98],
+        lore: "Luminous modern organic glaze. Cool, electric violet-red that glows over dried white (Ctrl+D) and mixes ultra-clean fuchsias, plums, and high-chroma purples.",
+        recipe: [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [2.188, 1.097, 10.781, 31.101, 0.96, 0.22, 0.152],
+        scattering: [0.159, 0.145, 0.115, 0.133, 0.135, 0.152, 0.203],
+    },
+    PigmentDef {
+        id: "modern_hansa_yellow",
+        name: "Hansa Yellow",
+        short_name: "H. Yellow",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PY3 (Arylide Yellow 10G)",
+        price_tier: "Series 2 — ~$22 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [245, 218, 55],
+        lore: "Razor-clean, greenish-lemon primary yellow synthesized in 1909. Pairs with Phthalo Green and Phthalo Blue for neon spring greens and high-key luminescence.",
+        recipe: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [8.7419, 6.1915, 0.452, 0.005, 0.002, 0.002, 0.003],
+        scattering: [0.466, 0.427, 0.64, 0.833, 0.639, 0.765, 0.71],
+    },
+    PigmentDef {
+        id: "modern_phthalo_blue",
+        name: "Phthalo Blue",
+        short_name: "Phthalo Blue",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PB15:2 (Copper Phthalocyanine)",
+        price_tier: "Series 2 — ~$24 / 40ml",
+        opacity: "Transparent (High staining)",
+        rgb: [18, 54, 138],
+        lore: "Completes the modern CMY/split-primary high-chroma triad alongside Hansa Yellow and Quinacridone Magenta. Intense cyan tinting power and jewel-like transparent glazes.",
+        recipe: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [1.802, 0.648, 1.053, 4.175, 22.372, 39.472, 40.064],
+        scattering: [0.122, 0.106, 0.093, 0.076, 0.055, 0.143, 0.16],
+    },
+    PigmentDef {
+        id: "quinacridone_gold",
+        name: "Quinacridone Gold",
+        short_name: "Quin. Gold",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PO48 (Quinacridone Quinone)",
+        price_tier: "Series 4 — ~$44 / 40ml",
+        opacity: "Transparent (Luminous glaze)",
+        rgb: [198, 124, 24],
+        lore: "Beloved modern transparent amber-gold glaze. Shifts from deep, glowing burnt-honey masstone to radiant sunlit gold in thin glazes and mixes blazing oranges with Pyrrole Red.",
+        recipe: [0.52, 0.0, 0.04, 0.0, 0.0, 0.30, 0.14, 0.0],
+        absorption: [7.2, 5.8, 2.4, 0.65, 0.12, 0.04, 0.02],
+        scattering: [0.18, 0.20, 0.22, 0.24, 0.25, 0.26, 0.26],
+    },
+    PigmentDef {
+        id: "modern_titanium_white",
+        name: "Titanium White",
+        short_name: "White",
+        group: PigmentGroup::ModernHighChroma,
+        code: "PW6 (Rutile Titanium Dioxide)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Opaque (High hiding)",
+        rgb: [248, 249, 252],
+        lore: "Essential high-opacity white for unlocking the explosive, neon-bright tints hidden inside dark-masstone modern organics like Dioxazine Violet, Phthalo Green, and Quinacridone Magenta.",
+        recipe: [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+        absorption: [0.0327, 0.005, 0.002, 0.001, 0.001, 0.001, 0.0021],
+        scattering: [19.667, 24.758, 29.26, 28.0, 28.0, 24.074, 21.326],
+    },
 ];
 
 #[cfg(test)]
@@ -697,6 +814,26 @@ mod tests {
         ] {
             let p = find_pigment(id).expect(id);
             assert_eq!(p.group, PigmentGroup::OldMasters);
+            let sum: f32 = p.recipe.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
+        }
+    }
+
+    #[test]
+    fn modern_high_chroma_collection_is_visible_and_normalized() {
+        assert!(PigmentGroup::VISIBLE_IN_STUDIO.contains(&PigmentGroup::ModernHighChroma));
+        for id in [
+            "pyrrole_red",
+            "dioxazine_violet",
+            "phthalo_green",
+            "modern_quinacridone_magenta",
+            "modern_hansa_yellow",
+            "modern_phthalo_blue",
+            "quinacridone_gold",
+            "modern_titanium_white",
+        ] {
+            let p = find_pigment(id).expect(id);
+            assert_eq!(p.group, PigmentGroup::ModernHighChroma);
             let sum: f32 = p.recipe.iter().sum();
             assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
         }
