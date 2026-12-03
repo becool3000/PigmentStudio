@@ -2,6 +2,14 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
+## [0.4.0] - 2026-12-02
+
+- Redesigned the painting workspace with a left-side canvas, a right-side workbench, illustrated brush cards, a loading splash, and a branded Windows title bar.
+- Added three independently loadable and cleanable Flat brush lanes, live paint meters, and a wipe rag that shows the pigment removed.
+- Added the eyedropper to Fill Jar and made new jars easier to reach in narrow windows. Dry now shows a confirmation and names its undo step.
+- Added Shift-hover tablet panning, Shift-drag mouse panning, and Space to toggle the workbench dock. The FPS overlay starts off.
+- Added the Traditional Portrait pigment collection, separate Auto Flow supplies, and optional live painting agent attachment and Codex chat.
+
 ## [0.3.3] - 2026-11-30
 
 ### Added
