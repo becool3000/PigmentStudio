@@ -6,18 +6,25 @@ pub enum PigmentGroup {
     Essentials,
     Portrait,
     Landscape,
+    OldMasters,
     Historic,
     Precious,
 }
 
 impl PigmentGroup {
-    pub const VISIBLE_IN_STUDIO: [Self; 3] = [Self::Essentials, Self::Portrait, Self::Landscape];
+    pub const VISIBLE_IN_STUDIO: [Self; 4] = [
+        Self::Essentials,
+        Self::Portrait,
+        Self::Landscape,
+        Self::OldMasters,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Essentials => "Studio Essentials",
             Self::Portrait => "Traditional Portrait",
             Self::Landscape => "Classic Landscape",
+            Self::OldMasters => "Old Masters",
             Self::Historic => "Natural & Historic",
             Self::Precious => "Precious & Mythic",
         }
@@ -513,6 +520,120 @@ pub const PIGMENTS: &[PigmentDef] = &[
         absorption: [4.8, 4.4, 3.6, 2.8, 2.1, 1.5, 1.1],
         scattering: [0.6, 0.7, 0.75, 0.7, 0.65, 0.6, 0.55],
     },
+
+    // ─── OLD MASTERS ────────────────────────────────────────
+    PigmentDef {
+        id: "lead_white",
+        name: "Lead White (Flake White)",
+        short_name: "Lead White",
+        group: PigmentGroup::OldMasters,
+        code: "PW1 (Basic Lead Carbonate)",
+        price_tier: "Series 3 — ~$34 / 40ml",
+        opacity: "Semi-opaque (Warm creamy hiding)",
+        rgb: [246, 242, 232],
+        lore: "The foundational white of the Baroque, Dutch Golden Age, and Venetian Old Masters—prized by Rembrandt, Vermeer, Velázquez, and Rubens. Warmer and more translucent than Titanium White, giving buttery, pearlescent flesh highlights without chalkiness.",
+        recipe: [0.03, 0.0, 0.0, 0.94, 0.0, 0.02, 0.01, 0.0],
+        absorption: [0.06, 0.02, 0.008, 0.004, 0.003, 0.003, 0.004],
+        scattering: [14.0, 17.5, 20.5, 20.0, 19.8, 17.5, 15.8],
+    },
+    PigmentDef {
+        id: "naples_yellow",
+        name: "Naples Yellow",
+        short_name: "Naples Y.",
+        group: PigmentGroup::OldMasters,
+        code: "PY41 (Lead Antimonate)",
+        price_tier: "Series 4 — ~$42 / 40ml",
+        opacity: "Opaque (Dense mineral)",
+        rgb: [242, 214, 128],
+        lore: "Ancient lead antimonate yellow used across the Dutch Golden Age and Baroque studios. Vermeer and Rembrandt relied on its dense, warm, buttery opacity for sunlit stonework, drapery highlights, and luminous flesh lights.",
+        recipe: [0.46, 0.0, 0.0, 0.44, 0.0, 0.04, 0.06, 0.0],
+        absorption: [4.2, 2.9, 0.35, 0.04, 0.01, 0.008, 0.008],
+        scattering: [6.8, 7.6, 8.8, 9.2, 8.9, 8.4, 7.8],
+    },
+    PigmentDef {
+        id: "old_masters_raw_umber",
+        name: "Raw Umber",
+        short_name: "Raw Umber",
+        group: PigmentGroup::OldMasters,
+        code: "PBr7 (Natural Cyprus Manganese Earth)",
+        price_tier: "Series 1 — ~$18 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [96, 78, 54],
+        lore: "The workhorse earth of Rembrandt, Velázquez, and Rubens for fast-drying imprimatura grounds, monochrome dead-coloring (ébauche), and cool, translucent chiaroscuro shadow glazes.",
+        recipe: [0.15, 0.0, 0.0, 0.0, 0.05, 0.40, 0.0, 0.40],
+        absorption: [4.8, 4.4, 3.6, 2.8, 2.1, 1.5, 1.1],
+        scattering: [0.6, 0.7, 0.75, 0.7, 0.65, 0.6, 0.55],
+    },
+    PigmentDef {
+        id: "old_masters_venetian_red",
+        name: "Venetian Red",
+        short_name: "Venetian Red",
+        group: PigmentGroup::OldMasters,
+        code: "PR101 (Calcined Red Iron Oxide)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Opaque (High covering)",
+        rgb: [164, 48, 36],
+        lore: "Classic earth red of the Venetian Old Masters and Baroque ateliers. Rubens and Velázquez used its calm, terracotta warmth for flesh midtones, warm bole grounds, and rich drapery.",
+        recipe: [0.06, 0.0, 0.08, 0.04, 0.0, 0.42, 0.40, 0.0],
+        absorption: [7.2, 8.8, 7.6, 5.2, 0.9, 0.25, 0.15],
+        scattering: [0.55, 0.65, 0.70, 0.85, 1.35, 1.55, 1.50],
+    },
+    PigmentDef {
+        id: "old_masters_vermilion",
+        name: "Genuine Vermilion",
+        short_name: "Vermilion",
+        group: PigmentGroup::OldMasters,
+        code: "PR106 (Mercuric Sulfide / Cinnabar)",
+        price_tier: "Series 6 — ~$180 / 40ml",
+        opacity: "Opaque (Heavy mineral)",
+        rgb: [228, 56, 32],
+        lore: "Fiery scarlet cinnabar prized by Vermeer, Rubens, and the Venetian Old Masters. Often painted as an opaque warm underlayer and then glazed with transparent Rose Madder Genuine for deep, glowing velvet crimsons.",
+        recipe: [0.18, 0.0, 0.0, 0.0, 0.0, 0.0, 0.82, 0.0],
+        absorption: [6.0, 5.8, 5.0, 3.2, 0.04, 0.01, 0.008],
+        scattering: [2.2, 2.4, 2.6, 2.5, 2.2, 2.0, 1.8],
+    },
+    PigmentDef {
+        id: "old_masters_ivory_black",
+        name: "Ivory Black",
+        short_name: "Ivory Black",
+        group: PigmentGroup::OldMasters,
+        code: "PBk9 (Charred Bone / Ivory Carbon)",
+        price_tier: "Series 1 — ~$16 / 40ml",
+        opacity: "Semi-transparent",
+        rgb: [30, 32, 36],
+        lore: "Velvety, cool-undertone black central to Rembrandt's dramatic chiaroscuro and Velázquez's silvery-grey half-tones when mixed with Lead White.",
+        recipe: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+        absorption: [7.56, 7.5, 8.0, 8.5, 9.0, 9.785, 10.485],
+        scattering: [0.224, 0.22, 0.194, 0.2, 0.196, 0.131, 0.193],
+    },
+    PigmentDef {
+        id: "old_masters_lapis_lazuli",
+        name: "Lapis Lazuli (Vermeer Blue)",
+        short_name: "Lapis Blue",
+        group: PigmentGroup::OldMasters,
+        code: "Natural Lazurite (Badakhshan)",
+        price_tier: "Series 7 — ~$650 / 40ml",
+        opacity: "Semi-transparent (Crystalline)",
+        rgb: [28, 52, 164],
+        lore: "Vermeer's classic, luminous mineral blue—ground from Badakhshan lapis lazuli and famous for the headscarf in Girl with a Pearl Earring and The Milkmaid. More precious than gold across the Renaissance, Dutch Golden Age, and Baroque.",
+        recipe: [0.0, 0.15, 0.02, 0.10, 0.73, 0.0, 0.0, 0.0],
+        absorption: [0.08, 0.06, 0.4, 2.1, 3.2, 2.4, 1.2],
+        scattering: [0.85, 0.95, 1.0, 0.88, 0.82, 0.85, 0.95],
+    },
+    PigmentDef {
+        id: "old_masters_rose_madder",
+        name: "Rose Madder Genuine",
+        short_name: "Rose Madder",
+        group: PigmentGroup::OldMasters,
+        code: "NR9 (Natural Rubia Root Lake)",
+        price_tier: "Series 5 — ~$95 / 40ml",
+        opacity: "Transparent (Old Master glaze)",
+        rgb: [198, 45, 72],
+        lore: "Extracted from Rubia tinctorum roots. The Venetian Old Masters, Rubens, and Vermeer glazed this transparent ruby lake directly over opaque Vermilion (after Dry Canvas) to achieve glowing, jewel-like crimson robes.",
+        recipe: [0.0, 0.0, 0.75, 0.0, 0.0, 0.0, 0.25, 0.0],
+        absorption: [0.3, 0.2, 1.8, 4.2, 0.15, 0.03, 0.02],
+        scattering: [0.35, 0.35, 0.3, 0.28, 0.35, 0.45, 0.45],
+    },
 ];
 
 #[cfg(test)]
@@ -556,6 +677,26 @@ mod tests {
         ] {
             let p = find_pigment(id).expect(id);
             assert_eq!(p.group, PigmentGroup::Landscape);
+            let sum: f32 = p.recipe.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
+        }
+    }
+
+    #[test]
+    fn old_masters_collection_is_visible_and_normalized() {
+        assert!(PigmentGroup::VISIBLE_IN_STUDIO.contains(&PigmentGroup::OldMasters));
+        for id in [
+            "lead_white",
+            "naples_yellow",
+            "old_masters_raw_umber",
+            "old_masters_venetian_red",
+            "old_masters_vermilion",
+            "old_masters_ivory_black",
+            "old_masters_lapis_lazuli",
+            "old_masters_rose_madder",
+        ] {
+            let p = find_pigment(id).expect(id);
+            assert_eq!(p.group, PigmentGroup::OldMasters);
             let sum: f32 = p.recipe.iter().sum();
             assert!((sum - 1.0).abs() < 1e-5, "{id} recipe sum = {sum}");
         }

@@ -91,7 +91,7 @@
           "required": ["kind", "slot"],
           "properties": {
             "kind": { "const": "dip_rack" },
-            "slot": { "type": "integer", "minimum": 0, "maximum": 32 },
+            "slot": { "type": "integer", "minimum": 0, "maximum": 40 },
             "lane": { "enum": ["left", "middle", "right"], "description": "Dip just this flat-brush lane. Omit to dip the whole brush." },
             "clean": { "type": "boolean", "default": false, "description": "Wipe the brush clean before dipping." }
           }
