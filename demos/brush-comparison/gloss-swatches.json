@@ -1,7 +1,7 @@
 {
   "format": "pigment-studio-recording-v3",
-  "canvas_width": 320,
-  "canvas_height": 192,
+  "canvas_width": 1024,
+  "canvas_height": 1024,
   "lighting": {
     "enabled": true,
     "impasto_depth": 0.15,
@@ -16,13 +16,13 @@
       "type": "stroke",
       "surface": "canvas",
       "brush": "round",
-      "diameter": 72,
+      "diameter": 160,
       "auto_follow": true,
       "samples": [
-        { "x": 48, "y": 50, "pressure": 0.92, "timestamp_ms": 0 },
-        { "x": 120, "y": 50, "pressure": 0.92, "timestamp_ms": 20 },
-        { "x": 200, "y": 50, "pressure": 0.92, "timestamp_ms": 40 },
-        { "x": 272, "y": 50, "pressure": 0.92, "timestamp_ms": 60 }
+        { "x": 220, "y": 360, "pressure": 0.92, "timestamp_ms": 0 },
+        { "x": 410, "y": 360, "pressure": 0.92, "timestamp_ms": 20 },
+        { "x": 610, "y": 360, "pressure": 0.92, "timestamp_ms": 40 },
+        { "x": 804, "y": 360, "pressure": 0.92, "timestamp_ms": 60 }
       ]
     },
     { "type": "dry_canvas" },
@@ -31,13 +31,13 @@
       "type": "stroke",
       "surface": "canvas",
       "brush": "round",
-      "diameter": 72,
+      "diameter": 160,
       "auto_follow": true,
       "samples": [
-        { "x": 48, "y": 142, "pressure": 0.92, "timestamp_ms": 80 },
-        { "x": 120, "y": 142, "pressure": 0.92, "timestamp_ms": 100 },
-        { "x": 200, "y": 142, "pressure": 0.92, "timestamp_ms": 120 },
-        { "x": 272, "y": 142, "pressure": 0.92, "timestamp_ms": 140 }
+        { "x": 220, "y": 664, "pressure": 0.92, "timestamp_ms": 80 },
+        { "x": 410, "y": 664, "pressure": 0.92, "timestamp_ms": 100 },
+        { "x": 610, "y": 664, "pressure": 0.92, "timestamp_ms": 120 },
+        { "x": 804, "y": 664, "pressure": 0.92, "timestamp_ms": 140 }
       ]
     }
   ]
