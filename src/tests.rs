@@ -292,6 +292,73 @@ fn dx12_wet_neural_gloss_filters_linen_weave_from_reflections() {
     );
 }
 
+#[test]
+fn dx12_pigment_sheen_profiles_change_lighting_only() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        enabled: true,
+        light_angle_deg: 90.0,
+        light_elevation_deg: 60.0,
+        impasto_depth: 0.0,
+        canvas_weave: 0.0,
+        specular_sheen: 1.0,
+    };
+    rig.paint.canvas_tilt = egui::vec2(15.0, 0.0);
+    rig.canvas(&[
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            34.,
+            1.0,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+    ]);
+    let state = rig.state(&[]);
+    rig.paint.neural_gloss = true;
+    rig.paint.set_sheen_channels([[0.12, 0.78]; 8]);
+    let matte = rig.canvas(&[]);
+    rig.paint.set_sheen_channels([[1.0, 0.16]; 8]);
+    let high_gloss = rig.canvas(&[]);
+    assert_ne!(
+        matte, high_gloss,
+        "sheen profile must change rendered lighting"
+    );
+    let center_luminance = |image: &[u8]| {
+        let mut total = 0.0;
+        for y in 62..=66 {
+            for x in 62..=66 {
+                let at = (y * 128 + x) * 4;
+                let rgb = linear_rgb(image[at..at + 4].try_into().unwrap());
+                total += rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+            }
+        }
+        total / 25.0
+    };
+    assert!(
+        center_luminance(&high_gloss) > center_luminance(&matte),
+        "high-gloss profile should produce a brighter mirror-angle highlight"
+    );
+    assert_eq!(
+        rig.state(&[]),
+        state,
+        "display sheen must not alter pigment or brush mass"
+    );
+
+    rig.paint.lighting.specular_sheen = 0.0;
+    rig.paint.set_sheen_channels([[0.12, 0.78]; 8]);
+    let matte_diffuse = rig.canvas(&[]);
+    rig.paint.set_sheen_channels([[1.0, 0.16]; 8]);
+    let gloss_diffuse = rig.canvas(&[]);
+    assert_eq!(
+        matte_diffuse, gloss_diffuse,
+        "sheen values only affect specular light"
+    );
+}
+
 impl Rig {
     fn new() -> Self {
         let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();

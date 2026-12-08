@@ -1144,6 +1144,7 @@ impl Studio {
         }
         let mut workbench = workbench::Workbench::default();
         let pigment_sheen = pigment_sheen::PigmentSheenSettings::load();
+        paint.set_sheen_channels(pigment_sheen.channel_values());
         paint.lighting = workbench.lighting;
 
         let mut recording = Recording::default();
@@ -5257,6 +5258,7 @@ impl Studio {
                 ui.separator();
                 ui.strong("Estimated sheen");
                 ui.label("Starting estimate only; not measured paint data.");
+                ui.weak("Lighting follows the mass-weighted eight-channel paint recipe.");
                 let current = self.pigment_sheen.level(pigment);
                 let mut selected = current;
                 egui::ComboBox::from_id_salt(("pigment sheen", pigment.id))
@@ -5274,6 +5276,8 @@ impl Studio {
                 ));
                 if selected != current {
                     self.pigment_sheen.set(pigment, selected);
+                    self.paint
+                        .set_sheen_channels(self.pigment_sheen.channel_values());
                     if let Err(error) = self.pigment_sheen.save() {
                         self.workbench_status = format!("Could not save pigment sheen: {error}");
                     }
@@ -5283,6 +5287,8 @@ impl Studio {
                         ui.weak("Edited estimate");
                         if ui.small_button("Reset estimate").clicked() {
                             self.pigment_sheen.reset(pigment);
+                            self.paint
+                                .set_sheen_channels(self.pigment_sheen.channel_values());
                             if let Err(error) = self.pigment_sheen.save() {
                                 self.workbench_status =
                                     format!("Could not save pigment sheen: {error}");

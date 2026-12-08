@@ -5,6 +5,10 @@ struct Dab {
     mode: vec4<u32>, // operation, brush index, pigment or source x, source y
     tubes: vec4<u32>, // one-based palette recipe
     sweep: vec4<f32>, // brush displacement, end radius and end pressure
+    sheen_strength_lo: vec4<f32>,
+    sheen_strength_hi: vec4<f32>,
+    sheen_roughness_lo: vec4<f32>,
+    sheen_roughness_hi: vec4<f32>,
 }
 struct Pigments { lo: vec4<f32>, hi: vec4<f32> }
 struct Band { k0: vec4<f32>, k1: vec4<f32>, s0: vec4<f32>, s1: vec4<f32>, xyz: vec4<f32> }
@@ -47,6 +51,13 @@ fn zero() -> Pigments { return Pigments(vec4<f32>(0.0), vec4<f32>(0.0)); }
 fn add(a: Pigments, b: Pigments) -> Pigments { return Pigments(a.lo + b.lo, a.hi + b.hi); }
 fn scale(a: Pigments, s: f32) -> Pigments { return Pigments(a.lo * s, a.hi * s); }
 fn amount(a: Pigments) -> f32 { return dot(a.lo, vec4<f32>(1.0)) + dot(a.hi, vec4<f32>(1.0)); }
+fn sheen_profile(paint: Pigments) -> vec2<f32> {
+    let mass = amount(paint);
+    if (mass <= 0.000001) { return vec2<f32>(0.42, 0.53); }
+    let strength = dot(paint.lo, dab.sheen_strength_lo) + dot(paint.hi, dab.sheen_strength_hi);
+    let roughness = dot(paint.lo, dab.sheen_roughness_lo) + dot(paint.hi, dab.sheen_roughness_hi);
+    return clamp(vec2<f32>(strength, roughness) / mass, vec2<f32>(0.0), vec2<f32>(1.0));
+}
 fn pure(id: u32, mass: f32) -> Pigments {
     let ids = vec4<u32>(id);
     return Pigments(
@@ -955,16 +966,18 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let fresnel = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0);
 
             let wet_amt = amount(wet_paint);
-            let dry_amt = amount(dry_canvas[cat]);
+            let dry_paint = dry_canvas[cat];
+            let dry_amt = amount(dry_paint);
+            let material = sheen_profile(add(wet_paint, dry_paint));
 
             var gloss = 0.0;
             var shininess = 16.0;
             if (wet_amt > 0.002) {
-                gloss = min(wet_amt * 1.5, 1.0);
-                shininess = 52.0;
+                gloss = min(wet_amt * 1.5, 1.0) * material.x;
+                shininess = 2.0 + 126.0 * (1.0 - material.y);
             } else if (dry_amt > 0.002) {
-                gloss = min(dry_amt * 0.4, 0.28);
-                shininess = 16.0;
+                gloss = min(dry_amt * 0.4, 0.28) * material.x;
+                shininess = 2.0 + 126.0 * (1.0 - material.y);
             }
 
             var spec_term = pow(NdotH, shininess) * fresnel * gloss;
@@ -985,9 +998,10 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 // The range test also rejects NaN and infinity.
                 if (all(abs(predicted) <= vec2<f32>(4.0))) {
                     let wetness = wet_amt / max(wet_amt + dry_amt, 0.002);
-                    let roughness = clamp(mix(0.52, 0.30, wetness) - 0.10 * predicted.y, 0.24, 0.60);
+                    let roughness = clamp(material.y * mix(1.0, 0.70, wetness)
+                        - 0.10 * predicted.y, 0.16, 0.85);
                     spec_term = min(oil_specular(specular_N, L, V, H, roughness, fresnel)
-                        * clamp(predicted.x, 0.0, 1.0), 0.8);
+                        * material.x * clamp(predicted.x, 0.0, 1.0), 0.8);
                 }
             }
             let light_color = vec3<f32>(1.0, 0.98, 0.95);

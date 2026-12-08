@@ -1,6 +1,6 @@
 //! User-editable estimated sheen categories for the built-in pigment catalog.
 
-use crate::cabinet::{PigmentDef, SheenCategory};
+use crate::cabinet::{PigmentDef, SheenCategory, SheenRenderValues};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::PathBuf};
 
@@ -47,6 +47,35 @@ impl PigmentSheenSettings {
         self.overrides.remove(pigment.id);
     }
 
+    /// Approximate a sheen profile for each of the eight conserved paint channels.
+    /// The renderer weights these profiles by the channel masses at each pixel.
+    pub fn channel_profiles(&self) -> [SheenRenderValues; 8] {
+        let mut strength_sum = [0.0; 8];
+        let mut roughness_sum = [0.0; 8];
+        let mut recipe_sum = [0.0; 8];
+        for pigment in crate::cabinet::PIGMENTS {
+            let values = self.level(pigment).render_values();
+            for channel in 0..8 {
+                let weight = pigment.recipe[channel].max(0.0);
+                strength_sum[channel] += values.reflection_strength * weight;
+                roughness_sum[channel] += values.roughness * weight;
+                recipe_sum[channel] += weight;
+            }
+        }
+        std::array::from_fn(|channel| {
+            let weight = recipe_sum[channel].max(f32::EPSILON);
+            SheenRenderValues {
+                reflection_strength: strength_sum[channel] / weight,
+                roughness: roughness_sum[channel] / weight,
+            }
+        })
+    }
+
+    pub fn channel_values(&self) -> [[f32; 2]; 8] {
+        self.channel_profiles()
+            .map(|profile| [profile.reflection_strength, profile.roughness])
+    }
+
     pub fn save(&self) -> Result<(), String> {
         let path = settings_path().ok_or("Local app data is unavailable")?;
         self.save_to(&path)
@@ -84,9 +113,16 @@ mod tests {
         assert!(pigment.sheen_is_estimate);
         let mut settings = PigmentSheenSettings::default();
         assert_eq!(settings.level(pigment), pigment.sheen);
+        let default_profiles = settings.channel_profiles();
         settings.set(pigment, SheenCategory::Matte);
         assert_eq!(settings.level(pigment), SheenCategory::Matte);
         assert!(settings.is_overridden(pigment));
+        let edited_profiles = settings.channel_profiles();
+        for channel in 0..8 {
+            if pigment.recipe[channel] > 0.0 {
+                assert_ne!(default_profiles[channel], edited_profiles[channel]);
+            }
+        }
         settings.reset(pigment);
         assert_eq!(settings.level(pigment), pigment.sheen);
         assert!(!settings.is_overridden(pigment));

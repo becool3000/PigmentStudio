@@ -261,6 +261,10 @@ pub struct Dab {
     mode: [u32; 4],
     tubes: [u32; 4],
     sweep: [f32; 4],
+    sheen_strength_lo: [f32; 4],
+    sheen_strength_hi: [f32; 4],
+    sheen_roughness_lo: [f32; 4],
+    sheen_roughness_hi: [f32; 4],
 }
 
 #[derive(Clone, Copy)]
@@ -354,6 +358,10 @@ impl Dab {
             mode: [0, brush.load_start(), 0, u32::from(tiled)],
             tubes: [0; 4],
             sweep: [0.0; 4],
+            sheen_strength_lo: [0.42; 4],
+            sheen_strength_hi: [0.42; 4],
+            sheen_roughness_lo: [0.53; 4],
+            sheen_roughness_hi: [0.53; 4],
         }
     }
 
@@ -396,6 +404,10 @@ impl Dab {
             mode: [0, brush.load_start(), brush.profile_id(), u32::from(wrap)],
             tubes: [0; 4],
             sweep: [delta.x, delta.y, end.radius, end.pressure],
+            sheen_strength_lo: [0.42; 4],
+            sheen_strength_hi: [0.42; 4],
+            sheen_roughness_lo: [0.53; 4],
+            sheen_roughness_hi: [0.53; 4],
         }
     }
 
@@ -500,6 +512,10 @@ impl Dab {
             mode: [0, brush.load_start(), brush.profile_id(), u32::from(wrap)],
             tubes: [0; 4],
             sweep: [0.0; 4],
+            sheen_strength_lo: [0.42; 4],
+            sheen_strength_hi: [0.42; 4],
+            sheen_roughness_lo: [0.53; 4],
+            sheen_roughness_hi: [0.53; 4],
         }
     }
 
@@ -605,6 +621,10 @@ impl Dab {
             mode: [operation, 0, 0, 0],
             tubes: [0; 4],
             sweep: [0.0; 4],
+            sheen_strength_lo: [0.42; 4],
+            sheen_strength_hi: [0.42; 4],
+            sheen_roughness_lo: [0.53; 4],
+            sheen_roughness_hi: [0.53; 4],
         }
     }
 }
@@ -813,6 +833,8 @@ pub struct PaintGpu {
     pub tile: bool,
     pub smooth_height: bool,
     pub gl_normals: bool,
+    pub sheen_channels: [[f32; 2]; 8],
+    sheen_dirty: bool,
 }
 
 impl PaintGpu {
@@ -1068,6 +1090,8 @@ impl PaintGpu {
             tile: false,
             smooth_height: false,
             gl_normals: false,
+            sheen_channels: [[0.42, 0.53]; 8],
+            sheen_dirty: false,
         }
     }
 
@@ -1224,6 +1248,15 @@ impl PaintGpu {
         self.ink = None;
         self.history.clear();
         self.layers.has_reference = false;
+    }
+
+    pub fn set_sheen_channels(&mut self, channels: [[f32; 2]; 8]) {
+        let channels = channels
+            .map(|[strength, roughness]| [strength.clamp(0.0, 1.0), roughness.clamp(0.0, 1.0)]);
+        if self.sheen_channels != channels {
+            self.sheen_channels = channels;
+            self.sheen_dirty = true;
+        }
     }
 
     pub fn clear_undo_history(&mut self) {
@@ -1442,6 +1475,9 @@ impl PaintGpu {
         let mut rag_wiped = false;
         let mut placement = false;
         let mut dirty = [None; 3];
+        if std::mem::take(&mut self.sheen_dirty) {
+            dirty[0] = Some(self.dims.canvas_bounds());
+        }
         for command in commands {
             let dab = match *command {
                 Command::Snapshot => {
@@ -1981,6 +2017,16 @@ impl PaintGpu {
     fn configure_display_dab(&self, dab: &mut Dab, is_canvas: bool, export_mode: u32) {
         if !is_canvas {
             return;
+        }
+        for channel in 0..8 {
+            let [strength, roughness] = self.sheen_channels[channel];
+            if channel < 4 {
+                dab.sheen_strength_lo[channel] = strength;
+                dab.sheen_roughness_lo[channel] = roughness;
+            } else {
+                dab.sheen_strength_hi[channel - 4] = strength;
+                dab.sheen_roughness_hi[channel - 4] = roughness;
+            }
         }
         let mut light_dir = self.lighting.light_direction();
         if self.canvas_tilt != egui::Vec2::ZERO {
