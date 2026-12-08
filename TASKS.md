@@ -15,6 +15,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Capture a canvas screenshot and debugging context with each new pinned note or F12 diagnostic note. Store shareable evidence beside the existing notes index and keep previous notes readable.
 - Both DX12 note tests passed, including screenshot crop and color channel validation. The flat 1024 × 1024 hybrid painting benchmark measured 10.07 ms p95 without a note capture in progress.
 - [x] Add **Copy note** to the pinned note and Notes Manager for pasting the report and its local screenshot location into chat.
+- [x] Send copied note reports to the native Windows clipboard so they are available outside Studio.
 - [ ] Establish per-pass GPU, idle, relight and residency baselines. Validate model output numerically against a CPU evaluator and evaluate trained weights on held-out paint references.
 - See [Phase 0 discovery](docs/NEURAL_APPEARANCE_PHASE_0.md) for measurements, limitations and acceptance gates.
 

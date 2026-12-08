@@ -5476,12 +5476,21 @@ impl Studio {
         self.window.request_redraw();
     }
 
-    fn copy_note(&mut self, ctx: &egui::Context, note: &notes::Note) {
-        self.workbench_status = match notes::clipboard_text(note) {
-            Ok(report) => {
-                ctx.copy_text(report);
-                format!("Copied note #{}.", note.id)
-            }
+    fn copy_note(&mut self, _ctx: &egui::Context, note: &notes::Note) {
+        let result = notes::clipboard_text(note)
+            .map_err(|error| error.to_string())
+            .and_then(|report| {
+                #[cfg(windows)]
+                return clipboard_win::set_clipboard_string(&report)
+                    .map_err(|error| error.to_string());
+                #[cfg(not(windows))]
+                {
+                    _ctx.copy_text(report);
+                    Ok(())
+                }
+            });
+        self.workbench_status = match result {
+            Ok(()) => format!("Copied note #{}.", note.id),
             Err(error) => format!("Could not copy note: {error}"),
         };
     }
