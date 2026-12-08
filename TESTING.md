@@ -81,3 +81,7 @@ Run these hands-on checks with a pen tablet or mouse:
 
 ## Pen input diagnostic trace
 Launch with the environment variable PIGMENT_INPUT_TRACE=1. The session retains the latest 4,096 input diagnostic entries in memory. Hover without touching, draw and lift, then press F12 to write %TEMP%/pigment-input-trace.txt. Closing the app also writes the trace. Disable the variable for ordinary sessions. Test rapid jar-to-canvas taps and undo while touching, then lift and hover again. Verify a real mouse can still paint and widget presses receive their releases.
+
+## Note evidence
+
+Run `cargo test --locked note -- --test-threads=1` for the DX12 note capture and existing diagnostics checks. In Studio, tilt the swatch demo, pin a note to the wet stroke, and open its evidence folder. Confirm that `canvas.png` preserves the projected canvas and `note.json` records the tilt, light, zoom and sampled paint. Share those two files together. For a bug that needs the exact paint state, save and share the `.pigment` project as well.

@@ -577,6 +577,8 @@ impl ApplicationHandler for App {
                 if studio.exporting.is_none()
                     && studio.export_path.is_none()
                     && studio.pending_agent.is_none()
+                    && studio.pending_note.is_none()
+                    && studio.saving_note.is_none()
                 {
                     if self.benchmark.is_none() {
                         if let Some(placement) =
@@ -774,6 +776,7 @@ impl ApplicationHandler for App {
         }
         studio.poll_agent_attachment();
         studio.poll_codex_chat();
+        studio.poll_note_capture();
         if studio.exporting.is_some() {
             let _ = studio.device.poll(wgpu::Maintain::Poll);
             if let Some(result) =
@@ -921,6 +924,7 @@ impl ApplicationHandler for App {
             studio.window.request_redraw();
         }
         let polling = studio.exporting.is_some()
+            || studio.saving_note.is_some()
             || studio.agent_attachment.is_some()
             || studio.codex_run.is_some()
             || studio.agent_capture.is_some()
@@ -946,8 +950,8 @@ impl ApplicationHandler for App {
     }
 }
 
-#[derive(Clone, Copy)]
-struct GravitySettings {
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct GravitySettings {
     enabled: bool,
     strength: f32,
     viscosity: f32,
@@ -1043,6 +1047,9 @@ struct Studio {
     next_gravity_step: Instant,
 
     notes: Vec<notes::Note>,
+    pending_note: Option<(Pos2, String)>,
+    saving_note: Option<Receiver<Result<notes::Note, String>>>,
+    adapter_info: wgpu::AdapterInfo,
     note_tool: bool,
     notes_manager_open: bool,
     show_shortcuts: bool,
@@ -1092,6 +1099,9 @@ impl Studio {
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("This Direct3D 12 adapter cannot present to the app window.")?;
         let capabilities = surface.get_capabilities(&adapter);
+        if capabilities.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+            surface_config.usage |= wgpu::TextureUsages::COPY_SRC;
+        }
         if let Some(format) = capabilities.formats.iter().find(|format| !format.is_srgb()) {
             surface_config.format = *format;
         }
@@ -1222,6 +1232,9 @@ impl Studio {
             gravity: GravitySettings::default(),
             next_gravity_step: Instant::now(),
             notes: notes::read(&notes::default_path()),
+            pending_note: None,
+            saving_note: None,
+            adapter_info: adapter.get_info(),
             note_tool: false,
             notes_manager_open: false,
             show_shortcuts: false,
@@ -2950,26 +2963,7 @@ impl Studio {
                 }
                 if let Some(cursor_pos) = self.cursor {
                     if let Some(pt) = self.to_surface(Surface::Canvas, cursor_pos) {
-                        let diag = self.paint.sample_diagnostics(
-                            &self.device,
-                            &self.queue,
-                            pt.x as u32,
-                            pt.y as u32,
-                        );
-                        let note = notes::add(
-                            &notes::default_path(),
-                            pt.x,
-                            pt.y,
-                            "Quick F12 diagnostic dump",
-                            "artist",
-                            Some(diag),
-                        );
-                        self.notes = notes::read(&notes::default_path());
-                        self.workbench_status = format!(
-                            "F12: Dumped diagnostic note #{} at ({:.0}, {:.0}).",
-                            note.id, pt.x, pt.y
-                        );
-                        audio::play(audio::Sound::BrassClick);
+                        self.queue_note(pt, "Quick F12 diagnostic dump".into());
                     }
                 }
             }
@@ -4885,9 +4879,11 @@ impl Studio {
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let can_pin = !self.note_input_text.trim().is_empty();
+                        let can_pin = !self.note_input_text.trim().is_empty()
+                            && self.pending_note.is_none()
+                            && self.saving_note.is_none();
                         if ui
-                            .add_enabled(can_pin, egui::Button::new("📌 Pin it"))
+                            .add_enabled(can_pin, egui::Button::new("📌 Pin & capture"))
                             .clicked()
                         {
                             pin_action = true;
@@ -4911,27 +4907,11 @@ impl Studio {
                 overlay_rect = Some(w.response.rect);
             }
 
-            if pin_action {
-                let diag = self.paint.sample_diagnostics(
-                    &self.device,
-                    &self.queue,
-                    pt.x as u32,
-                    pt.y as u32,
-                );
-                let note = notes::add(
-                    &notes::default_path(),
-                    pt.x,
-                    pt.y,
-                    &self.note_input_text,
-                    "artist",
-                    Some(diag),
-                );
-                self.notes = notes::read(&notes::default_path());
+            if pin_action && self.pending_note.is_none() && self.saving_note.is_none() {
+                let text = std::mem::take(&mut self.note_input_text);
+                self.queue_note(pt, text);
                 self.active_note_at = None;
-                self.note_input_text.clear();
                 self.note_tool = false;
-                self.workbench_status = format!("Pinned note #{} with GPU diagnostics.", note.id);
-                audio::play(audio::Sound::BrassClick);
             }
             if cancel_action {
                 self.active_note_at = None;
@@ -4971,6 +4951,19 @@ impl Studio {
                         });
                         ui.add_space(4.0);
                         ui.label(&note.text);
+
+                        if let Some(capture) = &note.capture {
+                            ui.label(format!(
+                                "Captured tilt {:+.1}° / {:+.1}°",
+                                capture.canvas_tilt_deg[0], capture.canvas_tilt_deg[1]
+                            ));
+                            if let Some(error) = &capture.screenshot_error {
+                                ui.label(format!("Screenshot unavailable: {error}"));
+                            }
+                            if ui.button("Open evidence folder").clicked() {
+                                self.open_note_evidence(&note);
+                            }
+                        }
 
                         if let Some(diag) = &note.diagnostics {
                             ui.add_space(6.0);
@@ -5103,6 +5096,7 @@ impl Studio {
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         let mut to_toggle = None;
                         let mut to_delete = None;
+                        let mut to_open = None;
 
                         for note in &self.notes {
                             ui.group(|ui| {
@@ -5149,6 +5143,12 @@ impl Studio {
 
                                 ui.label(&note.text);
 
+                                if note.capture.is_some()
+                                    && ui.small_button("Open evidence folder").clicked()
+                                {
+                                    to_open = Some(note.id);
+                                }
+
                                 if let Some(diag) = &note.diagnostics {
                                     ui.horizontal(|ui| {
                                         ui.monospace(format!(
@@ -5161,6 +5161,14 @@ impl Studio {
                             ui.add_space(4.0);
                         }
 
+                        if let Some(note) = self
+                            .notes
+                            .iter()
+                            .find(|note| Some(note.id) == to_open)
+                            .cloned()
+                        {
+                            self.open_note_evidence(&note);
+                        }
                         if let Some((id, done)) = to_toggle {
                             notes::set_done(&notes::default_path(), id, done);
                             self.notes = notes::read(&notes::default_path());
@@ -5351,6 +5359,120 @@ impl Studio {
         painter.galley(pill.min + padding, text, studio_style::TEXT);
     }
 
+    fn queue_note(&mut self, point: Pos2, text: String) {
+        if self.pending_note.is_none() && self.saving_note.is_none() {
+            self.pending_note = Some((point, text));
+            self.workbench_status = "Capturing note evidence…".into();
+            self.window.request_redraw();
+        }
+    }
+
+    fn note_capture_context(&self, point: Pos2) -> notes::NoteCapture {
+        let (tool, brush_size_px) = if self.paint.layers.active == gpu::ActiveLayer::Sketch {
+            (
+                if self.charcoal_erase {
+                    "Eraser"
+                } else {
+                    "Charcoal"
+                }
+                .to_string(),
+                self.charcoal_size,
+            )
+        } else if self.splatter_selected {
+            ("Splatter".into(), self.splatter.droplet_size)
+        } else if self.ink_selected {
+            ("Ink".into(), Dab::ink_radius(self.pressure) * 2.0)
+        } else {
+            (
+                format!("{:?}", self.brush),
+                self.workbench.sizes[self.brush.size_index()],
+            )
+        };
+        let pin_window_px = self.canvas.map(|rect| {
+            let uv = point.to_vec2()
+                / egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
+            let pixel = self.canvas_projection.map_or_else(
+                || rect.min + uv * rect.size(),
+                |projection| projection.project(uv),
+            );
+            [pixel.x, pixel.y]
+        });
+        notes::NoteCapture {
+            version: 1,
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            gpu: self.adapter_info.name.clone(),
+            gpu_driver: self.adapter_info.driver_info.clone(),
+            project_name: self
+                .current_project
+                .as_ref()
+                .and_then(|path| path.file_name())
+                .map(|name| name.to_string_lossy().into_owned()),
+            canvas_size: [self.paint.dims.width, self.paint.dims.height],
+            canvas_tilt_deg: [self.paint.canvas_tilt.x, self.paint.canvas_tilt.y],
+            pin_window_px,
+            lighting: self.paint.lighting.into(),
+            neural_gloss: self.paint.neural_gloss,
+            seamless_tiling: self.paint.tile,
+            layers: self.paint.layers.into(),
+            tool,
+            brush_size_px,
+            gravity: self.gravity,
+            zoom: self.view.zoom,
+            display_scale: self.egui_state.egui_ctx().pixels_per_point(),
+            recording_event_count: self.recording.events.len(),
+            screenshot: None,
+            screenshot_error: None,
+            diagnostics_error: None,
+            evidence_folder: None,
+        }
+    }
+
+    fn poll_note_capture(&mut self) {
+        let Some(pending) = &self.saving_note else {
+            return;
+        };
+        let _ = self.device.poll(wgpu::Maintain::Poll);
+        let result = match pending.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("The capture worker stopped.".into())
+            }
+        };
+        self.saving_note = None;
+        self.workbench_status = match result {
+            Ok(note) => {
+                self.notes = notes::read(&notes::default_path());
+                audio::play(audio::Sound::BrassClick);
+                if note
+                    .capture
+                    .as_ref()
+                    .is_some_and(|capture| capture.screenshot.is_some())
+                {
+                    format!("Pinned note #{} with a canvas screenshot.", note.id)
+                } else {
+                    format!("Pinned note #{}. Screenshot unavailable.", note.id)
+                }
+            }
+            Err(error) => format!("Could not save note: {error}"),
+        };
+        self.window.request_redraw();
+    }
+
+    fn open_note_evidence(&mut self, note: &notes::Note) {
+        let result = notes::evidence_folder(note)
+            .ok_or_else(|| "Evidence folder not found.".to_string())
+            .and_then(|path| {
+                std::process::Command::new("explorer.exe")
+                    .arg(path)
+                    .spawn()
+                    .map_err(|err| err.to_string())
+            });
+        if let Err(error) = result {
+            self.workbench_status = error;
+        }
+    }
+
     fn redraw(&mut self, measure: bool) -> Result<Option<benchmark::FrameTiming>, String> {
         if !self.drawable {
             return Ok(None);
@@ -5372,6 +5494,8 @@ impl Studio {
         let had_paint_work =
             self.commands.iter().any(|c| matches!(c, Command::Dab(_))) || self.gravity.enabled;
         let acquired = Instant::now();
+        // Capture one frame after the pin dialog closes so it cannot obscure the evidence.
+        let note_request = self.pending_note.take();
         let ctx = self.egui_state.egui_ctx().clone();
         let input = self.egui_state.take_egui_input(&self.window);
         let output = ctx.run(input, |ctx| self.layout(ctx));
@@ -5474,12 +5598,48 @@ impl Studio {
             self.renderer
                 .render(&mut pass.forget_lifetime(), &jobs, &screen);
         }
+        let note_readback = note_request.and_then(|(point, text)| {
+            if !self.commands.is_empty() || !self.replay_queue.is_empty() {
+                self.pending_note = Some((point, text));
+                self.window.request_redraw();
+                return None;
+            }
+            let diagnostics = self.paint.encode_diagnostics(
+                &self.device,
+                &mut encoder,
+                point.x as u32,
+                point.y as u32,
+            );
+            let screenshot = self
+                .viewport
+                .ok_or_else(|| "The canvas viewport is unavailable.".to_string())
+                .and_then(|rect| {
+                    notes::encode_screenshot(&self.device, &mut encoder, &frame.texture, rect)
+                });
+            Some((
+                point,
+                text,
+                self.note_capture_context(point),
+                diagnostics,
+                screenshot,
+            ))
+        });
         let encoded = Instant::now();
         let submission = self
             .queue
             .submit(extra.into_iter().chain([encoder.finish()]));
         if let Some(buffer) = agent_readback {
             self.agent_readback = Some(PaintGpu::map_bytes_async(buffer));
+        }
+        if let Some((point, text, capture, diagnostics, screenshot)) = note_readback {
+            self.saving_note = Some(notes::save_capture(
+                notes::default_path(),
+                point,
+                text,
+                capture,
+                diagnostics,
+                screenshot,
+            ));
         }
         if let Some(buffer) = placement {
             self.placement_result = Some(gpu::placement_result(buffer));

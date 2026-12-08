@@ -2302,6 +2302,20 @@ impl PaintGpu {
         x: u32,
         y: u32,
     ) -> crate::notes::GpuDiagnostics {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let staging = self.encode_diagnostics(device, &mut encoder, x, y);
+        queue.submit(Some(encoder.finish()));
+        Self::map_readback(device, &staging, Self::decode_diagnostics)
+            .expect("diagnostic GPU readback failed")
+    }
+
+    pub(crate) fn encode_diagnostics(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        x: u32,
+        y: u32,
+    ) -> wgpu::Buffer {
         let x = x.min(self.dims.width - 1);
         let y = y.min(self.dims.height - 1);
         let offset = (y * self.dims.atlas_width() + x) as u64 * 32;
@@ -2316,9 +2330,6 @@ impl PaintGpu {
             mapped_at_creation: false,
         });
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Diagnostic sample encoder"),
-        });
         encoder.copy_buffer_to_buffer(&self.canvas, offset, &staging, 0, 32);
         encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset, &staging, 32, 32);
         encoder.copy_buffer_to_buffer(&self.ink_canvas, ink_offset, &staging, 64, 8);
@@ -2355,18 +2366,13 @@ impl PaintGpu {
                 depth_or_array_layers: 1,
             },
         );
-        queue.submit(Some(encoder.finish()));
-
-        let (done, rx) = std::sync::mpsc::channel();
         staging
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |res| {
-                let _ = done.send(res);
-            });
-        let _ = device.poll(wgpu::Maintain::Wait);
-        let _ = rx.recv();
+    }
 
-        let slice = staging.slice(..).get_mapped_range();
+    pub(crate) fn decode_diagnostics(slice: &[u8]) -> crate::notes::GpuDiagnostics {
+        const LOAD_END: usize = 72 + BRUSH_LOAD_BYTES;
+        const SUBSTRATE_END: usize = LOAD_END + 64;
+        const PIXEL_START: usize = SUBSTRATE_END.next_multiple_of(256);
         let wet_channels: [f32; 8] = *bytemuck::from_bytes(&slice[0..32]);
         let dry_channels: [f32; 8] = *bytemuck::from_bytes(&slice[32..64]);
         let ink: [f32; 2] = *bytemuck::from_bytes(&slice[64..72]);
@@ -2389,8 +2395,6 @@ impl PaintGpu {
         let brush_loads = bytemuck::cast_slice::<u8, [f32; 8]>(&slice[72..LOAD_END]).to_vec();
         let substrate_words: [u32; 16] = *bytemuck::from_bytes(&slice[LOAD_END..SUBSTRATE_END]);
         let display_srgb = slice[PIXEL_START..PIXEL_START + 3].try_into().unwrap();
-        drop(slice);
-        staging.unmap();
 
         let mut substrate_bands = [1.0f32; 31];
         for w in 0..16 {

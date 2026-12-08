@@ -1082,6 +1082,106 @@ fn test_pinned_notes_and_diagnostics() {
 }
 
 #[test]
+fn dx12_note_capture_saves_crop_and_reproduction_context() {
+    let rig = Rig::new();
+    let dir = tempfile::tempdir().unwrap();
+    let index = dir.path().join("notes.json");
+    let old_note = crate::notes::add(&index, 32., 32., "Older note", "artist", None);
+    let texture = rig.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Note screenshot fixture"),
+        size: wgpu::Extent3d {
+            width: 16,
+            height: 16,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Bgra8Unorm,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    rig.queue.write_texture(
+        texture.as_image_copy(),
+        &[32, 64, 128, 0].repeat(256),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(64),
+            rows_per_image: Some(16),
+        },
+        texture.size(),
+    );
+    let mut encoder = rig.device.create_command_encoder(&Default::default());
+    let screenshot = crate::notes::encode_screenshot(
+        &rig.device,
+        &mut encoder,
+        &texture,
+        Rect::from_min_size(egui::pos2(2., 3.), egui::vec2(7., 5.)),
+    );
+    let diagnostics = rig
+        .paint
+        .encode_diagnostics(&rig.device, &mut encoder, 32, 32);
+    rig.queue.submit([encoder.finish()]);
+    let captured = crate::notes::save_capture(
+        index.clone(),
+        egui::pos2(32., 32.),
+        "Check the glint".into(),
+        crate::notes::NoteCapture {
+            version: 1,
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            gpu: "test adapter".into(),
+            gpu_driver: "test driver".into(),
+            project_name: None,
+            canvas_size: [1024, 1024],
+            canvas_tilt_deg: [15., -20.],
+            pin_window_px: Some([4., 5.]),
+            lighting: gpu::Lighting::default().into(),
+            neural_gloss: true,
+            seamless_tiling: false,
+            layers: gpu::Layers::default().into(),
+            tool: "Round".into(),
+            brush_size_px: 64.,
+            gravity: GravitySettings::default(),
+            zoom: 1.,
+            display_scale: 1.5,
+            recording_event_count: 0,
+            screenshot: None,
+            screenshot_error: None,
+            diagnostics_error: None,
+            evidence_folder: None,
+        },
+        diagnostics,
+        screenshot,
+    );
+    let _ = rig.device.poll(wgpu::Maintain::Wait);
+    let note = captured
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    let capture = note.capture.as_ref().unwrap();
+    let screenshot = capture.screenshot.as_ref().unwrap();
+    assert_eq!(screenshot.size, [7, 5]);
+    assert_eq!(screenshot.viewport_origin, [2, 3]);
+    assert_eq!(capture.canvas_tilt_deg, [15., -20.]);
+    assert!(capture.neural_gloss);
+    assert!(note.diagnostics.is_some());
+    let stored = crate::notes::read(&index);
+    assert_eq!(stored.len(), 2);
+    assert_eq!(stored[0].id, old_note.id);
+    assert!(stored[0].capture.is_none());
+    let folder = dir.path().join(capture.evidence_folder.as_ref().unwrap());
+    let bundle: crate::notes::Note =
+        serde_json::from_slice(&std::fs::read(folder.join("note.json")).unwrap()).unwrap();
+    assert_eq!(bundle.text, "Check the glint");
+    let mut reader = png::Decoder::new(std::fs::File::open(folder.join(&screenshot.file)).unwrap())
+        .read_info()
+        .unwrap();
+    let mut rgba = vec![0; reader.output_buffer_size()];
+    reader.next_frame(&mut rgba).unwrap();
+    assert_eq!(rgba, [128, 64, 32, 255].repeat(35));
+}
+
+#[test]
 fn test_multi_layer_strata_drying_and_preservation() {
     let mut rig = Rig::new();
     let cad_red = crate::cabinet::find_pigment("cadmium_red").unwrap();

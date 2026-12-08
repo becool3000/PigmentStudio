@@ -12,6 +12,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - Both DX12 gloss tests passed. With flat canvas orientation, the 1024 × 1024 desktop benchmark measured 10.80 ms conventional and 7.04 ms hybrid paint-frame p95. Both met the 16.7 ms target. The workload does not measure full-canvas relighting while dragging the tilt pad.
 - [x] Support painting on the tilted preview. Pointer samples map back to canvas coordinates before stroke processing, and brush cursors and note pins follow the same projection. Automated coverage checks extreme angles, rectangular canvas geometry and simulated 150% scaling.
 - Tilted input mapping and both DX12 gloss regressions passed. The flat 1024 × 1024 hybrid desktop benchmark measured 8.04 ms p95 with 1199 presented frames from 1200 inputs.
+- [x] Capture a canvas screenshot and debugging context with each new pinned note or F12 diagnostic note. Store shareable evidence beside the existing notes index and keep previous notes readable.
+- Both DX12 note tests passed, including screenshot crop and color channel validation. The flat 1024 × 1024 hybrid painting benchmark measured 10.07 ms p95 without a note capture in progress.
 - [ ] Establish per-pass GPU, idle, relight and residency baselines. Validate model output numerically against a CPU evaluator and evaluate trained weights on held-out paint references.
 - See [Phase 0 discovery](docs/NEURAL_APPEARANCE_PHASE_0.md) for measurements, limitations and acceptance gates.
 
