@@ -2,6 +2,12 @@
 
 Status: v0.1 prototype is implemented and passes all automated tests and benchmarks. Ready for hands-on pen tablet validation and new feature implementation.
 
+## Neural appearance research
+
+- [x] Audit the physical and display pipeline, screen model releases and licenses, and measure the active-painting DX12 baseline on the RX 5700 XT.
+- [ ] Establish per-pass GPU, idle, relight and residency baselines before comparing experimental shaders. Prototype bounded specular inputs and known-weight WGSL inference on the experimental branch.
+- See [Phase 0 discovery](docs/NEURAL_APPEARANCE_PHASE_0.md) for measurements, limitations and acceptance gates.
+
 ## Painting workspace refresh
 
 - [x] Show a draggable loading splash during Windows workbench startup.
