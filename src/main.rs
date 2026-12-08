@@ -332,7 +332,15 @@ fn main() -> std::process::ExitCode {
         .position(|a| a == "--replay")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
-    if let Err(error) = run(benchmark, benchmark_dims, reference, replay, None) {
+    let neural_gloss = args.iter().any(|arg| arg == "--neural-gloss");
+    if let Err(error) = run(
+        benchmark,
+        benchmark_dims,
+        reference,
+        replay,
+        None,
+        neural_gloss,
+    ) {
         eprintln!("{error}");
         if benchmark.is_none() {
             rfd::MessageDialog::new()
@@ -352,6 +360,7 @@ fn run(
     reference: Option<PathBuf>,
     replay: Option<PathBuf>,
     open: Option<StartupFile>,
+    neural_gloss: bool,
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
@@ -360,6 +369,7 @@ fn run(
         reference,
         replay,
         open,
+        neural_gloss,
         ..Default::default()
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
@@ -386,7 +396,7 @@ fn open_file(path: &std::path::Path) -> Result<(), String> {
         _ => Err("Expected a .pigment project or .png reference.".to_owned()),
     })()
     .map_err(|err| format!("{}: {err}", path.display()))?;
-    run(None, None, None, None, Some(input))
+    run(None, None, None, None, Some(input), false)
 }
 
 fn instance() -> wgpu::Instance {
@@ -398,6 +408,7 @@ fn instance() -> wgpu::Instance {
 
 #[derive(Default)]
 struct App {
+    neural_gloss: bool,
     studio: Option<Studio>,
     error: Option<String>,
     benchmark: Option<benchmark::Benchmark>,
@@ -444,6 +455,7 @@ impl ApplicationHandler for App {
             });
         match result {
             Ok(mut studio) => {
+                studio.paint.neural_gloss = self.neural_gloss;
                 match self.open.take() {
                     Some(StartupFile::Project(path, meta, bytes)) => {
                         studio.window.set_title(&format!(
@@ -2816,6 +2828,7 @@ impl Studio {
             self.workbench_visible = !self.workbench_visible;
         }
         let prev_lighting = self.workbench.lighting;
+        let prev_neural_gloss = self.paint.neural_gloss;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
                 self.agent_controls(ui);
@@ -3738,7 +3751,8 @@ impl Studio {
             self.canvas_size_ui(ctx);
         }
 
-        if self.workbench.lighting != prev_lighting {
+        if self.workbench.lighting != prev_lighting || self.paint.neural_gloss != prev_neural_gloss
+        {
             self.paint.lighting = self.workbench.lighting;
             self.commands.push(Command::Dab(Dab::operation(
                 self.paint.dims.canvas_bounds(),
@@ -4362,6 +4376,8 @@ impl Studio {
             ui.checkbox(&mut self.workbench.lighting.enabled, "Enable 3D Relief")
                 .on_hover_text("Toggle 3D impasto thickness, canvas weave relief, and raking studio light on the canvas");
             if self.workbench.lighting.enabled {
+                ui.checkbox(&mut self.paint.neural_gloss, "Experimental neural gloss")
+                    .on_hover_text("Use the prototype model for oil paint highlights.");
                 ui.add(
                     egui::Slider::new(&mut self.workbench.lighting.impasto_depth, 0.0..=2.0)
                         .text("Impasto Depth"),

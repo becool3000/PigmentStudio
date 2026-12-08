@@ -5,7 +5,9 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 ## Neural appearance research
 
 - [x] Audit the physical and display pipeline, screen model releases and licenses, and measure the active-painting DX12 baseline on the RX 5700 XT.
-- [ ] Establish per-pass GPU, idle, relight and residency baselines before comparing experimental shaders. Prototype bounded specular inputs and known-weight WGSL inference on the experimental branch.
+- [x] Add a session-only **Experimental neural gloss** toggle under **3D Impasto & Studio Light** on the research branch. The fused WGSL prototype uses 26 hand-authored parameters to predict bounded specular strength and lobe width. The DX12 test verifies changed highlights, deterministic output, identical wet paint and brush state, and byte-identical restoration when disabled.
+- Prototype benchmark at 1024 × 1024 on RX 5700 XT: the conventional and `--neural-gloss` runs measured 8.63 ms and 3.99 ms paint-frame p95 respectively. Both passed the 16.7 ms target. The runs presented different frame counts and do not isolate inference cost.
+- [ ] Establish per-pass GPU, idle, relight and residency baselines. Validate model output numerically against a CPU evaluator and evaluate trained weights on held-out paint references.
 - See [Phase 0 discovery](docs/NEURAL_APPEARANCE_PHASE_0.md) for measurements, limitations and acceptance gates.
 
 ## Painting workspace refresh

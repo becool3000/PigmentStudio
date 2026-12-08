@@ -868,6 +868,22 @@ fn compute_surface_normal(pixel: vec2<u32>, impasto_scale: f32, weave_scale: f32
     return normalize(vec3<f32>(-dh_dx, -dh_dy, 1.0));
 }
 
+// Hand-authored weights for a 3 -> 4 -> 2 ReLU network. Outputs are specular
+// strength and normalized lobe exponent. The network has no light inputs.
+fn neural_gloss(wet: f32, dry: f32, normal_z: f32) -> vec2<f32> {
+    let features = vec3<f32>(min(wet, 1.0), min(dry, 1.0), 1.0 - normal_z);
+    let hidden = max(vec4<f32>(
+        dot(features, vec3<f32>(2.0, 0.0, 0.0)),
+        dot(features, vec3<f32>(0.0, 0.8, 0.0)),
+        dot(features, vec3<f32>(0.0, 0.0, 2.0)),
+        dot(features, vec3<f32>(1.0, -0.5, 0.0)) - 0.25
+    ), vec4<f32>(0.0));
+    return vec2<f32>(
+        dot(hidden, vec4<f32>(0.85, 0.35, 0.0, -0.3)),
+        dot(hidden, vec4<f32>(0.18, -0.10, -0.15, 0.15)) + 0.15
+    );
+}
+
 @compute @workgroup_size(8, 8)
 fn display(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id.xy >= dab.bounds.zw)) { return; }
@@ -937,6 +953,14 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 shininess = 16.0;
             }
 
+            if ((dab.mode.w & 16u) != 0u && (wet_amt > 0.002 || dry_amt > 0.002)) {
+                let predicted = neural_gloss(wet_amt, dry_amt, N.z);
+                // The range test also rejects NaN and infinity.
+                if (all(abs(predicted) <= vec2<f32>(4.0))) {
+                    gloss = clamp(predicted.x, 0.0, 1.0);
+                    shininess = mix(8.0, 64.0, clamp(predicted.y, 0.0, 1.0));
+                }
+            }
             let spec_term = pow(NdotH, shininess) * fresnel * gloss * sheen_scale;
             let light_color = vec3<f32>(1.0, 0.98, 0.95);
 

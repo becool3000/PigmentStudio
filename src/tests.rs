@@ -42,6 +42,43 @@ struct Rig {
     queue: wgpu::Queue,
 }
 
+#[test]
+fn dx12_neural_gloss_changes_highlights_and_preserves_paint() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    rig.paint.lighting.light_elevation_deg = 75.0;
+    let bounds = rig.paint.dims.canvas_bounds();
+    let baseline = rig.canvas(&[
+        Command::Service(Brush::Round, BrushService::Load(6)),
+        Command::Service(Brush::Round, BrushService::Load(6)),
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            24.,
+            1.0,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+        Command::Dab(Dab::operation(bounds, 1)),
+    ]);
+    let state = rig.state(&[]);
+    rig.paint.neural_gloss = true;
+    let experimental = rig.canvas(&[Command::Dab(Dab::operation(bounds, 1))]);
+    assert_ne!(baseline, experimental);
+    assert_eq!(&baseline[..4], &experimental[..4]);
+    assert_eq!(
+        rig.canvas(&[Command::Dab(Dab::operation(bounds, 1))]),
+        experimental
+    );
+    assert_eq!(rig.state(&[]), state);
+    rig.paint.neural_gloss = false;
+    assert_eq!(
+        rig.canvas(&[Command::Dab(Dab::operation(bounds, 1))]),
+        baseline
+    );
+}
+
 impl Rig {
     fn new() -> Self {
         let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();

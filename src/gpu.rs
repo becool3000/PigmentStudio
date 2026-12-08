@@ -807,6 +807,7 @@ pub struct PaintGpu {
     output: wgpu::Texture,
     display_atlas: Option<wgpu::Texture>,
     pub lighting: Lighting,
+    pub neural_gloss: bool,
     pub layers: Layers,
     pub tile: bool,
     pub smooth_height: bool,
@@ -1060,6 +1061,7 @@ impl PaintGpu {
                 enabled: false,
                 ..Default::default()
             },
+            neural_gloss: false,
             layers: Layers::default(),
             tile: false,
             smooth_height: false,
@@ -1984,7 +1986,8 @@ impl PaintGpu {
         dab.mode[3] = u32::from(self.tile)
             | (u32::from(!self.layers.paint_visible) << 1)
             | (u32::from(export_mode != 0 && self.smooth_height) << 2)
-            | (u32::from(export_mode == 3 && self.gl_normals) << 3);
+            | (u32::from(export_mode == 3 && self.gl_normals) << 3)
+            | (u32::from(self.neural_gloss) << 4);
         let sketch_alpha = if self.layers.sketch_visible {
             self.layers.sketch_opacity
         } else {
