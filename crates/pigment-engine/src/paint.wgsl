@@ -969,12 +969,24 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
 
             var spec_term = pow(NdotH, shininess) * fresnel * gloss;
             if ((dab.mode.w & 16u) != 0u && (wet_amt > 0.002 || dry_amt > 0.002)) {
-                let predicted = neural_gloss(wet_amt, dry_amt, N.z);
+                // High-frequency linen normals alias into a checkerboard when a
+                // sharp wet reflection is minified in the canvas viewport. Keep
+                // weave in diffuse/raking light, but fade it out of the reflective
+                // normal as a continuous wet film covers the ground.
+                let film_coverage = smoothstep(0.025, 0.22, wet_amt);
+                let specular_N = compute_surface_normal(
+                    pixel,
+                    impasto_scale,
+                    weave_scale * (1.0 - film_coverage),
+                    (dab.mode.w & 1u) != 0u,
+                    false,
+                );
+                let predicted = neural_gloss(wet_amt, dry_amt, specular_N.z);
                 // The range test also rejects NaN and infinity.
                 if (all(abs(predicted) <= vec2<f32>(4.0))) {
                     let wetness = wet_amt / max(wet_amt + dry_amt, 0.002);
                     let roughness = clamp(mix(0.52, 0.30, wetness) - 0.10 * predicted.y, 0.24, 0.60);
-                    spec_term = min(oil_specular(N, L, V, H, roughness, fresnel)
+                    spec_term = min(oil_specular(specular_N, L, V, H, roughness, fresnel)
                         * clamp(predicted.x, 0.0, 1.0), 0.8);
                 }
             }

@@ -228,6 +228,70 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
     );
 }
 
+#[test]
+fn dx12_wet_neural_gloss_filters_linen_weave_from_reflections() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.neural_gloss = true;
+    rig.paint.lighting = gpu::Lighting {
+        light_angle_deg: 90.0,
+        light_elevation_deg: 60.0,
+        impasto_depth: 0.0,
+        canvas_weave: 0.0,
+        ..Default::default()
+    };
+    let bounds = rig.paint.dims.canvas_bounds();
+    rig.canvas(&[
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            34.,
+            1.0,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+    ]);
+    rig.paint.canvas_tilt = egui::vec2(15.0, 0.0);
+    let shade = Command::Dab(Dab::operation(bounds, 1));
+    let specular = |rig: &mut Rig| {
+        rig.paint.lighting.specular_sheen = 0.0;
+        let diffuse = rig.canvas(std::slice::from_ref(&shade));
+        rig.paint.lighting.specular_sheen = 1.0;
+        let lit = rig.canvas(std::slice::from_ref(&shade));
+        (60..=68)
+            .flat_map(|y| (60..=68).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let at = (y * 128 + x) * 4;
+                let luma = |image: &[u8]| {
+                    let rgb = linear_rgb(image[at..at + 4].try_into().unwrap());
+                    rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+                };
+                luma(&lit) - luma(&diffuse)
+            })
+            .collect::<Vec<_>>()
+    };
+    let smooth_ground = specular(&mut rig);
+    rig.paint.lighting.canvas_weave = 0.1;
+    let woven_ground = specular(&mut rig);
+    let mean = |samples: &[f32]| samples.iter().sum::<f32>() / samples.len() as f32;
+    let variance = |samples: &[f32]| {
+        let average = mean(samples);
+        samples.iter().map(|v| (v - average).powi(2)).sum::<f32>() / samples.len() as f32
+    };
+    assert!(
+        mean(&smooth_ground) > 0.02,
+        "test patch must have a visible gloss peak"
+    );
+    assert!(
+        variance(&woven_ground) <= variance(&smooth_ground) + 0.00001,
+        "linen weave should not add a high-frequency pattern to a wet reflection: smooth={}, woven={}",
+        variance(&smooth_ground),
+        variance(&woven_ground)
+    );
+}
+
 impl Rig {
     fn new() -> Self {
         let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();
