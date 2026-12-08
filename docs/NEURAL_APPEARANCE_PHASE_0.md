@@ -57,3 +57,5 @@ Baseline source commit `b2cceb0`, Radeon RX 5700 XT, driver 32.0.21045.29003, Wi
 | 3840 × 2160 | 1170 / 1200 | 4.32 ms | 0.03 ms | 2.72 ms | 1.43 ms | 0.65 ms |
 
 Each run passed the existing 16.7 ms p95 threshold. Scheduled inputs can be coalesced into a single presented frame. Timing depends on dirty area, coalescing and desktop scheduling, so these are workload baselines and do not establish scaling by canvas area.
+
+The desktop test suite passed all 75 tests with `cargo test --locked -- --test-threads=1`, including the DX12 pigment transfer, optical parity, lighting and gravity checks. Physical pen response and Windows display scaling still require interactive validation.
