@@ -11,6 +11,7 @@ mod live_agent;
 mod notes;
 mod pen;
 mod pigment;
+mod pigment_sheen;
 mod project;
 mod recording;
 mod serve;
@@ -1014,6 +1015,7 @@ struct Studio {
     rag_stain: Option<egui::Vec2>,
     pen_waits_for_ui: bool,
     selected_dossier: Option<&'static cabinet::PigmentDef>,
+    pigment_sheen: pigment_sheen::PigmentSheenSettings,
     brush: Brush,
     auto_follow: bool,
     flat_dip_lane: Option<gpu::BrushLane>,
@@ -1141,6 +1143,7 @@ impl Studio {
             commands.push(Command::EquipRack(slot, p.recipe));
         }
         let mut workbench = workbench::Workbench::default();
+        let pigment_sheen = pigment_sheen::PigmentSheenSettings::load();
         paint.lighting = workbench.lighting;
 
         let mut recording = Recording::default();
@@ -1201,6 +1204,7 @@ impl Studio {
             rag_stain: None,
             pen_waits_for_ui: false,
             brush: Brush::Round,
+            pigment_sheen,
             auto_follow: true,
             flat_dip_lane: None,
             workbench,
@@ -5250,6 +5254,38 @@ impl Studio {
                 ui.label(format!("Pigment code: {}", pigment.code));
                 ui.label(format!("Opacity: {}", pigment.opacity));
                 ui.colored_label(Color32::from_rgb(230, 190, 100), pigment.price_tier);
+                ui.separator();
+                ui.strong("Estimated sheen");
+                ui.label("Starting estimate only; not measured paint data.");
+                let current = self.pigment_sheen.level(pigment);
+                let mut selected = current;
+                egui::ComboBox::from_id_salt(("pigment sheen", pigment.id))
+                    .selected_text(current.label())
+                    .show_ui(ui, |ui| {
+                        for level in cabinet::SheenCategory::ALL {
+                            ui.selectable_value(&mut selected, level, level.label());
+                        }
+                    });
+                if selected != current {
+                    self.pigment_sheen.set(pigment, selected);
+                    if let Err(error) = self.pigment_sheen.save() {
+                        self.workbench_status = format!("Could not save pigment sheen: {error}");
+                    }
+                }
+                if self.pigment_sheen.is_overridden(pigment) {
+                    ui.horizontal(|ui| {
+                        ui.weak("Edited estimate");
+                        if ui.small_button("Reset estimate").clicked() {
+                            self.pigment_sheen.reset(pigment);
+                            if let Err(error) = self.pigment_sheen.save() {
+                                self.workbench_status =
+                                    format!("Could not save pigment sheen: {error}");
+                            }
+                        }
+                    });
+                } else {
+                    ui.weak("Catalog estimate · low confidence");
+                }
                 ui.separator();
                 ui.label(pigment.lore);
             });

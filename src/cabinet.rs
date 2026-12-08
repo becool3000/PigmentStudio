@@ -1,6 +1,39 @@
 //! Catalog of built-in pigments, including slots reserved for recording replay.
 //! Includes physical Kubelka-Munk absorption/scattering curves, real-world valuation, and lore.
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheenCategory {
+    Matte,
+    Eggshell,
+    Satin,
+    SemiGloss,
+    Gloss,
+    HighGloss,
+}
+
+impl SheenCategory {
+    pub const ALL: [Self; 6] = [
+        Self::Matte,
+        Self::Eggshell,
+        Self::Satin,
+        Self::SemiGloss,
+        Self::Gloss,
+        Self::HighGloss,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Matte => "Matte",
+            Self::Eggshell => "Eggshell",
+            Self::Satin => "Satin",
+            Self::SemiGloss => "Semi-gloss",
+            Self::Gloss => "Gloss",
+            Self::HighGloss => "High gloss",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PigmentGroup {
     Essentials,
@@ -38,6 +71,8 @@ impl PigmentGroup {
 #[derive(Clone, Copy, Debug)]
 pub struct PigmentDef {
     pub id: &'static str,
+    pub sheen: SheenCategory,
+    pub sheen_is_estimate: bool,
     pub name: &'static str,
     pub short_name: &'static str,
     pub group: PigmentGroup,
@@ -55,6 +90,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── STUDIO ESSENTIALS ──────────────────────────────────
     PigmentDef {
         id: "titanium_white",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Titanium White",
         short_name: "White",
         group: PigmentGroup::Essentials,
@@ -69,6 +106,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "hansa_yellow",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Hansa Yellow Light",
         short_name: "H. Yellow",
         group: PigmentGroup::Essentials,
@@ -83,6 +122,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "cadmium_red",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Cadmium Red Medium",
         short_name: "Cad. Red",
         group: PigmentGroup::Essentials,
@@ -97,6 +138,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "quinacridone_magenta",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Quinacridone Magenta",
         short_name: "Magenta",
         group: PigmentGroup::Essentials,
@@ -111,6 +154,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "phthalo_blue",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Phthalo Blue",
         short_name: "Phthalo",
         group: PigmentGroup::Essentials,
@@ -125,6 +170,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "ultramarine_blue",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Ultramarine Blue",
         short_name: "Ultramarine",
         group: PigmentGroup::Essentials,
@@ -139,6 +186,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "burnt_sienna",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Burnt Sienna",
         short_name: "B. Sienna",
         group: PigmentGroup::Essentials,
@@ -153,6 +202,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "bone_black",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Bone Black",
         short_name: "Bone Black",
         group: PigmentGroup::Essentials,
@@ -169,6 +220,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── NATURAL & HISTORIC ─────────────────────────────────
     PigmentDef {
         id: "genuine_sepia",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Genuine Sepia (Squid Ink)",
         short_name: "Sepia",
         group: PigmentGroup::Historic,
@@ -183,6 +236,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "vermilion",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Genuine Vermilion (Cinnabar)",
         short_name: "Vermilion",
         group: PigmentGroup::Historic,
@@ -197,6 +252,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "yellow_ochre",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "French Yellow Ochre",
         short_name: "Y. Ochre",
         group: PigmentGroup::Historic,
@@ -211,6 +268,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "raw_umber",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Cyprus Raw Umber",
         short_name: "Raw Umber",
         group: PigmentGroup::Historic,
@@ -225,6 +284,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "rose_madder",
+        sheen: SheenCategory::SemiGloss,
+        sheen_is_estimate: true,
         name: "Rose Madder Genuine",
         short_name: "Rose Madder",
         group: PigmentGroup::Historic,
@@ -239,6 +300,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "terra_verte",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Italian Terra Verte (Green Earth)",
         short_name: "Terra Verte",
         group: PigmentGroup::Historic,
@@ -255,6 +318,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── PRECIOUS & MYTHIC ──────────────────────────────────
     PigmentDef {
         id: "lapis_lazuli",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Lapis Lazuli (Fra Angelico Blue)",
         short_name: "Lapis",
         group: PigmentGroup::Precious,
@@ -269,6 +334,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "shell_gold",
+        sheen: SheenCategory::HighGloss,
+        sheen_is_estimate: true,
         name: "24K Shell Gold in Oil",
         short_name: "24K Gold",
         group: PigmentGroup::Precious,
@@ -283,6 +350,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "tyrian_purple",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Tyrian Imperial Purple",
         short_name: "Tyrian",
         group: PigmentGroup::Precious,
@@ -297,6 +366,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "cobalt_violet",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Cobalt Violet Deep",
         short_name: "Cobalt V.",
         group: PigmentGroup::Precious,
@@ -311,6 +382,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "mummy_brown",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Mummy Brown (Caput Mortuum)",
         short_name: "Mummy Br.",
         group: PigmentGroup::Precious,
@@ -325,6 +398,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "dragons_blood",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Dragon's Blood Resin",
         short_name: "Dragon's Blood",
         group: PigmentGroup::Precious,
@@ -341,6 +416,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── TRADITIONAL PORTRAIT ───────────────────────────────
     PigmentDef {
         id: "portrait_yellow_ochre",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Yellow Ochre",
         short_name: "Y. Ochre",
         group: PigmentGroup::Portrait,
@@ -355,6 +432,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "venetian_red",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Venetian Red",
         short_name: "Venetian Red",
         group: PigmentGroup::Portrait,
@@ -369,6 +448,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "portrait_titanium_white",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Titanium White",
         short_name: "White",
         group: PigmentGroup::Portrait,
@@ -383,6 +464,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "ivory_black",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Ivory Black",
         short_name: "Ivory Black",
         group: PigmentGroup::Portrait,
@@ -397,6 +480,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "burnt_umber",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Burnt Umber",
         short_name: "B. Umber",
         group: PigmentGroup::Portrait,
@@ -413,6 +498,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── CLASSIC LANDSCAPE ──────────────────────────────────
     PigmentDef {
         id: "cerulean_blue",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Cerulean Blue",
         short_name: "Cerulean",
         group: PigmentGroup::Landscape,
@@ -427,6 +514,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "cobalt_blue",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Cobalt Blue",
         short_name: "Cobalt",
         group: PigmentGroup::Landscape,
@@ -441,6 +530,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "viridian",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Viridian",
         short_name: "Viridian",
         group: PigmentGroup::Landscape,
@@ -455,6 +546,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "sap_green",
+        sheen: SheenCategory::SemiGloss,
+        sheen_is_estimate: true,
         name: "Sap Green",
         short_name: "Sap Green",
         group: PigmentGroup::Landscape,
@@ -469,6 +562,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "landscape_yellow_ochre",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Yellow Ochre",
         short_name: "Y. Ochre",
         group: PigmentGroup::Landscape,
@@ -483,6 +578,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "raw_sienna",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Raw Sienna",
         short_name: "R. Sienna",
         group: PigmentGroup::Landscape,
@@ -497,6 +594,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "landscape_burnt_umber",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Burnt Umber",
         short_name: "B. Umber",
         group: PigmentGroup::Landscape,
@@ -511,6 +610,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "landscape_raw_umber",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Raw Umber",
         short_name: "Raw Umber",
         group: PigmentGroup::Landscape,
@@ -527,6 +628,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── OLD MASTERS ────────────────────────────────────────
     PigmentDef {
         id: "lead_white",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Lead White (Flake White)",
         short_name: "Lead White",
         group: PigmentGroup::OldMasters,
@@ -541,6 +644,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "naples_yellow",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Naples Yellow",
         short_name: "Naples Y.",
         group: PigmentGroup::OldMasters,
@@ -555,6 +660,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_raw_umber",
+        sheen: SheenCategory::Matte,
+        sheen_is_estimate: true,
         name: "Raw Umber",
         short_name: "Raw Umber",
         group: PigmentGroup::OldMasters,
@@ -569,6 +676,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_venetian_red",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Venetian Red",
         short_name: "Venetian Red",
         group: PigmentGroup::OldMasters,
@@ -583,6 +692,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_vermilion",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Genuine Vermilion",
         short_name: "Vermilion",
         group: PigmentGroup::OldMasters,
@@ -597,6 +708,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_ivory_black",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Ivory Black",
         short_name: "Ivory Black",
         group: PigmentGroup::OldMasters,
@@ -611,6 +724,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_lapis_lazuli",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Lapis Lazuli (Vermeer Blue)",
         short_name: "Lapis Blue",
         group: PigmentGroup::OldMasters,
@@ -625,6 +740,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "old_masters_rose_madder",
+        sheen: SheenCategory::SemiGloss,
+        sheen_is_estimate: true,
         name: "Rose Madder Genuine",
         short_name: "Rose Madder",
         group: PigmentGroup::OldMasters,
@@ -641,6 +758,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     // ─── MODERN HIGH CHROMA ─────────────────────────────────
     PigmentDef {
         id: "pyrrole_red",
+        sheen: SheenCategory::SemiGloss,
+        sheen_is_estimate: true,
         name: "Pyrrole Red (Ferrari Red)",
         short_name: "Pyrrole Red",
         group: PigmentGroup::ModernHighChroma,
@@ -655,6 +774,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "dioxazine_violet",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Dioxazine Violet",
         short_name: "Diox. Violet",
         group: PigmentGroup::ModernHighChroma,
@@ -669,6 +790,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "phthalo_green",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Phthalo Green (Blue Shade)",
         short_name: "Phthalo Grn",
         group: PigmentGroup::ModernHighChroma,
@@ -683,6 +806,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "modern_quinacridone_magenta",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Quinacridone Magenta",
         short_name: "Magenta",
         group: PigmentGroup::ModernHighChroma,
@@ -697,6 +822,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "modern_hansa_yellow",
+        sheen: SheenCategory::Eggshell,
+        sheen_is_estimate: true,
         name: "Hansa Yellow",
         short_name: "H. Yellow",
         group: PigmentGroup::ModernHighChroma,
@@ -711,6 +838,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "modern_phthalo_blue",
+        sheen: SheenCategory::Gloss,
+        sheen_is_estimate: true,
         name: "Phthalo Blue",
         short_name: "Phthalo Blue",
         group: PigmentGroup::ModernHighChroma,
@@ -725,6 +854,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "quinacridone_gold",
+        sheen: SheenCategory::SemiGloss,
+        sheen_is_estimate: true,
         name: "Quinacridone Gold",
         short_name: "Quin. Gold",
         group: PigmentGroup::ModernHighChroma,
@@ -739,6 +870,8 @@ pub const PIGMENTS: &[PigmentDef] = &[
     },
     PigmentDef {
         id: "modern_titanium_white",
+        sheen: SheenCategory::Satin,
+        sheen_is_estimate: true,
         name: "Titanium White",
         short_name: "White",
         group: PigmentGroup::ModernHighChroma,
