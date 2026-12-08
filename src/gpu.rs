@@ -808,6 +808,7 @@ pub struct PaintGpu {
     display_atlas: Option<wgpu::Texture>,
     pub lighting: Lighting,
     pub neural_gloss: bool,
+    pub canvas_tilt: egui::Vec2,
     pub layers: Layers,
     pub tile: bool,
     pub smooth_height: bool,
@@ -1062,6 +1063,7 @@ impl PaintGpu {
                 ..Default::default()
             },
             neural_gloss: false,
+            canvas_tilt: egui::Vec2::ZERO,
             layers: Layers::default(),
             tile: false,
             smooth_height: false,
@@ -1980,7 +1982,15 @@ impl PaintGpu {
         if !is_canvas {
             return;
         }
-        let light_dir = self.lighting.light_direction();
+        let mut light_dir = self.lighting.light_direction();
+        if self.canvas_tilt != egui::Vec2::ZERO {
+            let basis = canvas_tilt_basis(self.canvas_tilt);
+            light_dir = basis.map(|axis| {
+                axis[0] * light_dir[0] + axis[1] * light_dir[1] + axis[2] * light_dir[2]
+            });
+            let view = basis.map(|axis| axis[2]);
+            dab.sweep = [view[0], view[1], view[2], 1.0];
+        }
         dab.mode[1] = u32::from(self.lighting.enabled);
         dab.mode[2] = export_mode;
         dab.mode[3] = u32::from(self.tile)
@@ -2255,13 +2265,14 @@ impl PaintGpu {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
     ) -> wgpu::Buffer {
+        let size = self.dims.dry_bytes();
         let dry = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Test dry state"),
-            size: DRY_BYTES,
+            size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        encoder.copy_buffer_to_buffer(&self.dry_canvas, 0, &dry, 0, DRY_BYTES);
+        encoder.copy_buffer_to_buffer(&self.dry_canvas, 0, &dry, 0, size);
         dry
     }
 
@@ -2411,6 +2422,17 @@ impl PaintGpu {
             feed_recipes,
         }
     }
+}
+
+/// Local canvas axes in screen space. Positive tilt follows the on-screen pad.
+pub fn canvas_tilt_basis(tilt: egui::Vec2) -> [[f32; 3]; 3] {
+    let (sy, cy) = tilt.x.to_radians().sin_cos();
+    let (sp, cp) = (-tilt.y).to_radians().sin_cos();
+    [
+        [cy, 0.0, -sy],
+        [sy * sp, cp, cy * sp],
+        [sy * cp, -sp, cy * cp],
+    ]
 }
 
 fn union(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {

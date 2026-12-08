@@ -1,5 +1,7 @@
 # Decision log
 
+The research branch uses session-only canvas tilt for appearance inspection. The viewport projects a tilted canvas mesh, and the display pass evaluates the studio light and view in canvas coordinates. The experimental gloss path uses the small model to supply specular strength and a roughness correction to an analytical GGX lobe. The conventional display path remains the default.
+
 | Status | Decision | Rationale |
 | --- | --- | --- |
 | Accepted | Build natively in Rust with `wgpu` on Direct3D 12. | High-throughput compute shaders for Kubelka-Munk spectral evaluation and low-overhead presentation on Windows. |

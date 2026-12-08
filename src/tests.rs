@@ -79,6 +79,105 @@ fn dx12_neural_gloss_changes_highlights_and_preserves_paint() {
     );
 }
 
+#[test]
+fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        light_angle_deg: 90.0,
+        light_elevation_deg: 60.0,
+        impasto_depth: 0.0,
+        canvas_weave: 0.0,
+        ..Default::default()
+    };
+    let bounds = rig.paint.dims.canvas_bounds();
+    let shade = Command::Dab(Dab::operation(bounds, 1));
+    rig.canvas(&[
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            34.,
+            1.0,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+    ]);
+
+    let angles = [
+        (-30., 0.),
+        (-15., 0.),
+        (0., 0.),
+        (7.5, 0.),
+        (15., 0.),
+        (22.5, 0.),
+        (30., 0.),
+        (45., 0.),
+        (15., -15.),
+        (15., 15.),
+    ];
+    let sample = |image: &[u8]| {
+        let mut luminance = 0.0;
+        for y in 60..=68 {
+            for x in 60..=68 {
+                let at = (y * 128 + x) * 4;
+                let rgb = linear_rgb(image[at..at + 4].try_into().unwrap());
+                luminance += rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+            }
+        }
+        luminance / 81.0
+    };
+    eprintln!("paint,yaw_deg,vertical_deg,physical_specular_y,hybrid_specular_y");
+    let mut peaks = [0.; 2];
+    for (phase, label) in ["wet", "dry"].into_iter().enumerate() {
+        if phase == 1 {
+            rig.canvas(&[Command::DryCanvas]);
+        }
+        let state = rig.state(&[]);
+        let dry_state = rig.dry_state();
+        let mut shoulders = 0.0_f32;
+        for (yaw, vertical) in angles {
+            rig.paint.canvas_tilt = egui::vec2(yaw, vertical);
+            rig.paint.lighting.specular_sheen = 0.0;
+            let diffuse = sample(&rig.canvas(std::slice::from_ref(&shade)));
+            rig.paint.lighting.specular_sheen = 1.0;
+            rig.paint.neural_gloss = false;
+            let physical = sample(&rig.canvas(std::slice::from_ref(&shade))) - diffuse;
+            rig.paint.neural_gloss = true;
+            let hybrid = sample(&rig.canvas(std::slice::from_ref(&shade))) - diffuse;
+            eprintln!("{label},{yaw},{vertical},{physical:.5},{hybrid:.5}");
+            if yaw == 7.5 || yaw == 22.5 {
+                shoulders = shoulders.max(hybrid);
+            }
+            if yaw == 15.0 && vertical == 0.0 {
+                peaks[phase] = hybrid;
+                if phase == 0 {
+                    assert!(
+                        hybrid > physical * 2.0,
+                        "wet mirror highlight should be more distinct"
+                    );
+                }
+            }
+            if phase == 0 && (yaw == 45.0 || vertical.abs() == 15.0) {
+                assert!(
+                    hybrid < peaks[phase] * 0.5,
+                    "{label} highlight should fall off away from the mirror angle"
+                );
+            }
+        }
+        if phase == 0 {
+            assert!(shoulders < peaks[phase] * 0.5);
+        }
+        assert_eq!(rig.state(&[]), state);
+        assert_eq!(rig.dry_state(), dry_state);
+    }
+    assert!(
+        peaks[0] > peaks[1] * 2.0,
+        "wet paint should have the stronger peak"
+    );
+}
+
 impl Rig {
     fn new() -> Self {
         let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();

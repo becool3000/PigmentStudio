@@ -1,0 +1,44 @@
+{
+  "format": "pigment-studio-recording-v3",
+  "canvas_width": 320,
+  "canvas_height": 192,
+  "lighting": {
+    "enabled": true,
+    "impasto_depth": 0.15,
+    "canvas_weave": 0.10,
+    "specular_sheen": 1.0,
+    "light_angle_deg": 90.0,
+    "light_elevation_deg": 60.0
+  },
+  "events": [
+    { "type": "set_mix", "brush": "round", "recipe": [0, 0, 0, 0, 0, 0, 0, 1], "clean": true },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "round",
+      "diameter": 72,
+      "auto_follow": true,
+      "samples": [
+        { "x": 48, "y": 50, "pressure": 0.92, "timestamp_ms": 0 },
+        { "x": 120, "y": 50, "pressure": 0.92, "timestamp_ms": 20 },
+        { "x": 200, "y": 50, "pressure": 0.92, "timestamp_ms": 40 },
+        { "x": 272, "y": 50, "pressure": 0.92, "timestamp_ms": 60 }
+      ]
+    },
+    { "type": "dry_canvas" },
+    { "type": "set_mix", "brush": "round", "recipe": [0, 0, 0, 0, 0, 0, 0, 1], "clean": true },
+    {
+      "type": "stroke",
+      "surface": "canvas",
+      "brush": "round",
+      "diameter": 72,
+      "auto_follow": true,
+      "samples": [
+        { "x": 48, "y": 142, "pressure": 0.92, "timestamp_ms": 80 },
+        { "x": 120, "y": 142, "pressure": 0.92, "timestamp_ms": 100 },
+        { "x": 200, "y": 142, "pressure": 0.92, "timestamp_ms": 120 },
+        { "x": 272, "y": 142, "pressure": 0.92, "timestamp_ms": 140 }
+      ]
+    }
+  ]
+}

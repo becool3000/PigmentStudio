@@ -869,7 +869,7 @@ fn compute_surface_normal(pixel: vec2<u32>, impasto_scale: f32, weave_scale: f32
 }
 
 // Hand-authored weights for a 3 -> 4 -> 2 ReLU network. Outputs are specular
-// strength and normalized lobe exponent. The network has no light inputs.
+// strength and a coefficient for perceptual roughness. The network has no light inputs.
 fn neural_gloss(wet: f32, dry: f32, normal_z: f32) -> vec2<f32> {
     let features = vec3<f32>(min(wet, 1.0), min(dry, 1.0), 1.0 - normal_z);
     let hidden = max(vec4<f32>(
@@ -882,6 +882,20 @@ fn neural_gloss(wet: f32, dry: f32, normal_z: f32) -> vec2<f32> {
         dot(hidden, vec4<f32>(0.85, 0.35, 0.0, -0.3)),
         dot(hidden, vec4<f32>(0.18, -0.10, -0.15, 0.15)) + 0.15
     );
+}
+
+fn oil_specular(n: vec3<f32>, l: vec3<f32>, v: vec3<f32>, h: vec3<f32>,
+                roughness: f32, fresnel: f32) -> f32 {
+    let nl = max(dot(n, l), 0.0);
+    let nv = max(dot(n, v), 0.0);
+    if (nl <= 0.0 || nv <= 0.0) { return 0.0; }
+    let nh = max(dot(n, h), 0.0);
+    let alpha2 = roughness * roughness * roughness * roughness;
+    let d = nh * nh * (alpha2 - 1.0) + 1.0;
+    let distribution = alpha2 / (3.14159265 * d * d);
+    let gv = nl * sqrt(nv * nv * (1.0 - alpha2) + alpha2);
+    let gl = nv * sqrt(nl * nl * (1.0 - alpha2) + alpha2);
+    return distribution * fresnel * nl * 0.5 / max(gv + gl, 0.00001);
 }
 
 @compute @workgroup_size(8, 8)
@@ -924,7 +938,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let weave_scale = dab.brush.y;
             let sheen_scale = dab.brush.z;
             let L = normalize(dab.axis.xyz);
-            let V = vec3<f32>(0.0, 0.0, 1.0);
+            let V = select(vec3<f32>(0.0, 0.0, 1.0), dab.sweep.xyz, dab.sweep.w == 1.0);
             let N = compute_surface_normal(pixel, impasto_scale, weave_scale, (dab.mode.w & 1u) != 0u, false);
 
             // Diffuse illumination under raking light
@@ -953,18 +967,20 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 shininess = 16.0;
             }
 
+            var spec_term = pow(NdotH, shininess) * fresnel * gloss;
             if ((dab.mode.w & 16u) != 0u && (wet_amt > 0.002 || dry_amt > 0.002)) {
                 let predicted = neural_gloss(wet_amt, dry_amt, N.z);
                 // The range test also rejects NaN and infinity.
                 if (all(abs(predicted) <= vec2<f32>(4.0))) {
-                    gloss = clamp(predicted.x, 0.0, 1.0);
-                    shininess = mix(8.0, 64.0, clamp(predicted.y, 0.0, 1.0));
+                    let wetness = wet_amt / max(wet_amt + dry_amt, 0.002);
+                    let roughness = clamp(mix(0.52, 0.30, wetness) - 0.10 * predicted.y, 0.24, 0.60);
+                    spec_term = min(oil_specular(N, L, V, H, roughness, fresnel)
+                        * clamp(predicted.x, 0.0, 1.0), 0.8);
                 }
             }
-            let spec_term = pow(NdotH, shininess) * fresnel * gloss * sheen_scale;
             let light_color = vec3<f32>(1.0, 0.98, 0.95);
 
-            sheen = spec_term * light_color;
+            sheen = spec_term * sheen_scale * light_color;
         }
         let over_white = mix(color, ink_color, ink);
         color = clamp(over_white * diffuse_factor + sheen, vec3<f32>(0.0), vec3<f32>(1.0));

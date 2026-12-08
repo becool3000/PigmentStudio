@@ -1296,6 +1296,9 @@ impl Studio {
     }
 
     fn to_surface(&self, surface: Surface, physical: Pos2) -> Option<Pos2> {
+        if surface == Surface::Canvas && self.paint.canvas_tilt != egui::Vec2::ZERO {
+            return None;
+        }
         if self.overlay.is_some_and(|rect| rect.contains(physical)) {
             return None;
         }
@@ -2829,6 +2832,7 @@ impl Studio {
         }
         let prev_lighting = self.workbench.lighting;
         let prev_neural_gloss = self.paint.neural_gloss;
+        let prev_canvas_tilt = self.paint.canvas_tilt;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
                 self.agent_controls(ui);
@@ -3518,7 +3522,17 @@ impl Studio {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(studio_style::INK).inner_margin(8))
             .show(ctx, |ui| {
-                let room = ui.available_rect_before_wrap();
+                let mut room = ui.available_rect_before_wrap();
+                let rail = Rect::from_min_max(
+                    egui::pos2(room.right() - 96.0, room.top()),
+                    room.right_bottom(),
+                );
+                room.max.x = rail.left() - 8.0;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rail), |ui| {
+                    ui.add_enabled_ui(self.stroke.is_none(), |ui| {
+                        canvas_tilt_control(ui, &mut self.paint.canvas_tilt);
+                    });
+                });
                 let viewport = physical_rect(ctx, room);
                 self.viewport = Some(viewport);
                 let physical = self.view.rect(viewport);
@@ -3527,10 +3541,22 @@ impl Studio {
                     (physical.min.to_vec2() / scale).to_pos2(),
                     (physical.max.to_vec2() / scale).to_pos2(),
                 );
+                let uv = gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims);
+                if self.paint.canvas_tilt != egui::Vec2::ZERO {
+                    paint_tilted_canvas(
+                        &ui.painter().with_clip_rect(room),
+                        self.texture_id,
+                        canvas,
+                        uv,
+                        self.paint.canvas_tilt,
+                    );
+                    self.canvas = Some(physical);
+                    return;
+                }
                 ui.painter().with_clip_rect(room).image(
                     self.texture_id,
                     canvas,
-                    gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims),
+                    uv,
                     Color32::WHITE,
                 );
                 ui.painter().with_clip_rect(room).rect_stroke(
@@ -3751,7 +3777,9 @@ impl Studio {
             self.canvas_size_ui(ctx);
         }
 
-        if self.workbench.lighting != prev_lighting || self.paint.neural_gloss != prev_neural_gloss
+        if self.workbench.lighting != prev_lighting
+            || self.paint.neural_gloss != prev_neural_gloss
+            || self.paint.canvas_tilt != prev_canvas_tilt
         {
             self.paint.lighting = self.workbench.lighting;
             self.commands.push(Command::Dab(Dab::operation(
@@ -5455,6 +5483,102 @@ impl Studio {
             gpu_and_submit: (present_started - encoded) + presented.elapsed(),
         }))
     }
+}
+
+fn canvas_tilt_control(ui: &mut egui::Ui, tilt: &mut egui::Vec2) {
+    const LIMIT: f32 = 45.0;
+    const RADIUS: f32 = 30.0;
+    ui.label("Canvas tilt");
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(72.0), egui::Sense::click_and_drag());
+    let center = rect.center();
+    if response.clicked() || response.dragged() {
+        response.request_focus();
+        if let Some(pointer) = response.interact_pointer_pos() {
+            *tilt = ((pointer - center) * (LIMIT / RADIUS))
+                .clamp(-egui::Vec2::splat(LIMIT), egui::Vec2::splat(LIMIT));
+        }
+    }
+    if response.has_focus() {
+        let keyboard = ui.input_mut(|input| {
+            let mut offset = egui::Vec2::ZERO;
+            for (key, axis) in [
+                (egui::Key::ArrowLeft, -egui::Vec2::X),
+                (egui::Key::ArrowRight, egui::Vec2::X),
+                (egui::Key::ArrowUp, -egui::Vec2::Y),
+                (egui::Key::ArrowDown, egui::Vec2::Y),
+            ] {
+                if input.consume_key(egui::Modifiers::NONE, key) {
+                    offset += axis * 3.0;
+                }
+            }
+            offset
+        });
+        *tilt = (*tilt + keyboard).clamp(-egui::Vec2::splat(LIMIT), egui::Vec2::splat(LIMIT));
+    }
+    let painter = ui.painter();
+    let stroke = egui::Stroke::new(1.0, studio_style::BRONZE);
+    painter.rect_stroke(rect, 5.0, stroke, egui::StrokeKind::Inside);
+    for axis in [egui::Vec2::X, egui::Vec2::Y] {
+        painter.arrow(center, axis * RADIUS, stroke);
+        painter.arrow(center, -axis * RADIUS, stroke);
+    }
+    painter.circle_filled(center + *tilt * (RADIUS / LIMIT), 4.5, Color32::LIGHT_GRAY);
+    response.on_hover_text("Drag to tilt under the studio light. Reset to paint on the canvas.");
+    if ui.button("Reset tilt").clicked() {
+        *tilt = egui::Vec2::ZERO;
+    }
+    if *tilt != egui::Vec2::ZERO {
+        ui.label(format!("{:+.0}° / {:+.0}°", tilt.x, tilt.y));
+        ui.label("Reset to paint");
+    }
+}
+
+fn paint_tilted_canvas(
+    painter: &egui::Painter,
+    texture: egui::TextureId,
+    canvas: Rect,
+    uv: Rect,
+    tilt: egui::Vec2,
+) {
+    const STEPS: u32 = 12;
+    let [right, down, _] = gpu::canvas_tilt_basis(tilt);
+    let center = canvas.center();
+    let distance = 1.6 * canvas.size().max_elem().max(1.0);
+    let project = |u: f32, v: f32| {
+        let x = (u - 0.5) * canvas.width();
+        let y = (v - 0.5) * canvas.height();
+        let z = x * right[2] + y * down[2];
+        let scale = distance / (distance - z);
+        center + egui::vec2(x * right[0] + y * down[0], x * right[1] + y * down[1]) * scale
+    };
+    let mut mesh = egui::Mesh::with_texture(texture);
+    for row in 0..=STEPS {
+        for col in 0..=STEPS {
+            let u = col as f32 / STEPS as f32;
+            let v = row as f32 / STEPS as f32;
+            let index = row * (STEPS + 1) + col;
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: project(u, v),
+                uv: uv.min + egui::vec2(u * uv.width(), v * uv.height()),
+                color: Color32::WHITE,
+            });
+            if row < STEPS && col < STEPS {
+                mesh.add_triangle(index, index + 1, index + STEPS + 1);
+                mesh.add_triangle(index + 1, index + STEPS + 2, index + STEPS + 1);
+            }
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    painter.add(egui::Shape::closed_line(
+        vec![
+            project(0.0, 0.0),
+            project(1.0, 0.0),
+            project(1.0, 1.0),
+            project(0.0, 1.0),
+        ],
+        egui::Stroke::new(1.0, studio_style::BRONZE),
+    ));
 }
 
 fn workbench_width(available_width: f32) -> f32 {
