@@ -992,6 +992,7 @@ struct Studio {
     drawable: bool,
     canvas: Option<Rect>,
     viewport: Option<Rect>,
+    canvas_projection: Option<CanvasProjection>,
     view: CanvasView,
     pan_drag: Option<Pos2>,
     shift_pan: bool,
@@ -1172,6 +1173,7 @@ impl Studio {
             drawable: true,
             canvas: None,
             viewport: None,
+            canvas_projection: None,
             view: CanvasView::default(),
             pan_drag: None,
             shift_pan: false,
@@ -1264,6 +1266,9 @@ impl Studio {
 
     fn update_canvas(&mut self) {
         self.canvas = self.viewport.map(|viewport| self.view.rect(viewport));
+        self.canvas_projection = self
+            .canvas
+            .and_then(|rect| CanvasProjection::tilted(rect, self.paint.canvas_tilt));
         self.update_pen_regions();
     }
 
@@ -1271,7 +1276,11 @@ impl Studio {
         let visible_canvas = self
             .canvas
             .zip(self.viewport)
-            .map(|(canvas, viewport)| canvas.intersect(viewport))
+            .map(|(canvas, viewport)| {
+                self.canvas_projection
+                    .map_or(canvas, |projection| projection.bounds())
+                    .intersect(viewport)
+            })
             .filter(|rect| rect.is_positive());
         self.pen
             .surfaces([visible_canvas, self.palette_clip, self.rag], self.overlay);
@@ -1296,9 +1305,6 @@ impl Studio {
     }
 
     fn to_surface(&self, surface: Surface, physical: Pos2) -> Option<Pos2> {
-        if surface == Surface::Canvas && self.paint.canvas_tilt != egui::Vec2::ZERO {
-            return None;
-        }
         if self.overlay.is_some_and(|rect| rect.contains(physical)) {
             return None;
         }
@@ -1309,25 +1315,29 @@ impl Studio {
                     .is_some_and(|clip| clip.contains(physical))
             })?,
         };
-        if !(rect.contains(physical)
-            || surface == Surface::Canvas && self.paint.tile && self.stroke.is_some())
+        let wrap = surface == Surface::Canvas && self.paint.tile && self.stroke.is_some();
+        let uv = if let Some(projection) = self
+            .canvas_projection
+            .filter(|_| surface == Surface::Canvas)
         {
+            projection.unproject(physical)?
+        } else {
+            (physical - rect.min) / rect.size()
+        };
+        if !wrap && !Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)).contains(uv.to_pos2()) {
             return None;
         }
         let [_, _, w, h] = match surface {
             Surface::Canvas => self.paint.dims.canvas_bounds(),
             Surface::Palette => self.paint.dims.palette_bounds(),
         };
-        let delta = physical - rect.min;
-        if surface == Surface::Canvas && self.paint.tile && self.stroke.is_some() {
-            Some(egui::pos2(
-                delta.x / rect.width() * w as f32,
-                delta.y / rect.height() * h as f32,
-            ))
+        let point = uv * egui::vec2(w as f32, h as f32);
+        if wrap {
+            Some(point.to_pos2())
         } else {
             Some(egui::pos2(
-                (delta.x / rect.width() * w as f32).clamp(0., w as f32 - 0.001),
-                (delta.y / rect.height() * h as f32).clamp(0., h as f32 - 0.001),
+                point.x.clamp(0., w as f32 - 0.001),
+                point.y.clamp(0., h as f32 - 0.001),
             ))
         }
     }
@@ -3536,35 +3546,36 @@ impl Studio {
                 let viewport = physical_rect(ctx, room);
                 self.viewport = Some(viewport);
                 let physical = self.view.rect(viewport);
+                self.canvas = Some(physical);
+                self.canvas_projection = CanvasProjection::tilted(physical, self.paint.canvas_tilt);
                 let scale = ctx.pixels_per_point();
                 let canvas = Rect::from_min_max(
                     (physical.min.to_vec2() / scale).to_pos2(),
                     (physical.max.to_vec2() / scale).to_pos2(),
                 );
                 let uv = gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims);
-                if self.paint.canvas_tilt != egui::Vec2::ZERO {
+                let projection = CanvasProjection::tilted(canvas, self.paint.canvas_tilt);
+                if let Some(projection) = projection {
                     paint_tilted_canvas(
                         &ui.painter().with_clip_rect(room),
                         self.texture_id,
+                        uv,
+                        projection,
+                    );
+                } else {
+                    ui.painter().with_clip_rect(room).image(
+                        self.texture_id,
                         canvas,
                         uv,
-                        self.paint.canvas_tilt,
+                        Color32::WHITE,
                     );
-                    self.canvas = Some(physical);
-                    return;
+                    ui.painter().with_clip_rect(room).rect_stroke(
+                        canvas.expand(1.),
+                        1.,
+                        egui::Stroke::new(1., studio_style::BRONZE),
+                        egui::StrokeKind::Outside,
+                    );
                 }
-                ui.painter().with_clip_rect(room).image(
-                    self.texture_id,
-                    canvas,
-                    uv,
-                    Color32::WHITE,
-                );
-                ui.painter().with_clip_rect(room).rect_stroke(
-                    canvas.expand(1.),
-                    1.,
-                    egui::Stroke::new(1., studio_style::BRONZE),
-                    egui::StrokeKind::Outside,
-                );
                 let active_pen = self
                     .stroke
                     .as_ref()
@@ -3575,14 +3586,14 @@ impl Studio {
                     ctx.pointer_latest_pos()
                         .or_else(|| self.cursor.map(|p| (p.to_vec2() / scale).to_pos2()))
                 };
+                let canvas_tip = tip_pos.and_then(|pos| {
+                    self.to_surface(Surface::Canvas, (pos.to_vec2() * scale).to_pos2())
+                });
                 if self.pan_drag.is_some() || self.pen_pan_last.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                } else if active_pen
-                    || ui.rect_contains_pointer(canvas.intersect(room))
-                    || tip_pos.is_some_and(|p| canvas.intersect(room).contains(p))
-                {
+                } else if canvas_tip.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                     if let Some(hover) = tip_pos.filter(|_| self.show_spinning_cursor) {
                         let now = Instant::now();
@@ -3660,7 +3671,19 @@ impl Studio {
                             for i in 0..dot_count {
                                 let theta = self.cursor_spin_phase
                                     + (i as f32) * std::f32::consts::TAU / dot_count as f32;
-                                let pt = hover + egui::vec2(theta.cos(), theta.sin()) * r;
+                                let offset = egui::vec2(theta.cos(), theta.sin());
+                                let pt = if let (Some(projection), Some(tip)) =
+                                    (projection, canvas_tip)
+                                {
+                                    let dims = egui::vec2(
+                                        self.paint.dims.width as f32,
+                                        self.paint.dims.height as f32,
+                                    );
+                                    projection
+                                        .project((tip.to_vec2() + offset * canvas_radius) / dims)
+                                } else {
+                                    hover + offset * r
+                                };
                                 if has_oil_color {
                                     // Retain a faint edge so even white paint reads on white canvas.
                                     painter.circle_stroke(pt, 2.3, egui::Stroke::new(0.65, gray));
@@ -3692,7 +3715,7 @@ impl Studio {
                     }
                 }
                 let note_popup_rect = if self.agent_attachment.is_none() {
-                    self.draw_note_pins(ui, room, canvas)
+                    self.draw_note_pins(ui, room, canvas, projection)
                 } else {
                     None
                 };
@@ -3768,7 +3791,6 @@ impl Studio {
                 if self.dry_notice_until.is_some() {
                     self.draw_dry_notice(ui, room, canvas);
                 }
-                self.canvas = Some(physical);
             });
         if self.agent_attachment.is_none() {
             self.pigment_info_ui(ctx);
@@ -4720,14 +4742,26 @@ impl Studio {
         }
     }
 
-    fn draw_note_pins(&mut self, ui: &mut egui::Ui, room: Rect, canvas: Rect) -> Option<Rect> {
+    fn draw_note_pins(
+        &mut self,
+        ui: &mut egui::Ui,
+        room: Rect,
+        canvas: Rect,
+        projection: Option<CanvasProjection>,
+    ) -> Option<Rect> {
         let mut clicked_pin = None;
-        let scale =
-            canvas.size() / egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
+        let dims = egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
+        let screen_point = |point: egui::Vec2| {
+            let uv = point / dims;
+            projection.map_or_else(
+                || canvas.min + uv * canvas.size(),
+                |projection| projection.project(uv),
+            )
+        };
         let mut hovered_tip = None;
 
         for note in &self.notes {
-            let screen_pos = canvas.min + egui::vec2(note.x, note.y) * scale;
+            let screen_pos = screen_point(egui::vec2(note.x, note.y));
             if !room.contains(screen_pos) {
                 continue;
             }
@@ -4814,17 +4848,19 @@ impl Studio {
                 });
         }
 
-        self.note_popover(ui.ctx(), canvas)
+        self.note_popover(ui.ctx(), screen_point)
     }
 
-    fn note_popover(&mut self, ctx: &egui::Context, canvas: Rect) -> Option<Rect> {
-        let scale =
-            canvas.size() / egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
+    fn note_popover(
+        &mut self,
+        ctx: &egui::Context,
+        screen_point: impl Fn(egui::Vec2) -> Pos2,
+    ) -> Option<Rect> {
         let mut overlay_rect = None;
 
         // 1. Window for creating a new note at active_note_at
         if let Some(pt) = self.active_note_at {
-            let screen_pos = canvas.min + pt.to_vec2() * scale;
+            let screen_pos = screen_point(pt.to_vec2());
             let popup_id = egui::Id::new("create_note_popup");
             let mut pin_action = false;
             let mut cancel_action = false;
@@ -4906,7 +4942,7 @@ impl Studio {
         // 2. Window for viewing/editing selected_note
         if let Some(id) = self.selected_note {
             if let Some(note) = self.notes.iter().find(|n| n.id == id).cloned() {
-                let screen_pos = canvas.min + egui::vec2(note.x, note.y) * scale;
+                let screen_pos = screen_point(egui::vec2(note.x, note.y));
                 let popup_id = egui::Id::new("view_note_popup");
                 let mut toggle_done = false;
                 let mut delete_note = false;
@@ -5153,11 +5189,14 @@ impl Studio {
         if let Some((x, y)) = pan_to_coord {
             if let Some(viewport) = self.viewport {
                 let rect = self.view.rect(viewport);
-                let current_point = rect.min
-                    + egui::vec2(
-                        x / self.paint.dims.width as f32,
-                        y / self.paint.dims.height as f32,
-                    ) * rect.size();
+                let uv = egui::vec2(
+                    x / self.paint.dims.width as f32,
+                    y / self.paint.dims.height as f32,
+                );
+                let current_point = self.canvas_projection.map_or_else(
+                    || rect.min + uv * rect.size(),
+                    |projection| projection.project(uv),
+                );
                 let delta = viewport.center() - current_point;
                 self.pan_by(delta);
             }
@@ -5524,34 +5563,82 @@ fn canvas_tilt_control(ui: &mut egui::Ui, tilt: &mut egui::Vec2) {
         painter.arrow(center, -axis * RADIUS, stroke);
     }
     painter.circle_filled(center + *tilt * (RADIUS / LIMIT), 4.5, Color32::LIGHT_GRAY);
-    response.on_hover_text("Drag to tilt under the studio light. Reset to paint on the canvas.");
+    response.on_hover_text("Drag to tilt the canvas under the studio light.");
     if ui.button("Reset tilt").clicked() {
         *tilt = egui::Vec2::ZERO;
     }
     if *tilt != egui::Vec2::ZERO {
         ui.label(format!("{:+.0}° / {:+.0}°", tilt.x, tilt.y));
-        ui.label("Reset to paint");
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CanvasProjection {
+    rect: Rect,
+    right: egui::Vec2,
+    down: egui::Vec2,
+    depth: egui::Vec2,
+}
+
+impl CanvasProjection {
+    fn tilted(rect: Rect, tilt: egui::Vec2) -> Option<Self> {
+        if tilt == egui::Vec2::ZERO || !rect.is_positive() {
+            return None;
+        }
+        let [right, down, _] = gpu::canvas_tilt_basis(tilt);
+        let distance = 1.6 * rect.size().max_elem().max(1.0);
+        Some(Self {
+            rect,
+            right: egui::vec2(right[0], right[1]),
+            down: egui::vec2(down[0], down[1]),
+            depth: egui::vec2(right[2], down[2]) / distance,
+        })
+    }
+
+    fn project(self, uv: egui::Vec2) -> Pos2 {
+        let local = (uv - egui::Vec2::splat(0.5)) * self.rect.size();
+        let scale = 1.0 / (1.0 - self.depth.dot(local));
+        self.rect.center() + (self.right * local.x + self.down * local.y) * scale
+    }
+
+    fn unproject(self, position: Pos2) -> Option<egui::Vec2> {
+        let offset = position - self.rect.center();
+        // Move the perspective denominator to the other side and solve for local X/Y.
+        let right = self.right + offset * self.depth.x;
+        let down = self.down + offset * self.depth.y;
+        let determinant = right.x * down.y - right.y * down.x;
+        if determinant <= f32::EPSILON {
+            return None;
+        }
+        let local = egui::vec2(
+            offset.x * down.y - offset.y * down.x,
+            right.x * offset.y - right.y * offset.x,
+        ) / determinant;
+        Some(local / self.rect.size() + egui::Vec2::splat(0.5))
+    }
+
+    fn corners(self) -> [Pos2; 4] {
+        [
+            egui::Vec2::ZERO,
+            egui::Vec2::X,
+            egui::Vec2::splat(1.0),
+            egui::Vec2::Y,
+        ]
+        .map(|uv| self.project(uv))
+    }
+
+    fn bounds(self) -> Rect {
+        Rect::from_points(&self.corners())
     }
 }
 
 fn paint_tilted_canvas(
     painter: &egui::Painter,
     texture: egui::TextureId,
-    canvas: Rect,
     uv: Rect,
-    tilt: egui::Vec2,
+    projection: CanvasProjection,
 ) {
     const STEPS: u32 = 12;
-    let [right, down, _] = gpu::canvas_tilt_basis(tilt);
-    let center = canvas.center();
-    let distance = 1.6 * canvas.size().max_elem().max(1.0);
-    let project = |u: f32, v: f32| {
-        let x = (u - 0.5) * canvas.width();
-        let y = (v - 0.5) * canvas.height();
-        let z = x * right[2] + y * down[2];
-        let scale = distance / (distance - z);
-        center + egui::vec2(x * right[0] + y * down[0], x * right[1] + y * down[1]) * scale
-    };
     let mut mesh = egui::Mesh::with_texture(texture);
     for row in 0..=STEPS {
         for col in 0..=STEPS {
@@ -5559,7 +5646,7 @@ fn paint_tilted_canvas(
             let v = row as f32 / STEPS as f32;
             let index = row * (STEPS + 1) + col;
             mesh.vertices.push(egui::epaint::Vertex {
-                pos: project(u, v),
+                pos: projection.project(egui::vec2(u, v)),
                 uv: uv.min + egui::vec2(u * uv.width(), v * uv.height()),
                 color: Color32::WHITE,
             });
@@ -5571,12 +5658,7 @@ fn paint_tilted_canvas(
     }
     painter.add(egui::Shape::mesh(mesh));
     painter.add(egui::Shape::closed_line(
-        vec![
-            project(0.0, 0.0),
-            project(1.0, 0.0),
-            project(1.0, 1.0),
-            project(0.0, 1.0),
-        ],
+        projection.corners().to_vec(),
         egui::Stroke::new(1.0, studio_style::BRONZE),
     ));
 }

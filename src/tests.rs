@@ -22,6 +22,56 @@ fn canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view() {
     assert!(visible.width() >= 23.99 && visible.height() >= 23.99);
 }
 
+#[test]
+fn tilted_canvas_maps_pointer_to_paint_coordinates() {
+    let rect = Rect::from_min_size(egui::pos2(25., 80.), egui::vec2(900., 560.));
+    for tilt in [
+        egui::vec2(45., 0.),
+        egui::vec2(0., -45.),
+        egui::vec2(-45., 45.),
+        egui::vec2(25., -33.),
+    ] {
+        let projection = CanvasProjection::tilted(rect, tilt).unwrap();
+        let physical = Rect::from_min_max(
+            (rect.min.to_vec2() * 1.5).to_pos2(),
+            (rect.max.to_vec2() * 1.5).to_pos2(),
+        );
+        let high_dpi = CanvasProjection::tilted(physical, tilt).unwrap();
+        for uv in [
+            egui::Vec2::ZERO,
+            egui::Vec2::splat(0.5),
+            egui::Vec2::splat(1.0),
+            egui::vec2(0.18, 0.81),
+            egui::vec2(-0.05, 0.4), // An active seamless stroke can leave the canvas.
+        ] {
+            let screen = projection.project(uv);
+            assert!((projection.unproject(screen).unwrap() - uv).length() < 1e-5);
+            assert!(
+                (high_dpi
+                    .unproject((screen.to_vec2() * 1.5).to_pos2())
+                    .unwrap()
+                    - uv)
+                    .length()
+                    < 1e-5
+            );
+        }
+    }
+
+    let projection = CanvasProjection::tilted(rect, egui::vec2(35., 25.)).unwrap();
+    let bounds = projection.bounds();
+    assert!([
+        bounds.left_top(),
+        bounds.right_top(),
+        bounds.left_bottom(),
+        bounds.right_bottom()
+    ]
+    .into_iter()
+    .any(|corner| {
+        let uv = projection.unproject(corner).unwrap();
+        uv.x.min(uv.y) < -0.001 || uv.x.max(uv.y) > 1.001
+    }));
+}
+
 fn pixels(buffer: &wgpu::Buffer, device: &wgpu::Device) -> Vec<u8> {
     let (done, completion) = std::sync::mpsc::channel();
     buffer

@@ -19,7 +19,7 @@ The native title bar uses Pigment Studio's two-stroke mark.
 
 - **Menu bar & Top toolbar:** `File` (including `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (`Canvas Size…`, Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
 - **Left canvas viewport:** Pan with Shift and pen hover, Shift and mouse drag, or right-drag. Scroll to zoom at the cursor. The FPS overlay starts off and can be enabled from the toolbar or View menu.
-- **Canvas tilt experiment:** The directional pad beside the canvas tilts the preview up to 45° on each axis under the fixed studio light. Drag the pad or focus it and use the arrow keys. Reset the tilt to resume painting directly on the canvas.
+- **Canvas tilt experiment:** The directional pad beside the canvas tilts the preview up to 45° on each axis under the fixed studio light. Drag the pad or focus it and use the arrow keys. Pen and mouse strokes follow the projected canvas while tilted.
 - **Dry canvas:** After **Dry** or `Ctrl+D`, a brief confirmation appears at the canvas edge. **Undo Dry canvas** restores the previous paint state when drying is the latest undo step.
 - **Right workbench dock:** Space toggles the painting and pigment dock. Pigments and painting controls sit side by side at wider sizes and switch via Paint and Pigments tabs in narrower windows. The optional Codex panel also opens on the right.
   - **Paint column order:** Mixing palette, brush maintenance, then the brush rack and settings. The whole column can scroll in short windows.
