@@ -1165,6 +1165,10 @@ fn dx12_note_capture_saves_crop_and_reproduction_context() {
     assert_eq!(capture.canvas_tilt_deg, [15., -20.]);
     assert!(capture.neural_gloss);
     assert!(note.diagnostics.is_some());
+    let copied = crate::notes::clipboard_text(&note).unwrap();
+    assert!(copied.contains("Check the glint"));
+    assert!(copied.contains("canvas_tilt_deg"));
+    assert!(copied.contains("canvas.png"));
     let stored = crate::notes::read(&index);
     assert_eq!(stored.len(), 2);
     assert_eq!(stored[0].id, old_note.id);

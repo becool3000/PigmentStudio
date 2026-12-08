@@ -222,6 +222,23 @@ pub fn evidence_folder(note: &Note) -> Option<PathBuf> {
     std::path::absolute(folder).ok()
 }
 
+pub fn clipboard_text(note: &Note) -> Result<String, serde_json::Error> {
+    let mut report = serde_json::to_string_pretty(note)?;
+    if let (Some(folder), Some(screenshot)) = (
+        evidence_folder(note),
+        note.capture
+            .as_ref()
+            .and_then(|capture| capture.screenshot.as_ref()),
+    ) {
+        let file = Path::new(&screenshot.file);
+        if file == Path::new("canvas.png") {
+            let path = folder.join(file);
+            report.push_str(&format!("\n\nLocal canvas screenshot: {}", path.display()));
+        }
+    }
+    Ok(report)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GpuDiagnostics {
     pub wet_channels: [f32; 8],

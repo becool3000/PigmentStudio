@@ -4952,6 +4952,9 @@ impl Studio {
                         ui.add_space(4.0);
                         ui.label(&note.text);
 
+                        if ui.button("Copy note").clicked() {
+                            self.copy_note(ctx, &note);
+                        }
                         if let Some(capture) = &note.capture {
                             ui.label(format!(
                                 "Captured tilt {:+.1}° / {:+.1}°",
@@ -5097,6 +5100,7 @@ impl Studio {
                         let mut to_toggle = None;
                         let mut to_delete = None;
                         let mut to_open = None;
+                        let mut to_copy = None;
 
                         for note in &self.notes {
                             ui.group(|ui| {
@@ -5143,11 +5147,16 @@ impl Studio {
 
                                 ui.label(&note.text);
 
-                                if note.capture.is_some()
-                                    && ui.small_button("Open evidence folder").clicked()
-                                {
-                                    to_open = Some(note.id);
-                                }
+                                ui.horizontal(|ui| {
+                                    if ui.small_button("Copy note").clicked() {
+                                        to_copy = Some(note.id);
+                                    }
+                                    if note.capture.is_some()
+                                        && ui.small_button("Open evidence folder").clicked()
+                                    {
+                                        to_open = Some(note.id);
+                                    }
+                                });
 
                                 if let Some(diag) = &note.diagnostics {
                                     ui.horizontal(|ui| {
@@ -5161,6 +5170,14 @@ impl Studio {
                             ui.add_space(4.0);
                         }
 
+                        if let Some(note) = self
+                            .notes
+                            .iter()
+                            .find(|note| Some(note.id) == to_copy)
+                            .cloned()
+                        {
+                            self.copy_note(ctx, &note);
+                        }
                         if let Some(note) = self
                             .notes
                             .iter()
@@ -5457,6 +5474,16 @@ impl Studio {
             Err(error) => format!("Could not save note: {error}"),
         };
         self.window.request_redraw();
+    }
+
+    fn copy_note(&mut self, ctx: &egui::Context, note: &notes::Note) {
+        self.workbench_status = match notes::clipboard_text(note) {
+            Ok(report) => {
+                ctx.copy_text(report);
+                format!("Copied note #{}.", note.id)
+            }
+            Err(error) => format!("Could not copy note: {error}"),
+        };
     }
 
     fn open_note_evidence(&mut self, note: &notes::Note) {

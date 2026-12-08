@@ -84,4 +84,4 @@ Launch with the environment variable PIGMENT_INPUT_TRACE=1. The session retains 
 
 ## Note evidence
 
-Run `cargo test --locked note -- --test-threads=1` for the DX12 note capture and existing diagnostics checks. In Studio, tilt the swatch demo, pin a note to the wet stroke, and open its evidence folder. Confirm that `canvas.png` preserves the projected canvas and `note.json` records the tilt, light, zoom and sampled paint. Share those two files together. For a bug that needs the exact paint state, save and share the `.pigment` project as well.
+Run `cargo test --locked note -- --test-threads=1` for the DX12 note capture and existing diagnostics checks. In Studio, tilt the swatch demo, pin a note to the wet stroke, and open its evidence folder. Confirm that `canvas.png` preserves the projected canvas and `note.json` records the tilt, light, zoom and sampled paint. Use **Copy note** to paste the report into chat and attach `canvas.png` when needed. For a bug that needs the exact paint state, save and share the `.pigment` project as well.
