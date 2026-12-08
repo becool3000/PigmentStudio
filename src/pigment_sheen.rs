@@ -99,4 +99,19 @@ mod tests {
         assert_eq!(loaded.level(pigment), SheenCategory::Matte);
         assert!(loaded.is_overridden(pigment));
     }
+
+    #[test]
+    fn sheen_categories_map_monotonically_to_lighting_values() {
+        let values = crate::cabinet::SheenCategory::ALL.map(|category| category.render_values());
+        for pair in values.windows(2) {
+            assert!(pair[0].reflection_strength < pair[1].reflection_strength);
+            assert!(pair[0].roughness > pair[1].roughness);
+        }
+        assert!(values
+            .iter()
+            .all(|value| (0.0..=1.0).contains(&value.reflection_strength)));
+        assert!(values
+            .iter()
+            .all(|value| (0.0..=1.0).contains(&value.roughness)));
+    }
 }

@@ -5266,6 +5266,12 @@ impl Studio {
                             ui.selectable_value(&mut selected, level, level.label());
                         }
                     });
+                let render_values = current.render_values();
+                ui.small(format!(
+                    "Lighting inputs · reflection {:.0}% · roughness {:.2}",
+                    render_values.reflection_strength * 100.0,
+                    render_values.roughness
+                ));
                 if selected != current {
                     self.pigment_sheen.set(pigment, selected);
                     if let Err(error) = self.pigment_sheen.save() {

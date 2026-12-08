@@ -12,6 +12,14 @@ pub enum SheenCategory {
     HighGloss,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheenRenderValues {
+    /// Relative strength of the material's specular lobe (0–1).
+    pub reflection_strength: f32,
+    /// Perceptual microfacet roughness (0–1); lower values form tighter highlights.
+    pub roughness: f32,
+}
+
 impl SheenCategory {
     pub const ALL: [Self; 6] = [
         Self::Matte,
@@ -30,6 +38,35 @@ impl SheenCategory {
             Self::SemiGloss => "Semi-gloss",
             Self::Gloss => "Gloss",
             Self::HighGloss => "High gloss",
+        }
+    }
+
+    pub const fn render_values(self) -> SheenRenderValues {
+        match self {
+            Self::Matte => SheenRenderValues {
+                reflection_strength: 0.12,
+                roughness: 0.78,
+            },
+            Self::Eggshell => SheenRenderValues {
+                reflection_strength: 0.25,
+                roughness: 0.66,
+            },
+            Self::Satin => SheenRenderValues {
+                reflection_strength: 0.42,
+                roughness: 0.53,
+            },
+            Self::SemiGloss => SheenRenderValues {
+                reflection_strength: 0.62,
+                roughness: 0.39,
+            },
+            Self::Gloss => SheenRenderValues {
+                reflection_strength: 0.82,
+                roughness: 0.26,
+            },
+            Self::HighGloss => SheenRenderValues {
+                reflection_strength: 1.0,
+                roughness: 0.16,
+            },
         }
     }
 }

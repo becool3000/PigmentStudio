@@ -4,7 +4,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 
 ## Neural appearance research
 
-- [x] Add estimated sheen categories to every built-in pigment and expose editable, persistent defaults in its Info dossier. The catalog marks all values as estimates with low confidence; changes are saved under local app data and can be reset. These metadata do not affect shading yet.
+- [x] Add estimated sheen categories to every built-in pigment and expose editable, persistent defaults in its Info dossier. The catalog marks all values as estimates with low confidence; changes are saved under local app data and can be reset.
+- [x] Map each sheen category to bounded reflection strength and microfacet roughness. These are lighting inputs and do not alter pigment mass or spectral mixing; weighting them per canvas mixture remains the next renderer step.
 - [x] Audit the physical and display pipeline, screen model releases and licenses, and measure the active-painting DX12 baseline on the RX 5700 XT.
 - [x] Add a session-only **Experimental neural gloss** toggle under **3D Impasto & Studio Light** on the research branch. The fused WGSL prototype uses 26 hand-authored parameters to predict bounded specular strength and lobe width. The DX12 test verifies changed highlights, deterministic output, identical wet paint and brush state, and byte-identical restoration when disabled.
 - Prototype benchmark at 1024 × 1024 on RX 5700 XT: the conventional and `--neural-gloss` runs measured 8.63 ms and 3.99 ms paint-frame p95 respectively. Both passed the 16.7 ms target. The runs presented different frame counts and do not isolate inference cost.
