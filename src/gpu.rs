@@ -2341,6 +2341,8 @@ impl PaintGpu {
             mapped_at_creation: false,
         });
 
+        encoder.copy_buffer_to_buffer(&self.canvas, offset + 32, &staging, 1664, 8);
+        encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset + 32, &staging, 1672, 8);
         encoder.copy_buffer_to_buffer(&self.canvas, offset, &staging, 0, 32);
         encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset, &staging, 32, 32);
         encoder.copy_buffer_to_buffer(&self.ink_canvas, ink_offset, &staging, 64, 8);
@@ -2427,7 +2429,39 @@ impl PaintGpu {
         let optical =
             crate::notes::compute_optical_diagnostics(wet_channels, dry_channels, substrate_bands);
 
+        let material = |bytes: &[u8], mass: f32| -> Option<[f32; 2]> {
+            (mass > 0.000001).then(|| {
+                [
+                    f32::from_le_bytes(bytes[..4].try_into().unwrap()) / mass,
+                    f32::from_le_bytes(bytes[4..8].try_into().unwrap()) / mass,
+                ]
+            })
+        };
+        let brush_sheen = slice[72..LOAD_END]
+            .chunks_exact(48)
+            .map(|paint| {
+                let mass: f32 = paint[..32]
+                    .chunks_exact(4)
+                    .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+                    .sum();
+                material(&paint[32..40], mass)
+            })
+            .collect();
+        let feed_sheen = (0..6)
+            .map(|i| {
+                let paint = &slice[1280 + i * 64..1280 + i * 64 + 48];
+                let mass: f32 = paint[..32]
+                    .chunks_exact(4)
+                    .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+                    .sum();
+                material(&paint[32..40], mass)
+            })
+            .collect();
         crate::notes::GpuDiagnostics {
+            wet_sheen: material(&slice[1664..1672], wet_total),
+            dry_sheen: material(&slice[1672..1680], dry_total),
+            brush_sheen,
+            feed_sheen,
             wet_channels,
             wet_total,
             dry_channels,

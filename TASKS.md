@@ -280,3 +280,6 @@ Validation: extreme-tilt DX12 and wet/dry angle sweep passed. Neural gloss 120 H
 
 Diagnostic note 1 at tilt -24/-45 exposed excessive roughness attenuation in the broad room reflection. Replaced the squared roughness visibility factor with a mild energy attenuation; the extreme-angle regression now exercises satin with the reported light direction and tilt. Manual visual review remains required.
 Validation: satin extreme-angle DX12 check passed in both lighting modes. Release neural gloss benchmark: 3.17 ms p95, 1199/1200 frames. Note remains open for artist visual review.
+
+High-gloss diagnostic follow-up: notes now include actual mass-normalized wet/dry, brush and Auto Flow sheen values read from GPU material storage. DX12 transfer test validates captured values against a known mixed finish. The artist's note remains unresolved pending actual stroke material evidence; no additional lighting adjustment was made.
+Diagnostic build benchmark passed at 4.60 ms p95, 1198/1200 frames.

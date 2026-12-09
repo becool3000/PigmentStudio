@@ -329,6 +329,13 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
     ))]);
     let at = (64 * rig.paint.dims.atlas_width() as usize + 64) * 48;
     let deposited = sample(&paint[at..]);
+    let diagnostics = rig
+        .paint
+        .sample_diagnostics(&rig.device, &rig.queue, 64, 64);
+    let sheen = diagnostics.wet_sheen.unwrap();
+    assert!((sheen[0] - 0.56).abs() < 0.001);
+    assert!((sheen[1] - 0.47).abs() < 0.001);
+
     let mass: f32 = deposited[..8].iter().sum();
     assert!(mass > 0.);
     assert!((deposited[8] / mass - 0.56).abs() < 0.001);
