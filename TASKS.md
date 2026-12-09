@@ -269,3 +269,8 @@ Paint stores mass-weighted reflection strength and roughness alongside its eight
 
 Validation: DX12 material loading/mixing, wipe/undo, deposition/drying, custom jars/Auto Flow and fresh save round trip passed. DX12 oil workbench conservation passed. Release neural gloss benchmark: 3.97 ms p95, 1191 frames from 1200 inputs. Manual tablet and DPI checks remain.
 
+
+Brush load indicators now asynchronously read the GPU reservoirs after paint commands; percentages and progress bars no longer rely solely on estimated depletion. Corrected agent meter decoding to the 48-byte material layout. DX12 sheen transfer and all-brush Auto Flow tests passed. Manual tablet/DPI validation remains.
+
+Meter reads are limited to 10 Hz with one pending readback. Final neural gloss 120 Hz benchmark passed at 12.45 ms p95, 1061 frames from 1200 inputs. The initial per-frame readback missed the latency target and was replaced.
+

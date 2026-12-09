@@ -1029,6 +1029,8 @@ struct Studio {
     pending_agent: Option<(String, std::sync::mpsc::SyncSender<Result<(), String>>)>,
     cancel_agent_after_pass: bool,
     agent_readback: Option<Receiver<Result<Vec<u8>, String>>>,
+    load_readback: Option<Receiver<Result<Vec<u8>, String>>>,
+    last_load_readback: Instant,
     agent_status: String,
     agent_capture: Option<CaptureCompletion>,
     codex_panel: bool,
@@ -1224,6 +1226,8 @@ impl Studio {
             pending_agent: None,
             cancel_agent_after_pass: false,
             agent_readback: None,
+            load_readback: None,
+            last_load_readback: Instant::now(),
             agent_status: String::new(),
             agent_capture: None,
             codex_panel: false,
@@ -2755,8 +2759,9 @@ impl Studio {
                         for brush in Brush::ALL {
                             let lanes = brush.load_lanes();
                             let mass: f32 = bytes
-                                [lanes.start as usize * 32..lanes.end as usize * 32]
-                                .chunks_exact(4)
+                                [lanes.start as usize * 48..lanes.end as usize * 48]
+                                .chunks_exact(48)
+                                .flat_map(|paint| paint[..32].chunks_exact(4))
                                 .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
                                 .sum();
                             self.workbench.session.loads[brush.index()] =
@@ -3819,6 +3824,29 @@ impl Studio {
     }
 
     fn workbench_ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(readback) = &self.load_readback {
+            let _ = self.device.poll(wgpu::Maintain::Poll);
+            match readback.try_recv() {
+                Ok(Ok(bytes)) => {
+                    for brush in Brush::ALL {
+                        let lanes = brush.load_lanes();
+                        let mass: f32 = bytes[lanes.start as usize * 48..lanes.end as usize * 48]
+                            .chunks_exact(48)
+                            .flat_map(|p| p[..32].chunks_exact(4))
+                            .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+                            .sum();
+                        self.workbench.session.loads[brush.index()] =
+                            (mass / 184_000.).clamp(0., 1.);
+                    }
+                    self.load_readback = None;
+                }
+                Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.load_readback = None
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => ui.ctx().request_repaint(),
+            }
+        }
+
         if ui.available_width() >= 495. {
             self.reveal_jar = None;
             ui.columns(2, |columns| {
@@ -5642,6 +5670,10 @@ impl Studio {
             &mut encoder,
             &self.commands[..count],
         );
+        let load_readback = (count > 0
+            && self.load_readback.is_none()
+            && self.last_load_readback.elapsed() >= Duration::from_millis(100))
+        .then(|| self.paint.readback_brush_state(&self.device, &mut encoder));
         self.commands.drain(..count);
         let agent_readback = (self.pending_agent.is_some()
             && self.agent_readback.is_none()
@@ -5724,6 +5756,11 @@ impl Studio {
         let submission = self
             .queue
             .submit(extra.into_iter().chain([encoder.finish()]));
+        if let Some(buffer) = load_readback {
+            self.last_load_readback = Instant::now();
+            self.load_readback = Some(PaintGpu::map_bytes_async(buffer));
+            self.window.request_redraw();
+        }
         if let Some(buffer) = agent_readback {
             self.agent_readback = Some(PaintGpu::map_bytes_async(buffer));
         }
