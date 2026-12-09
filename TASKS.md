@@ -289,3 +289,13 @@ Validation: captured high-gloss reproduction passed with a 62–227 sRGB range a
 
 Cardinal-angle sheen follow-up: added side-wall and ceiling/floor softboxes to fill gaps left by the corner-favoring light layout. DX12 high-gloss regression now covers all four straight 45-degree tilts, a diagonal, and note Cg6yej's -6/-45 tilt; every case meets brightness and reflection-shape checks. Manual visual/tablet/DPI acceptance remains pending.
 Release neural gloss benchmark passed: 4.43 ms p95, 1193 presented frames from 1200 inputs.
+
+## Coherent studio environment upgrade
+
+- [x] Replace angular panel masks with a complete fixed studio environment and six GGX-prefiltered roughness levels.
+- [x] Use consistent perspective rays and a shared GGX material response in both lighting modes.
+- [x] Add Reflection only under Studio Light and record it in diagnostic captures.
+- [x] Validate small matte/satin/high-gloss strokes across the full tilt grid, inspect the resulting contact sheet, and run DX12 material/drying regressions and the 120 Hz benchmark.
+- Manual tablet and Windows DPI validation remain pending.
+
+Environment validation: the 147-case DX12 sweep passed and its contact sheet was inspected. Mean reflection-only red-channel display values across the grid were 34.52 (matte), 66.03 (satin), and 89.81 (high gloss); these are diagnostic display values, not measured gloss units. Material transfer/save tests, wet/dry angle sweep and explicit high-gloss weave regression passed. The release neural-gloss 120 Hz benchmark passed at 7.44 ms p95 with 1117 frames from 1200 inputs.

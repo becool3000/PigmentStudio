@@ -38,6 +38,8 @@ pub struct NoteCapture {
     pub pin_window_px: Option<[f32; 2]>,
     pub lighting: crate::recording::LightingConfig,
     pub neural_gloss: bool,
+    #[serde(default)]
+    pub reflection_only: bool,
     pub seamless_tiling: bool,
     pub layers: crate::project::LayersMeta,
     pub tool: String,

@@ -133,10 +133,10 @@ impl PigmentSession {
         let paint_step = mk_buf("paint_step", DRY_BYTES, BufferUsage::STORAGE);
         let state = mk_buf("brush_state", BRUSH_BYTES, copies | BufferUsage::STORAGE);
 
-        let band_data = pigment_engine::spectrum();
+        let band_data = pigment_engine::render_spectrum();
         let bands = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("bands"),
-            contents: bytemuck::cast_slice(&band_data),
+            contents: bytemuck::cast_slice(band_data),
             usage: BufferUsage::STORAGE,
         });
 

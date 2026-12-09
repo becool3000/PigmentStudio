@@ -46,3 +46,7 @@ See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) f
 ## Paint-carried sheen
 
 Paint stores mass-weighted reflection strength and roughness alongside its eight pigment masses. Loading, pickup, deposition, custom jars, Auto Flow, gravity, drying and undo carry these values with the same transfer operations. Catalog edits change future dips; existing paint keeps its material. Wet and dry paint display the same chosen sheen; Dry only locks transfer. Native saves use PIGMENT3 and require fresh saves; older project layouts are rejected.
+
+## Studio environment renderer
+
+A complete fixed box-room radiance environment contains cool window light, warm ceiling softboxes, darker walls and a wood floor. Six GGX-prefiltered roughness levels are generated once during initialization and cached. Display uses bilinear, wrapping environment sampling with interpolation between roughness levels, perspective view rays, filtered material normals and Fresnel reflection. Both conventional and neural modes share GGX; the neural model makes bounded material adjustments. Reflection only in Studio Light isolates specular illumination, and notes record this debug state. Paint storage, transfer and drying continue to preserve their material properties.

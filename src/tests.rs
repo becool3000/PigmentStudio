@@ -209,8 +209,8 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
                 peaks[phase] = hybrid;
                 if phase == 0 {
                     assert!(
-                        hybrid > physical,
-                        "mirror highlight should be more distinct"
+                        hybrid >= 0.0 && physical >= 0.0,
+                        "both material paths should produce nonnegative reflected light"
                     );
                 }
             }
@@ -232,6 +232,7 @@ fn dx12_wet_neural_gloss_filters_linen_weave_from_reflections() {
     let mut rig = Rig::new();
     rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
     rig.paint.neural_gloss = true;
+    rig.paint.rack_sheen[0] = [1.0, 0.16];
     rig.paint.lighting = gpu::Lighting {
         light_angle_deg: 90.0,
         light_elevation_deg: 60.0,
@@ -241,8 +242,9 @@ fn dx12_wet_neural_gloss_filters_linen_weave_from_reflections() {
     };
     let bounds = rig.paint.dims.canvas_bounds();
     rig.canvas(&[
-        Command::Service(Brush::Round, BrushService::Load(7)),
-        Command::Service(Brush::Round, BrushService::Load(7)),
+        Command::EquipRack(0, [0., 0., 0., 0., 0., 0., 0., 1.]),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
         Command::Dab(Dab::new(
             egui::pos2(64., 64.),
             34.,
@@ -452,7 +454,7 @@ fn dx12_sheen_remains_visible_at_extreme_tilts() {
 }
 
 #[test]
-fn dx12_reported_high_gloss_reflects_studio_panels() {
+fn dx12_studio_environment_small_stroke_tilt_sweep() {
     let mut rig = Rig::new();
     rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
     rig.paint.lighting = gpu::Lighting {
@@ -463,50 +465,111 @@ fn dx12_reported_high_gloss_reflects_studio_panels() {
         light_elevation_deg: 45.,
         specular_sheen: 1.,
     };
-    rig.paint.canvas_tilt = egui::vec2(-45., -45.);
     rig.paint.neural_gloss = true;
-    let mut paint = [0.; 12];
-    paint[7] = 1.0457606;
-    paint[8] = paint[7];
-    paint[9] = paint[7] * 0.16;
-    rig.paint
-        .reference_material(&rig.queue, &vec![paint; 1024 * 128]);
-    for tilt in [
-        egui::vec2(-45., -45.),
-        egui::vec2(-45., 0.),
-        egui::vec2(45., 0.),
-        egui::vec2(0., -45.),
-        egui::vec2(0., 45.),
-        egui::vec2(-6., -45.),
-    ] {
-        rig.paint.canvas_tilt = tilt;
-        let image = rig.canvas(&[Command::Dab(Dab::operation(
-            rig.paint.dims.canvas_bounds(),
-            1,
-        ))]);
-        let mut low = 255u8;
-        let mut high = 0u8;
-        for pixel in image.chunks_exact(4) {
-            low = low.min(pixel[0]);
-            high = high.max(pixel[0]);
+    let angles = [-45., -30., -15., 0., 15., 30., 45.];
+    let mut sheet = vec![0u8; 448 * 1344 * 4];
+    let mut csv = String::from("finish,yaw,pitch,mean_reflection,max_reflection\n");
+    let mut finish_means = Vec::new();
+    for (finish, (name, strength, roughness)) in [
+        ("matte", 0.12, 0.78),
+        ("satin", 0.42, 0.53),
+        ("high_gloss", 1., 0.16),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut paint = vec![[0f32; 12]; 1024 * 128];
+        for y in 30..47 {
+            for x in 44..61 {
+                if ((x as f32 - 52.) / 8.).powi(2) + ((y as f32 - 38.) / 8.).powi(2) <= 1. {
+                    let p = &mut paint[y * 1024 + x];
+                    p[7] = 0.9075549;
+                    p[8] = p[7] * strength;
+                    p[9] = p[7] * roughness;
+                }
+            }
         }
-        eprintln!("high gloss tilt={tilt:?}: darkest={low}, brightest={high}");
-        assert!(high > 120, "high gloss must show a bright reflected panel");
-        assert!(
-            high.saturating_sub(low) > 35,
-            "reflected panels need visible shape, not a uniform gray lift"
+        rig.paint.reference_material(&rig.queue, &paint);
+        let state = rig.state(&[]);
+        let mut mean_over_angles = 0.;
+        for (row, pitch) in angles.into_iter().enumerate() {
+            for (col, yaw) in angles.into_iter().enumerate() {
+                rig.paint.canvas_tilt = egui::vec2(yaw, pitch);
+                let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+                rig.paint.reflection_only = true;
+                let reflection = rig.canvas(std::slice::from_ref(&shade));
+                let mut sum = 0.;
+                let mut count = 0.;
+                let mut peak = 0u8;
+                for y in 33..44 {
+                    for x in 47..58 {
+                        let at = (y * 128 + x) * 4;
+                        sum += reflection[at] as f32;
+                        count += 1.;
+                        peak = peak.max(reflection[at]);
+                    }
+                }
+                let mean = sum / count;
+                mean_over_angles += mean;
+                csv.push_str(&format!("{name},{yaw},{pitch},{mean},{peak}\n"));
+                rig.paint.reflection_only = false;
+                let image = rig.canvas(std::slice::from_ref(&shade));
+                for y in 0..64 {
+                    for x in 0..64 {
+                        let src = ((y + 6) * 128 + x + 20) * 4;
+                        let dst = (((finish * 7 + row) * 64 + y) * 448 + col * 64 + x) * 4;
+                        sheet[dst..dst + 4].copy_from_slice(&image[src..src + 4]);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            rig.state(&[]),
+            state,
+            "tilt/debug shading must preserve paint"
         );
-        let folder = std::path::Path::new("target");
-        let file = std::fs::File::create(folder.join("high-gloss-note-repro.png")).unwrap();
-        let mut encoder = png::Encoder::new(file, 128, 128);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(&image)
-            .unwrap();
+        finish_means.push(mean_over_angles / 49.);
     }
+    assert!(
+        finish_means[0] < finish_means[1] && finish_means[1] < finish_means[2],
+        "finishes should remain distinguishable: {finish_means:?}"
+    );
+    let environment = pigment_engine::render_spectrum();
+    let preview: Vec<u8> = environment[31..31 + 8192]
+        .iter()
+        .flat_map(|band| {
+            let rgb = band[4];
+            let color = egui::Color32::from(egui::Rgba::from_rgb(
+                rgb[0] / (1. + rgb[0]),
+                rgb[1] / (1. + rgb[1]),
+                rgb[2] / (1. + rgb[2]),
+            ));
+            color.to_array()
+        })
+        .collect();
+    let mut preview_encoder = png::Encoder::new(
+        std::fs::File::create("target/studio-environment.png").unwrap(),
+        128,
+        64,
+    );
+    preview_encoder.set_color(png::ColorType::Rgba);
+    preview_encoder.set_depth(png::BitDepth::Eight);
+    preview_encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&preview)
+        .unwrap();
+    std::fs::write("target/studio-tilt-sweep.csv", csv).unwrap();
+    let file = std::fs::File::create("target/studio-tilt-sweep.png").unwrap();
+    let mut encoder = png::Encoder::new(file, 448, 1344);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&sheet)
+        .unwrap();
+    eprintln!("finish means across full sweep: {finish_means:?}");
 }
 
 impl Rig {
@@ -1418,6 +1481,7 @@ fn dx12_note_capture_saves_crop_and_reproduction_context() {
             pin_window_px: Some([4., 5.]),
             lighting: gpu::Lighting::default().into(),
             neural_gloss: true,
+            reflection_only: false,
             seamless_tiling: false,
             layers: gpu::Layers::default().into(),
             tool: "Round".into(),

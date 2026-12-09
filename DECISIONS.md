@@ -114,3 +114,7 @@ Broad studio reflections supplement the directional key in both display modes. A
 High-gloss note evidence confirmed stored material [1.0, 0.16]. The display now uses per-pixel perspective view rays matching the canvas projection distance and procedural studio softboxes with roughness-dependent edges. Reflections use the filtered surface normal to avoid weave aliasing. These are estimated studio lighting, not measured paint calibration.
 
 Studio reflection coverage includes side-wall and ceiling/floor panels so the four cardinal canvas tilts can reflect a defined source, alongside the existing diagonal softboxes. Panel masks combine by maximum to avoid doubling their radiance at overlaps.
+
+## Replace angle-specific light masks with environment lighting
+
+User approved a full studio reflection upgrade. Replaced procedural angular masks and their per-angle coverage patches with fixed room radiance and deterministic GGX prefiltering. Spectral coefficients and immutable room data share a read-only GPU binding without changing paint storage or adding per-stroke uploads. Initial generation occurs before painting is available. Full tilt acceptance uses small off-center marks and a contact sheet; brightness at every angle is not an acceptance condition because a polished film can reflect dark room surfaces.

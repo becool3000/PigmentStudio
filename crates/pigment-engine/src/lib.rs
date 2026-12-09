@@ -1,3 +1,5 @@
+mod environment;
+pub use environment::render_spectrum;
 pub const NAMES: [&str; 6] = [
     "Hansa yellow",
     "Phthalo blue",

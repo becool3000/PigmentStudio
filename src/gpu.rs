@@ -798,6 +798,7 @@ pub struct PaintGpu {
     display_atlas: Option<wgpu::Texture>,
     pub lighting: Lighting,
     pub neural_gloss: bool,
+    pub reflection_only: bool,
     pub canvas_tilt: egui::Vec2,
     pub layers: Layers,
     pub tile: bool,
@@ -874,10 +875,10 @@ impl PaintGpu {
             contents: &init_state,
             usage: copies | BufferUsage::STORAGE,
         });
-        let band_data = crate::pigment::spectrum();
+        let band_data = crate::pigment::render_spectrum();
         let bands = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Spectral coefficients"),
-            contents: bytemuck::cast_slice(&band_data),
+            contents: bytemuck::cast_slice(band_data),
             usage: BufferUsage::STORAGE,
         });
         let stride = size_of::<Dab>()
@@ -1054,6 +1055,7 @@ impl PaintGpu {
                 ..Default::default()
             },
             neural_gloss: false,
+            reflection_only: false,
             canvas_tilt: egui::Vec2::ZERO,
             layers: Layers::default(),
             tile: false,
@@ -2004,7 +2006,8 @@ impl PaintGpu {
             | (u32::from(!self.layers.paint_visible) << 1)
             | (u32::from(export_mode != 0 && self.smooth_height) << 2)
             | (u32::from(export_mode == 3 && self.gl_normals) << 3)
-            | (u32::from(self.neural_gloss) << 4);
+            | (u32::from(self.neural_gloss) << 4)
+            | (u32::from(self.reflection_only && export_mode == 0) << 5);
         let sketch_alpha = if self.layers.sketch_visible {
             self.layers.sketch_opacity
         } else {

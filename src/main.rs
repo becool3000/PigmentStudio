@@ -2871,6 +2871,7 @@ impl Studio {
         }
         let prev_lighting = self.workbench.lighting;
         let prev_neural_gloss = self.paint.neural_gloss;
+        let prev_reflection_only = self.paint.reflection_only;
         let prev_canvas_tilt = self.paint.canvas_tilt;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
@@ -3811,6 +3812,7 @@ impl Studio {
 
         if self.workbench.lighting != prev_lighting
             || self.paint.neural_gloss != prev_neural_gloss
+            || self.paint.reflection_only != prev_reflection_only
             || self.paint.canvas_tilt != prev_canvas_tilt
         {
             self.paint.lighting = self.workbench.lighting;
@@ -4459,6 +4461,8 @@ impl Studio {
             ui.checkbox(&mut self.workbench.lighting.enabled, "Enable 3D Relief")
                 .on_hover_text("Toggle 3D impasto thickness, canvas weave relief, and raking studio light on the canvas");
             if self.workbench.lighting.enabled {
+                ui.checkbox(&mut self.paint.reflection_only, "Reflection only")
+                    .on_hover_text("Inspect reflected studio light without pigment body color.");
                 ui.checkbox(&mut self.paint.neural_gloss, "Experimental neural gloss")
                     .on_hover_text("Use the prototype model for oil paint highlights.");
                 ui.add(
@@ -5517,6 +5521,7 @@ impl Studio {
             pin_window_px,
             lighting: self.paint.lighting.into(),
             neural_gloss: self.paint.neural_gloss,
+            reflection_only: self.paint.reflection_only,
             seamless_tiling: self.paint.tile,
             layers: self.paint.layers.into(),
             tool,

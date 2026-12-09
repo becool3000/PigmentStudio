@@ -85,3 +85,11 @@ Launch with the environment variable PIGMENT_INPUT_TRACE=1. The session retains 
 ## Note evidence
 
 Run `cargo test --locked note -- --test-threads=1` for the DX12 note capture and existing diagnostics checks. In Studio, tilt the swatch demo, pin a note to the wet stroke, and open its evidence folder. Confirm that `canvas.png` preserves the projected canvas and `note.json` records the tilt, light, zoom and sampled paint. Use **Copy note** to paste the report into chat and attach `canvas.png` when needed. For a bug that needs the exact paint state, save and share the `.pigment` project as well.
+
+## Studio environment reflections
+
+Run `cargo test --locked dx12_studio_environment_small_stroke_tilt_sweep -- --nocapture` to render a small off-center black mark across a 7 by 7 tilt grid for matte, satin, and high gloss.
+
+Outputs are `target/studio-tilt-sweep.png`, `target/studio-tilt-sweep.csv`, and `target/studio-environment.png`. In the contact sheet, each seven-row block is one finish (matte, satin, high gloss). Columns sweep yaw from -45 to +45 degrees in 15-degree steps; rows sweep pitch in the same order. The CSV reports mean and maximum red-channel reflection-only sRGB values on the interior of the mark. These are display diagnostics, not measured gloss units. Dark room reflections are expected and are not failed angles. Check continuity, recognizable room transitions and roughness differences across the sheet.
+
+Enable **Reflection only** under **3D Impasto & Studio Light** to inspect reflected radiance independently of pigment body color. Pin a diagnostic note when comparing results; captures record the debug state. Verify with a tablet at 100% and 150% Windows scaling and confirm Dry preserves appearance while locking transfer.
