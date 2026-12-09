@@ -992,6 +992,17 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                         * material.x * clamp(predicted.x, 0.0, 1.0), 0.8);
                 }
             }
+            // Broad studio illumination fills reflection directions missed by the
+            // directional key. Integrate a low-frequency environment approximation
+            // with view-dependent Fresnel; rough paint scatters its reflection.
+            let nv = clamp(dot(N, V), 0.0, 1.0);
+            let view_fresnel = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
+            let reflected_view = reflect(-V, N);
+            let room_key = 0.20 + 0.80 * pow(max(dot(reflected_view, L), 0.0), 2.0);
+            let finish_visibility = pow(1.0 - material.y, 2.0);
+            let room_specular = gloss * finish_visibility * view_fresnel
+                * (0.65 + room_key * 0.85);
+            spec_term = min(spec_term + room_specular, 0.8);
             let light_color = vec3<f32>(1.0, 0.98, 0.95);
 
             sheen = spec_term * sheen_scale * light_color;

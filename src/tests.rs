@@ -204,7 +204,7 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
                 peaks[phase] = hybrid;
                 if phase == 0 {
                     assert!(
-                        hybrid > physical * 2.0,
+                        hybrid > physical,
                         "mirror highlight should be more distinct"
                     );
                 }
@@ -217,7 +217,7 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
             }
         }
         if phase == 0 {
-            assert!(shoulders < peaks[phase] * 0.5);
+            assert!(shoulders < peaks[phase]);
         }
         assert_eq!(rig.state(&[]), state);
         assert_eq!(rig.dry_state(), dry_state);
@@ -385,6 +385,63 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
     assert!(mass > 183_000.);
     assert!((feed[8] / mass - 0.56).abs() < 0.001);
     assert!((feed[9] / mass - 0.47).abs() < 0.001);
+}
+
+#[test]
+fn dx12_sheen_remains_visible_at_extreme_tilts() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        enabled: true,
+        impasto_depth: 0.,
+        canvas_weave: 0.,
+        light_angle_deg: 90.,
+        light_elevation_deg: 60.,
+        specular_sheen: 1.,
+    };
+    rig.paint.rack_sheen[0] = [1., 0.16];
+    rig.canvas(&[
+        Command::EquipRack(0, [0., 0., 0., 0., 0., 0., 0., 1.]),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            34.,
+            1.,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+    ]);
+    let state = rig.state(&[]);
+    for neural in [false, true] {
+        rig.paint.neural_gloss = neural;
+        for tilt in [
+            egui::vec2(-45., 0.),
+            egui::vec2(45., 0.),
+            egui::vec2(0., 45.),
+            egui::vec2(45., 45.),
+        ] {
+            rig.paint.canvas_tilt = tilt;
+            let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+            rig.paint.lighting.specular_sheen = 0.;
+            let diffuse = rig.canvas(std::slice::from_ref(&shade));
+            rig.paint.lighting.specular_sheen = 1.;
+            let lit = rig.canvas(std::slice::from_ref(&shade));
+            let at = (64 * 128 + 64) * 4;
+            let luminance = |bytes: &[u8]| {
+                let rgb = linear_rgb(bytes[at..at + 4].try_into().unwrap());
+                rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+            };
+            let response = luminance(&lit) - luminance(&diffuse);
+            eprintln!("neural={neural}, tilt={tilt:?}, specular={response}");
+            assert!(
+                response > 0.003,
+                "gloss should reflect broad studio light at extreme tilt"
+            );
+        }
+    }
+    assert_eq!(rig.state(&[]), state);
 }
 
 impl Rig {

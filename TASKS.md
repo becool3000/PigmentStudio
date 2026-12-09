@@ -274,3 +274,6 @@ Brush load indicators now asynchronously read the GPU reservoirs after paint com
 
 Meter reads are limited to 10 Hz with one pending readback. Final neural gloss 120 Hz benchmark passed at 12.45 ms p95, 1061 frames from 1200 inputs. The initial per-frame readback missed the latency target and was replaced.
 
+
+Added broad studio reflection for extreme canvas tilts. DX12 checks gloss at both 45-degree axes and combined tilt in both lighting modes and verifies unchanged paint state. The angle sweep now checks a distinct peak without requiring the old directional-only contrast ratio.
+Validation: extreme-tilt DX12 and wet/dry angle sweep passed. Neural gloss 120 Hz benchmark passed at 2.92 ms p95, 1199 frames from 1200 inputs. Interactive tilt and tablet/DPI review remain manual.

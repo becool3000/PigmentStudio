@@ -108,3 +108,5 @@ The workbench Codex panel starts the same adapter in live mode. The provider pro
 ## Paint-carried sheen
 
 Paint stores mass-weighted reflection strength and roughness alongside its eight pigment masses. Loading, pickup, deposition, custom jars, Auto Flow, gravity, drying and undo carry these values with the same transfer operations. Catalog edits change future dips; existing paint keeps its material. Wet and dry paint display the same chosen sheen; Dry only locks transfer. Native saves use PIGMENT3 and require fresh saves; older project layouts are rejected.
+
+Broad studio reflections supplement the directional key in both display modes. A view-angle Fresnel term and material roughness preserve visible sheen away from the key-light mirror direction. This is a low-frequency environment approximation.
