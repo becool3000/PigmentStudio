@@ -1,0 +1,145 @@
+{
+  "artwork_samples": [
+    {
+      "label": "matte ochre",
+      "pixel": [
+        240,
+        520
+      ],
+      "wet_mass": 0.0,
+      "dry_mass": 1.6281339041888714,
+      "wet_sheen": null,
+      "dry_sheen": [
+        0.17179860118479612,
+        0.7321857672268031
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.17179860118479612,
+        0.7321857672268031
+      ]
+    },
+    {
+      "label": "satin red",
+      "pixel": [
+        565,
+        455
+      ],
+      "wet_mass": 0.0,
+      "dry_mass": 1.5893469452857971,
+      "wet_sheen": null,
+      "dry_sheen": [
+        0.31449115139248845,
+        0.6133647570129583
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.31449115139248845,
+        0.6133647570129583
+      ]
+    },
+    {
+      "label": "blue orbit",
+      "pixel": [
+        160,
+        570
+      ],
+      "wet_mass": 0.0,
+      "dry_mass": 2.386120304465294,
+      "wet_sheen": null,
+      "dry_sheen": [
+        0.3175194167297618,
+        0.6226460388955779
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.3175194167297618,
+        0.6226460388955779
+      ]
+    },
+    {
+      "label": "high-gloss gold",
+      "pixel": [
+        695,
+        239
+      ],
+      "wet_mass": 0.7661725431680679,
+      "dry_mass": 0.8388724122196436,
+      "wet_sheen": [
+        0.9999999805511679,
+        0.15999999922204672
+      ],
+      "dry_sheen": [
+        0.21749991152200085,
+        0.6899999912737679
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.59102843226829,
+        0.4370030640374007
+      ]
+    },
+    {
+      "label": "wet cyan/green mix",
+      "pixel": [
+        650,
+        780
+      ],
+      "wet_mass": 0.0,
+      "dry_mass": 2.7545005157589912,
+      "wet_sheen": null,
+      "dry_sheen": [
+        0.37827599796843303,
+        0.5753372477153615
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.37827599796843303,
+        0.5753372477153615
+      ]
+    },
+    {
+      "label": "harvested custom-jar accent",
+      "pixel": [
+        525,
+        960
+      ],
+      "wet_mass": 0.7686171648092568,
+      "dry_mass": 0.8649730514734983,
+      "wet_sheen": [
+        0.37827596645758527,
+        0.5753373866815376
+      ],
+      "dry_sheen": [
+        0.2175000765700212,
+        0.6899998342086499
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.29314640906107925,
+        0.6360502424138832
+      ]
+    },
+    {
+      "label": "eggshell earth crossbar",
+      "pixel": [
+        200,
+        713
+      ],
+      "wet_mass": 0.7769445814192295,
+      "dry_mass": 1.4604214057326317,
+      "wet_sheen": [
+        0.2500000179804827,
+        0.6599999799577553
+      ],
+      "dry_sheen": [
+        0.19169603741903857,
+        0.7156118388684246
+      ],
+      "rendered_mass_weighted_sheen": [
+        0.2119425961101587,
+        0.6963001425740255
+      ]
+    }
+  ],
+  "unsupported_set_mix_sheen_matte_actual_brush_sheen": [
+    0.8200000696331581,
+    0.26000000084918484
+  ],
+  "finding": "The unrecognized sheen field was silently ignored; set_mix used slot 19 catalog gloss.",
+  "fresh_process_replay_pixel_identical": true
+}

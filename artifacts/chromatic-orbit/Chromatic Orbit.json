@@ -1,0 +1,8343 @@
+{
+  "format": "pigment-studio-recording-v3",
+  "canvas_width": 900,
+  "canvas_height": 1100,
+  "lighting": {
+    "enabled": true,
+    "impasto_depth": 0.32,
+    "canvas_weave": 0.12,
+    "specular_sheen": 1.0,
+    "light_angle_deg": 315.0,
+    "light_elevation_deg": 45.0
+  },
+  "events": [
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-001",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 0.1,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-002",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 110.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-003",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 220.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-004",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-005",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 440.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-006",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 550.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-007",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 660.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-008",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 770.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-009",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 880.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-010",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 990.0,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 33
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "warm-ground-011",
+      "group": "warm-ground",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 270.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 0.1,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 24.324324,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 48.648647,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 72.97298,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 97.297295,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 121.62162,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 145.94595,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 170.27026,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 194.59459,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 218.91891,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 243.24324,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 267.56757,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 291.8919,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 316.21622,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 340.54053,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 364.86487,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 389.18918,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 413.51352,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 437.83783,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 462.16217,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 486.48648,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 510.81082,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 535.13513,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 559.4595,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 583.7838,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 608.1081,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 632.43243,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 656.7568,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 681.08105,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 705.4054,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 729.72974,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 754.0541,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 778.37836,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 802.7027,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 827.02704,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 851.3514,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 875.67566,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 899.9,
+          "y": 1099.9,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        }
+      ]
+    },
+    {
+      "type": "dry_canvas"
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 20
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-012",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 260.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-013",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 330.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-014",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 400.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-015",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-016",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 540.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-017",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 610.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "ochre-plane-018",
+      "group": "ochre-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 135.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 105.0,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 130.90909,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 156.81818,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 182.72728,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 208.63637,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 234.54546,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.45456,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 286.36365,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 312.27274,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 338.18182,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 364.0909,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 390.0,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 13
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 13
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 13
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "sage-plane-019",
+      "group": "sage-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 130.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 500.0,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 525.4545,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 550.9091,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 576.36365,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 601.8182,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 627.2727,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 652.7273,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 678.1818,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 703.63635,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 729.0909,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 754.5455,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 780.0,
+          "y": 680.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "sage-plane-020",
+      "group": "sage-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 130.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 500.0,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 525.4545,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 550.9091,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 576.36365,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 601.8182,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 627.2727,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 652.7273,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 678.1818,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 703.63635,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 729.0909,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 754.5455,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 780.0,
+          "y": 745.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "sage-plane-021",
+      "group": "sage-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 130.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 500.0,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 525.4545,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 550.9091,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 576.36365,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 601.8182,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 627.2727,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 652.7273,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 678.1818,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 703.63635,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 729.0909,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 754.5455,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 780.0,
+          "y": 810.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "sage-plane-022",
+      "group": "sage-plane",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 130.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 500.0,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 525.4545,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 550.9091,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 576.36365,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 601.8182,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 627.2727,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 652.7273,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 678.1818,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 703.63635,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 729.0909,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 754.5455,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 780.0,
+          "y": 875.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "dry_canvas"
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-023",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 511.9946,
+          "y": 310.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 538.4973,
+          "y": 310.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 565.0,
+          "y": 310.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 591.5027,
+          "y": 310.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 618.00543,
+          "y": 310.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-024",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 456.47473,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 480.59146,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 504.7082,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 528.8249,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 552.94165,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 577.05835,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 601.1751,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 625.2918,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 649.4085,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 673.52527,
+          "y": 348.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-025",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 430.68243,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 455.10382,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 479.52518,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 503.94656,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 528.3679,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 552.7893,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 577.2107,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 601.6321,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 626.05347,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 650.4748,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 674.8962,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 699.31757,
+          "y": 386.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-026",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 418.0306,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 442.5255,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 467.02042,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 491.51532,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 516.0102,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 540.5051,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 565.0,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 589.4949,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 613.9898,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 638.4847,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 662.9796,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 687.4745,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 711.96936,
+          "y": 424.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-027",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 415.15305,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 440.12753,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 465.10202,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 490.0765,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 515.051,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 540.0255,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 565.0,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 589.9745,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 614.949,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 639.92346,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 664.89795,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 689.87244,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 714.847,
+          "y": 462.0,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-028",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 421.46066,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 447.55875,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 473.6568,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 499.75485,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 525.8529,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 551.951,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 578.049,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 604.1471,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 630.2452,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 656.3432,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 682.4413,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 708.5393,
+          "y": 500.0,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-029",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 438.31818,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 463.65454,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 488.9909,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 514.3273,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 539.66364,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 565.0,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 590.33636,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 615.6727,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 641.0091,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 666.34546,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 691.6818,
+          "y": 538.0,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 2
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cadmium-sun-030",
+      "group": "cadmium-sun",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 72.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 471.2538,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 498.03845,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 524.82306,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 551.60767,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 578.39233,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 605.17694,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 631.96155,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 658.74615,
+          "y": 576.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        }
+      ]
+    },
+    {
+      "type": "dry_canvas"
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 5
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 5
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "blue-orbit-031",
+      "group": "blue-orbit",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 82.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 186.23383,
+          "y": 689.46405,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 180.34496,
+          "y": 673.49304,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 175.17912,
+          "y": 657.1781,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 170.75072,
+          "y": 640.5648,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 167.07207,
+          "y": 623.6993,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 164.1534,
+          "y": 606.62854,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 162.00285,
+          "y": 589.4001,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 160.62643,
+          "y": 572.06195,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 160.02795,
+          "y": 554.66235,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 160.20908,
+          "y": 537.2498,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 161.1693,
+          "y": 519.87274,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 162.90596,
+          "y": 502.5796,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 165.41423,
+          "y": 485.41846,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 168.68709,
+          "y": 468.43716,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 172.71547,
+          "y": 451.683,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 177.48811,
+          "y": 435.2026,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 182.99174,
+          "y": 419.0419,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 189.21106,
+          "y": 403.24582,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 196.12871,
+          "y": 387.85843,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 203.72545,
+          "y": 372.92252,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 211.9801,
+          "y": 358.47968,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 220.86972,
+          "y": 344.57016,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 230.36952,
+          "y": 331.2327,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 240.45305,
+          "y": 318.5044,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 251.09225,
+          "y": 306.42075,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 262.25748,
+          "y": 295.01532,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 273.91763,
+          "y": 284.31995,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 286.04028,
+          "y": 274.3644,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 298.59164,
+          "y": 265.1764,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 311.53677,
+          "y": 256.78146,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 324.8396,
+          "y": 249.20306,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 338.46313,
+          "y": 242.46227,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 352.3694,
+          "y": 236.57782,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 366.51965,
+          "y": 231.56615,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 380.87454,
+          "y": 227.44116,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 395.39407,
+          "y": 224.21439,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 410.0378,
+          "y": 221.8948,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 424.76498,
+          "y": 220.48885,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        },
+        {
+          "x": 439.53458,
+          "y": 220.00046,
+          "pressure": 0.9,
+          "timestamp_ms": 684
+        },
+        {
+          "x": 454.30548,
+          "y": 220.43098,
+          "pressure": 0.9,
+          "timestamp_ms": 702
+        },
+        {
+          "x": 469.03653,
+          "y": 221.77922,
+          "pressure": 0.9,
+          "timestamp_ms": 720
+        },
+        {
+          "x": 483.68674,
+          "y": 224.04143,
+          "pressure": 0.9,
+          "timestamp_ms": 738
+        },
+        {
+          "x": 498.21527,
+          "y": 227.21129,
+          "pressure": 0.9,
+          "timestamp_ms": 756
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 5
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 5
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "blue-orbit-032",
+      "group": "blue-orbit",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 75.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 648.08057,
+          "y": 329.1869,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 657.7546,
+          "y": 342.54816,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 666.81165,
+          "y": 356.49713,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 675.2262,
+          "y": 370.9943,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 682.9743,
+          "y": 385.9986,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 690.0341,
+          "y": 401.46753,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 696.3855,
+          "y": 417.35724,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 702.0106,
+          "y": 433.62274,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 706.8934,
+          "y": 450.21793,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 711.0201,
+          "y": 467.09583,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 714.3789,
+          "y": 484.2086,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 716.96045,
+          "y": 501.50772,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 718.7573,
+          "y": 518.9443,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 719.7645,
+          "y": 536.46875,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 719.9791,
+          "y": 554.0316,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 719.4005,
+          "y": 571.583,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 718.03033,
+          "y": 589.0733,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 715.8725,
+          "y": 606.4529,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 712.9331,
+          "y": 623.67255,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 709.2205,
+          "y": 640.6835,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 704.7452,
+          "y": 657.4375,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 699.51984,
+          "y": 673.88715,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 693.55927,
+          "y": 689.98584,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 686.8803,
+          "y": 705.68787,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 679.502,
+          "y": 720.9489,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 671.4451,
+          "y": 735.72565,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 662.7326,
+          "y": 749.9762,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 653.38904,
+          "y": 763.66016,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 643.4409,
+          "y": 776.7389,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 632.91644,
+          "y": 789.17523,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 621.84546,
+          "y": 800.93396,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        },
+        {
+          "x": 610.2593,
+          "y": 811.9818,
+          "pressure": 0.9,
+          "timestamp_ms": 558
+        },
+        {
+          "x": 598.19073,
+          "y": 822.2875,
+          "pressure": 0.9,
+          "timestamp_ms": 576
+        },
+        {
+          "x": 585.6741,
+          "y": 831.8217,
+          "pressure": 0.9,
+          "timestamp_ms": 594
+        },
+        {
+          "x": 572.7447,
+          "y": 840.55756,
+          "pressure": 0.9,
+          "timestamp_ms": 612
+        },
+        {
+          "x": 559.4393,
+          "y": 848.4702,
+          "pressure": 0.9,
+          "timestamp_ms": 630
+        },
+        {
+          "x": 545.7954,
+          "y": 855.5373,
+          "pressure": 0.9,
+          "timestamp_ms": 648
+        },
+        {
+          "x": 531.85187,
+          "y": 861.7388,
+          "pressure": 0.9,
+          "timestamp_ms": 666
+        },
+        {
+          "x": 517.64813,
+          "y": 867.0571,
+          "pressure": 0.9,
+          "timestamp_ms": 684
+        },
+        {
+          "x": 503.22437,
+          "y": 871.47723,
+          "pressure": 0.9,
+          "timestamp_ms": 702
+        },
+        {
+          "x": 488.6215,
+          "y": 874.9866,
+          "pressure": 0.9,
+          "timestamp_ms": 720
+        }
+      ]
+    },
+    {
+      "type": "dry_canvas"
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 3
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 3
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 3
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "magenta-vector-001",
+      "group": "magenta-vector",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 42.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 220.0,
+          "y": 850.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 310.0,
+          "y": 743.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 412.0,
+          "y": 658.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 503.0,
+          "y": 579.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 620.0,
+          "y": 470.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 756.0,
+          "y": 311.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 42
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 42
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 42
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 42
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "violet-echo-002",
+      "group": "violet-echo",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 22.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 231.13231,
+          "y": 470.19943,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 234.64586,
+          "y": 457.70087,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 238.70964,
+          "y": 445.4413,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 243.31224,
+          "y": 433.45514,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 248.44077,
+          "y": 421.77594,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 254.08087,
+          "y": 410.4364,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 260.2167,
+          "y": 399.46835,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 266.83112,
+          "y": 388.9025,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 273.90558,
+          "y": 378.76843,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 281.42023,
+          "y": 369.0946,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 289.354,
+          "y": 359.90805,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 297.68472,
+          "y": 351.2346,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 306.389,
+          "y": 343.09845,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 315.44247,
+          "y": 335.5225,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 324.81973,
+          "y": 328.5279,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 334.49454,
+          "y": 322.1343,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 344.43976,
+          "y": 316.35962,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 354.62756,
+          "y": 311.22,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 365.02936,
+          "y": 306.72986,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 375.616,
+          "y": 302.90182,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        },
+        {
+          "x": 386.35785,
+          "y": 299.74655,
+          "pressure": 0.9,
+          "timestamp_ms": 360
+        },
+        {
+          "x": 397.2248,
+          "y": 297.27292,
+          "pressure": 0.9,
+          "timestamp_ms": 378
+        },
+        {
+          "x": 408.1864,
+          "y": 295.48785,
+          "pressure": 0.9,
+          "timestamp_ms": 396
+        },
+        {
+          "x": 419.2119,
+          "y": 294.3964,
+          "pressure": 0.9,
+          "timestamp_ms": 414
+        },
+        {
+          "x": 430.27045,
+          "y": 294.00153,
+          "pressure": 0.9,
+          "timestamp_ms": 432
+        },
+        {
+          "x": 441.33105,
+          "y": 294.30438,
+          "pressure": 0.9,
+          "timestamp_ms": 450
+        },
+        {
+          "x": 452.3627,
+          "y": 295.30414,
+          "pressure": 0.9,
+          "timestamp_ms": 468
+        },
+        {
+          "x": 463.33447,
+          "y": 296.998,
+          "pressure": 0.9,
+          "timestamp_ms": 486
+        },
+        {
+          "x": 474.21564,
+          "y": 299.38116,
+          "pressure": 0.9,
+          "timestamp_ms": 504
+        },
+        {
+          "x": 484.9757,
+          "y": 302.44702,
+          "pressure": 0.9,
+          "timestamp_ms": 522
+        },
+        {
+          "x": 495.58456,
+          "y": 306.18692,
+          "pressure": 0.9,
+          "timestamp_ms": 540
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 43
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 43
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 1
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "green-counterpoint-003",
+      "group": "green-counterpoint",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 38.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 210.0,
+          "y": 324.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 287.0,
+          "y": 389.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 344.0,
+          "y": 475.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 386.0,
+          "y": 557.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 412.0,
+          "y": 646.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 469.0,
+          "y": 722.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 4
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "cyan-mix-004",
+      "group": "cyan-mix",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 55.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 584.0,
+          "y": 720.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 606.6667,
+          "y": 732.3333,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 629.3333,
+          "y": 744.6667,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 652.0,
+          "y": 757.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 674.6667,
+          "y": 769.3333,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 697.3333,
+          "y": 781.6667,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 720.0,
+          "y": 794.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 43
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 43
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "green-mix-005",
+      "group": "green-mix",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 49.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 583.0,
+          "y": 760.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 608.2,
+          "y": 773.4,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 633.4,
+          "y": 786.8,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 658.6,
+          "y": 800.2,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 683.8,
+          "y": 813.6,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 709.0,
+          "y": 827.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "soft_mop",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "wet-blend-006",
+      "group": "wet-blend",
+      "surface": "canvas",
+      "brush": "soft_mop",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 42.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": true,
+      "round_pressure": false,
+      "samples": [
+        {
+          "x": 600.0,
+          "y": 758.0,
+          "pressure": 0.35,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 624.75,
+          "y": 770.25,
+          "pressure": 0.35,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 649.5,
+          "y": 782.5,
+          "pressure": 0.35,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 674.25,
+          "y": 794.75,
+          "pressure": 0.35,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 699.0,
+          "y": 807.0,
+          "pressure": 0.35,
+          "timestamp_ms": 72
+        }
+      ]
+    },
+    {
+      "type": "dry_canvas"
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 21
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 21
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 21
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 21
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "earth-crossbar-007",
+      "group": "earth-crossbar",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 19.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 150.0,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 174.28572,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 198.57143,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 222.85715,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 247.14285,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 271.42856,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 295.7143,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 320.0,
+          "y": 713.0,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-orbit-008",
+      "group": "gold-orbit",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 14.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 169.47266,
+          "y": 352.34012,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 178.69049,
+          "y": 336.056,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 188.62457,
+          "y": 320.35828,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 199.24765,
+          "y": 305.28998,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 210.53061,
+          "y": 290.89243,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 222.44252,
+          "y": 277.20508,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 234.95076,
+          "y": 264.2654,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        },
+        {
+          "x": 248.02101,
+          "y": 252.10895,
+          "pressure": 0.9,
+          "timestamp_ms": 126
+        },
+        {
+          "x": 261.61746,
+          "y": 240.76898,
+          "pressure": 0.9,
+          "timestamp_ms": 144
+        },
+        {
+          "x": 275.70285,
+          "y": 230.2766,
+          "pressure": 0.9,
+          "timestamp_ms": 162
+        },
+        {
+          "x": 290.2386,
+          "y": 220.66055,
+          "pressure": 0.9,
+          "timestamp_ms": 180
+        },
+        {
+          "x": 305.18478,
+          "y": 211.94719,
+          "pressure": 0.9,
+          "timestamp_ms": 198
+        },
+        {
+          "x": 320.5005,
+          "y": 204.16042,
+          "pressure": 0.9,
+          "timestamp_ms": 216
+        },
+        {
+          "x": 336.14377,
+          "y": 197.32156,
+          "pressure": 0.9,
+          "timestamp_ms": 234
+        },
+        {
+          "x": 352.0717,
+          "y": 191.44939,
+          "pressure": 0.9,
+          "timestamp_ms": 252
+        },
+        {
+          "x": 368.2406,
+          "y": 186.55997,
+          "pressure": 0.9,
+          "timestamp_ms": 270
+        },
+        {
+          "x": 384.60623,
+          "y": 182.6667,
+          "pressure": 0.9,
+          "timestamp_ms": 288
+        },
+        {
+          "x": 401.1237,
+          "y": 179.78029,
+          "pressure": 0.9,
+          "timestamp_ms": 306
+        },
+        {
+          "x": 417.74768,
+          "y": 177.90862,
+          "pressure": 0.9,
+          "timestamp_ms": 324
+        },
+        {
+          "x": 434.43268,
+          "y": 177.05681,
+          "pressure": 0.9,
+          "timestamp_ms": 342
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-ray-009",
+      "group": "gold-ray",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 12.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 624.0,
+          "y": 612.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 647.1667,
+          "y": 598.6667,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 670.3333,
+          "y": 585.3333,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 693.5,
+          "y": 572.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        },
+        {
+          "x": 716.6667,
+          "y": 558.6667,
+          "pressure": 0.9,
+          "timestamp_ms": 72
+        },
+        {
+          "x": 739.8333,
+          "y": 545.3333,
+          "pressure": 0.9,
+          "timestamp_ms": 90
+        },
+        {
+          "x": 763.0,
+          "y": 532.0,
+          "pressure": 0.9,
+          "timestamp_ms": 108
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-points-010",
+      "group": "gold-points",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 34.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 185.0,
+          "y": 230.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 185.8,
+          "y": 230.8,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-points-011",
+      "group": "gold-points",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 26.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 752.0,
+          "y": 613.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 752.8,
+          "y": 613.8,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-points-012",
+      "group": "gold-points",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 44.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 633.0,
+          "y": 920.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 633.8,
+          "y": 920.8,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-points-013",
+      "group": "gold-points",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 24.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 345.0,
+          "y": 895.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 345.8,
+          "y": 895.8,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "gold-points-014",
+      "group": "gold-points",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 18.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 452.0,
+          "y": 202.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 452.8,
+          "y": 202.8,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 24
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 24
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 24
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 24
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "umber-sign-015",
+      "group": "umber-sign",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 13.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 155.0,
+          "y": 925.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 220.0,
+          "y": 948.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 296.0,
+          "y": 944.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 30
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 30
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 30
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 30
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "sienna-tick-016",
+      "group": "sienna-tick",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 21.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 699.0,
+          "y": 195.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 728.3333,
+          "y": 195.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 757.6667,
+          "y": 195.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 787.0,
+          "y": 195.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "white-glint-017",
+      "group": "white-glint",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 13.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 557.0,
+          "y": 405.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 579.5,
+          "y": 399.5,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 602.0,
+          "y": 394.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "palette_knife",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "palette_knife",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 11
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "palette_knife",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 11
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "palette_knife",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 11
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "palette_knife",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 11
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "umber-knife-hatching-002",
+      "group": "umber-knife-hatching",
+      "surface": "canvas",
+      "brush": "palette_knife",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 24.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": true,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": false,
+      "samples": [
+        {
+          "x": 216.0,
+          "y": 447.0,
+          "pressure": 0.62,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 231.5,
+          "y": 462.0,
+          "pressure": 0.62,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 247.0,
+          "y": 477.0,
+          "pressure": 0.62,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "umber-knife-hatching-003",
+      "group": "umber-knife-hatching",
+      "surface": "canvas",
+      "brush": "palette_knife",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 24.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": true,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": false,
+      "samples": [
+        {
+          "x": 234.0,
+          "y": 447.0,
+          "pressure": 0.62,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 249.5,
+          "y": 462.0,
+          "pressure": 0.62,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 265.0,
+          "y": 477.0,
+          "pressure": 0.62,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "umber-knife-hatching-004",
+      "group": "umber-knife-hatching",
+      "surface": "canvas",
+      "brush": "palette_knife",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 24.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": true,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": false,
+      "samples": [
+        {
+          "x": 252.0,
+          "y": 447.0,
+          "pressure": 0.62,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 267.5,
+          "y": 462.0,
+          "pressure": 0.62,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 283.0,
+          "y": 477.0,
+          "pressure": 0.62,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_rack",
+        "slot": 15
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "auto_flow",
+      "brush": "round",
+      "enabled": true
+    },
+    {
+      "type": "stroke",
+      "id": "gold-ladder-005",
+      "group": "gold-ladder",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 7.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 687.0,
+          "y": 239.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 712.3333,
+          "y": 239.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 737.6667,
+          "y": 239.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        },
+        {
+          "x": 763.0,
+          "y": 239.0,
+          "pressure": 0.9,
+          "timestamp_ms": 54
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "gold-ladder-006",
+      "group": "gold-ladder",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 7.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 687.0,
+          "y": 259.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 714.5,
+          "y": 259.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 742.0,
+          "y": 259.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "stroke",
+      "id": "gold-ladder-007",
+      "group": "gold-ladder",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 7.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 687.0,
+          "y": 279.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 703.5,
+          "y": 279.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 720.0,
+          "y": 279.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        }
+      ]
+    },
+    {
+      "type": "auto_flow",
+      "brush": "round",
+      "enabled": false
+    },
+    {
+      "type": "save_swatch",
+      "slot": 0,
+      "surface": "canvas",
+      "x": 650,
+      "y": 780
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "wipe",
+        "fraction": 0.0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "service",
+      "brush": "round",
+      "action": {
+        "kind": "dip_custom",
+        "slot": 0
+      },
+      "legacy_reservoir": false
+    },
+    {
+      "type": "stroke",
+      "id": "harvested-mix-accent-008",
+      "group": "harvested-mix-accent",
+      "surface": "canvas",
+      "brush": "round",
+      "legacy_reservoir": false,
+      "legacy_sweep": false,
+      "ink": false,
+      "charcoal": false,
+      "erase": false,
+      "diameter": 8.0,
+      "angle_deg": 0.0,
+      "auto_follow": true,
+      "knife_sweep": false,
+      "bristle_sweep": false,
+      "filbert_sweep": false,
+      "fan_sweep": false,
+      "mop_sweep": false,
+      "round_pressure": true,
+      "samples": [
+        {
+          "x": 497.0,
+          "y": 960.0,
+          "pressure": 0.9,
+          "timestamp_ms": 0
+        },
+        {
+          "x": 524.5,
+          "y": 960.0,
+          "pressure": 0.9,
+          "timestamp_ms": 18
+        },
+        {
+          "x": 552.0,
+          "y": 960.0,
+          "pressure": 0.9,
+          "timestamp_ms": 36
+        }
+      ]
+    }
+  ]
+}

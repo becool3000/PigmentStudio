@@ -1,0 +1,15 @@
+{
+  "undo_image_byte_identical": true,
+  "batch_retry_single_revision": true,
+  "probes": [
+    {
+      "ok": false,
+      "error": "Invalid request JSON: unknown variant `set_view`, expected one of `ping`, `load_recording`, `save_recording`, `apply`, `apply_batch`, `undo_batch`, `move_stroke`, `edit_stroke`, `delete_stroke`, `reorder_stroke`, `strokes_at`, `inspect_pixel`, `inspect_region`, `inspect_palette`, `capture`, `brush_state`, `render`, `set_canvas_size` at line 1 column 17"
+    },
+    {
+      "applied_from": 272,
+      "assigned_ids": [],
+      "events": 273
+    }
+  ]
+}

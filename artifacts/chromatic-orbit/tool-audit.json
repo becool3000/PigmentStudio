@@ -1,0 +1,54 @@
+{
+  "artwork": "Chromatic Orbit — A Surface Study",
+  "method": "Painted through the public --serve JSON-line API using real reservoir dips, strokes, drying, palette-knife marks, Auto Flow, wet pickup/mixing and a harvested custom jar. No image-generation or raster-painting library created the artwork.",
+  "outputs": {
+    "native": "Chromatic Orbit.pigment",
+    "recording": "Chromatic Orbit.json",
+    "image": "Chromatic Orbit.png",
+    "bundle": "Chromatic Orbit.zip"
+  },
+  "checks": [
+    "Undo restored a byte-identical PNG after a temporary stroke.",
+    "Retrying apply_batch did not advance the revision twice or repaint.",
+    "Native export confirmed gold wet paint at reflection 1.0, roughness 0.16.",
+    "Harvested custom jar and redeposited accent matched reflection 0.378276, roughness 0.575337.",
+    "Fresh-process recording replay reproduced the final PNG pixels exactly."
+  ],
+  "recommended_tools": [
+    {
+      "priority": "P1",
+      "tool": "Explicit material in set_mix and load/dip operations",
+      "purpose": "Choose sheen category or bounded reflection strength/roughness independently of color. Record the resolved material in every relevant event, retain brush lane and Auto Flow semantics, and reject unknown material fields.",
+      "observed": "A set_mix request containing sheen: matte was accepted, but its native export showed reflection 0.82 and roughness 0.26 from reserved rack slot 19. The field was silently ignored."
+    },
+    {
+      "priority": "P1",
+      "tool": "Material inspection in inspect_pixel, inspect_palette, inspect_region and brush_state",
+      "purpose": "Expose wet/dry/surface sheen, per-lane brush material, normalized aggregate, feed material, capacity/load percentage, and region material ranges.",
+      "observed": "Agent response fields strip material information already present in the shared GPU diagnostics. Independent decoding of the saved project was necessary to verify finishes."
+    },
+    {
+      "priority": "P1",
+      "tool": "render_view and render_view_sweep",
+      "purpose": "Render nonmutating angle views and reflection-only captures with explicit tilt, studio environment, lighting and neural mode; return a contact sheet with angle metadata.",
+      "observed": "set_view was rejected as an unknown operation. Headless captures could only use the fixed view. Lighting can be supplied when loading a recording, but there is no live view/environment operation."
+    },
+    {
+      "priority": "P1",
+      "tool": "Discoverable pigment material catalog and reproducible material presets",
+      "purpose": "Include sheen defaults, confidence, resolved settings and stable pigment IDs in capabilities. Define explicit desktop/headless override behavior and freeze material values in recordings.",
+      "observed": "Capabilities omit sheen metadata; headless uses catalog defaults rather than loading the desktop's saved sheen overrides. set_mix inherits a rack slot's category. Native saves preserve materials, while JSON replays depend on catalog defaults."
+    }
+  ],
+  "renderer_issue": {
+    "priority": "P1",
+    "title": "Buried dry ground dilutes top-coat sheen",
+    "evidence": "Gold at (695,239) has wet sheen [1.0,0.16] over dry ground [0.2175,0.69]; the current combined rendered profile is [0.5910,0.4370].",
+    "recommendation": "Define surface-aware material composition so an opaque top coat controls its surface reflection. Retain mass-weighted sheen for physically mixed wet paint. Address this in rendering, rather than adding an agent command that bypasses conservation."
+  },
+  "limitations": [
+    "The painting exercises six catalog sheen categories and their mixtures; this is not a calibrated six-swatch reference chart.",
+    "No agent tilt/reflection-only render operation exists, so the delivered captures use the fixed headless view. The native project can be tilted in Studio.",
+    "The native save is about 112 MB; the ZIP is supplied locally for sharing and the replay recording is the compact reproducible source."
+  ]
+}

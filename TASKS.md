@@ -299,3 +299,10 @@ Release neural gloss benchmark passed: 4.43 ms p95, 1193 presented frames from 1
 - Manual tablet and Windows DPI validation remain pending.
 
 Environment validation: the 147-case DX12 sweep passed and its contact sheet was inspected. Mean reflection-only red-channel display values across the grid were 34.52 (matte), 66.03 (satin), and 89.81 (high gloss); these are diagnostic display values, not measured gloss units. Material transfer/save tests, wet/dry angle sweep and explicit high-gloss weave regression passed. The release neural-gloss 120 Hz benchmark passed at 7.44 ms p95 with 1117 frames from 1200 inputs.
+
+## Agent painting and sheen study
+
+- [x] Paint Chromatic Orbit through the public JSON-line agent API with varied colors, catalog finishes, wet blending, knife marks, Auto Flow and a harvested custom jar. Save the PNG, replay recording, and native project under `artifacts/chromatic-orbit`.
+- [x] Verify exact PNG restoration after Undo, idempotent batch retry, preserved custom-jar material values in the native export, and pixel-identical replay in a fresh process.
+- Follow-up candidates are documented in `artifacts/chromatic-orbit/tool-audit.json`: explicit material controls, sheen-aware inspection, view/sweep rendering, catalog/override discovery and self-contained material recording. A malformed `set_mix` sheen field was silently ignored in an isolated probe.
+- Renderer follow-up: the study's opaque high-gloss gold coat stores [1.0,0.16], but averaging it with buried dry ground produces [0.5910,0.4370]. Define surface-aware finish composition separately from conservation of physically mixed wet paint.

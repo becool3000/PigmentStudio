@@ -1,0 +1,9 @@
+*.pigment
+*.zip
+__pycache__/
+stderr-*.txt
+phase-*.json
+phase-*.png
+before-undo-check.png
+after-undo-check.png
+replay.png
