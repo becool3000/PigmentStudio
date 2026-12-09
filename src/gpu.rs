@@ -1982,6 +1982,13 @@ impl PaintGpu {
         if !is_canvas {
             return;
         }
+        let basis = canvas_tilt_basis(self.canvas_tilt);
+        dab.tubes = [
+            basis[0][0].to_bits(),
+            basis[1][0].to_bits(),
+            basis[2][0].to_bits(),
+            0,
+        ];
         let mut light_dir = self.lighting.light_direction();
         if self.canvas_tilt != egui::Vec2::ZERO {
             let basis = canvas_tilt_basis(self.canvas_tilt);
@@ -2274,6 +2281,11 @@ impl PaintGpu {
         });
         encoder.copy_buffer_to_buffer(&self.dry_canvas, 0, &dry, 0, size);
         dry
+    }
+
+    #[cfg(test)]
+    pub fn reference_material(&self, queue: &wgpu::Queue, colors: &[[f32; 12]]) {
+        queue.write_buffer(&self.canvas, 0, bytemuck::cast_slice(colors));
     }
 
     #[cfg(test)]

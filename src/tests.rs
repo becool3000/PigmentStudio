@@ -180,14 +180,14 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
     };
     eprintln!("paint,yaw_deg,vertical_deg,physical_specular_y,hybrid_specular_y");
     let mut peaks = [0.; 2];
+    let mut wet_responses = Vec::new();
     for (phase, label) in ["wet", "dry"].into_iter().enumerate() {
         if phase == 1 {
             rig.canvas(&[Command::DryCanvas]);
         }
         let state = rig.state(&[]);
         let dry_state = rig.dry_state();
-        let mut shoulders = 0.0_f32;
-        for (yaw, vertical) in angles {
+        for (index, (yaw, vertical)) in angles.into_iter().enumerate() {
             rig.paint.canvas_tilt = egui::vec2(yaw, vertical);
             rig.paint.lighting.specular_sheen = 0.0;
             let diffuse = sample(&rig.canvas(std::slice::from_ref(&shade)));
@@ -197,8 +197,13 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
             rig.paint.neural_gloss = true;
             let hybrid = sample(&rig.canvas(std::slice::from_ref(&shade))) - diffuse;
             eprintln!("{label},{yaw},{vertical},{physical:.5},{hybrid:.5}");
-            if yaw == 7.5 || yaw == 22.5 {
-                shoulders = shoulders.max(hybrid);
+            if phase == 0 {
+                wet_responses.push(hybrid);
+            } else {
+                assert!(
+                    (hybrid - wet_responses[index]).abs() < 0.005,
+                    "drying should preserve sheen at every sampled angle"
+                );
             }
             if yaw == 15.0 && vertical == 0.0 {
                 peaks[phase] = hybrid;
@@ -209,15 +214,9 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
                     );
                 }
             }
-            if phase == 0 && (yaw == 45.0 || vertical.abs() == 15.0) {
-                assert!(
-                    hybrid < peaks[phase] * 0.5,
-                    "{label} highlight should fall off away from the mirror angle"
-                );
-            }
-        }
-        if phase == 0 {
-            assert!(shoulders < peaks[phase]);
+            // Studio panels can introduce additional off-axis peaks. Their
+            // visibility is covered by the dedicated environment regression.
+            assert!(hybrid.is_finite() && hybrid >= -0.005);
         }
         assert_eq!(rig.state(&[]), state);
         assert_eq!(rig.dry_state(), dry_state);
@@ -450,6 +449,54 @@ fn dx12_sheen_remains_visible_at_extreme_tilts() {
         }
     }
     assert_eq!(rig.state(&[]), state);
+}
+
+#[test]
+fn dx12_reported_high_gloss_reflects_studio_panels() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        enabled: true,
+        impasto_depth: 1.,
+        canvas_weave: 0.35,
+        light_angle_deg: 315.,
+        light_elevation_deg: 45.,
+        specular_sheen: 1.,
+    };
+    rig.paint.canvas_tilt = egui::vec2(-45., -45.);
+    rig.paint.neural_gloss = true;
+    let mut paint = [0.; 12];
+    paint[7] = 1.0457606;
+    paint[8] = paint[7];
+    paint[9] = paint[7] * 0.16;
+    rig.paint
+        .reference_material(&rig.queue, &vec![paint; 1024 * 128]);
+    let image = rig.canvas(&[Command::Dab(Dab::operation(
+        rig.paint.dims.canvas_bounds(),
+        1,
+    ))]);
+    let mut low = 255u8;
+    let mut high = 0u8;
+    for pixel in image.chunks_exact(4) {
+        low = low.min(pixel[0]);
+        high = high.max(pixel[0]);
+    }
+    eprintln!("reported high gloss: darkest={low}, brightest={high}");
+    assert!(high > 120, "high gloss must show a bright reflected panel");
+    assert!(
+        high.saturating_sub(low) > 35,
+        "reflected panels need visible shape, not a uniform gray lift"
+    );
+    let folder = std::path::Path::new("target");
+    let file = std::fs::File::create(folder.join("high-gloss-note-repro.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, 128, 128);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&image)
+        .unwrap();
 }
 
 impl Rig {

@@ -283,3 +283,6 @@ Validation: satin extreme-angle DX12 check passed in both lighting modes. Releas
 
 High-gloss diagnostic follow-up: notes now include actual mass-normalized wet/dry, brush and Auto Flow sheen values read from GPU material storage. DX12 transfer test validates captured values against a known mixed finish. The artist's note remains unresolved pending actual stroke material evidence; no additional lighting adjustment was made.
 Diagnostic build benchmark passed at 4.60 ms p95, 1198/1200 frames.
+
+High-gloss note LIwBwu reproduction uses captured mass, material, tilt and light. New DX12 acceptance requires a bright shaped reflection across the surface, rather than merely nonzero specular energy. Manual tablet/DPI and visual acceptance remain pending.
+Validation: captured high-gloss reproduction passed with a 62–227 sRGB range and smooth reflected panel; wet/dry angle sweep passed with matching appearance at every sampled angle. Final release benchmark passed at 4.27 ms p95, 1192/1200 frames.

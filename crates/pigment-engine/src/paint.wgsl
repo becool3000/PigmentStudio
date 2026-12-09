@@ -945,7 +945,10 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let weave_scale = dab.brush.y;
             let sheen_scale = dab.brush.z;
             let L = normalize(dab.axis.xyz);
-            let V = select(vec3<f32>(0.0, 0.0, 1.0), dab.sweep.xyz, dab.sweep.w == 1.0);
+            let center_V = select(vec3<f32>(0.0, 0.0, 1.0), dab.sweep.xyz, dab.sweep.w == 1.0);
+            let local = vec2<f32>(pixel) + vec2<f32>(0.5) - vec2<f32>(f32(cw()), f32(ch())) * 0.5;
+            let camera_distance = 1.6 * f32(max(cw(), ch()));
+            let V = select(center_V, normalize(center_V * camera_distance - vec3<f32>(local, 0.0)), dab.sweep.w == 1.0);
             let N = compute_surface_normal(pixel, impasto_scale, weave_scale, (dab.mode.w & 1u) != 0u, false);
 
             // Diffuse illumination under raking light
@@ -970,6 +973,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let gloss = min(total_amt * 1.5, 1.0) * material.x;
             let shininess = 2.0 + 126.0 * (1.0 - material.y);
 
+            var reflection_N = N;
             var spec_term = pow(NdotH, shininess) * fresnel * gloss;
             if ((dab.mode.w & 16u) != 0u && (wet_amt > 0.002 || dry_amt > 0.002)) {
                 // High-frequency linen normals alias into a checkerboard when a
@@ -984,6 +988,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                     (dab.mode.w & 1u) != 0u,
                     false,
                 );
+                reflection_N = specular_N;
                 let predicted = neural_gloss(total_amt, 0.0, specular_N.z);
                 // The range test also rejects NaN and infinity.
                 if (all(abs(predicted) <= vec2<f32>(4.0))) {
@@ -995,16 +1000,29 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             // Broad studio illumination fills reflection directions missed by the
             // directional key. Integrate a low-frequency environment approximation
             // with view-dependent Fresnel; rough paint scatters its reflection.
-            let nv = clamp(dot(N, V), 0.0, 1.0);
+            let nv = clamp(dot(reflection_N, V), 0.0, 1.0);
             let view_fresnel = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
-            let reflected_view = reflect(-V, N);
+            let reflected_view = reflect(-V, reflection_N);
             let room_key = 0.20 + 0.80 * pow(max(dot(reflected_view, L), 0.0), 2.0);
             // Roughness broadens the room reflection; it must not square away
             // its integrated energy. The material strength already controls sheen.
             let finish_visibility = mix(1.0, 0.65, material.y);
             let room_specular = gloss * finish_visibility * view_fresnel
                 * (0.65 + room_key * 0.85);
-            spec_term = min(spec_term + room_specular, 0.8);
+            // Three tall softboxes around the studio. Unlike a uniform fill,
+            // these have edges that tighten with a polished material's roughness.
+            // Express reflected rays in the fixed camera/studio frame.
+            let camera_right = bitcast<vec3<f32>>(dab.tubes.xyz);
+            let camera_down = cross(center_V, camera_right);
+            let room_ray = vec3<f32>(dot(reflected_view, camera_right),
+                dot(reflected_view, camera_down), dot(reflected_view, center_V));
+            let azimuth = atan2(room_ray.x, room_ray.z);
+            let blur = mix(0.04, 0.85, material.y * material.y);
+            let strip = smoothstep(0.35 - blur, 0.65 + blur, cos(3.0 * azimuth));
+            let vertical = 1.0 - smoothstep(0.70 - blur * 0.25, 0.95, abs(room_ray.y));
+            let panel_radiance = 6.0 * strip * vertical;
+            let panel_specular = gloss * view_fresnel * panel_radiance;
+            spec_term = min(spec_term + room_specular + panel_specular, 0.8);
             let light_color = vec3<f32>(1.0, 0.98, 0.95);
 
             sheen = spec_term * sheen_scale * light_color;
