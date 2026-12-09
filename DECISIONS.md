@@ -104,3 +104,7 @@ The CLI open command creates a new workbench for the requested file. Native proj
 The Codex App Server proof of concept lives in an optional Python demo. It uses the experimental dynamic tool interface to prove image input and output, conversation streaming, and tool dispatch using the existing standalone Studio session. The integration can evolve independently of Studio's paint protocol.
 
 The workbench Codex panel starts the same adapter in live mode. The provider process receives the attachment token through stdin and paints through the standard live batch API. Studio owns the canvas, pass-boundary controls, and Undo. The optional runtime starts only when a prompt is sent, and each request opens an ephemeral conversation.
+
+## Paint-carried sheen
+
+Paint stores mass-weighted reflection strength and roughness alongside its eight pigment masses. Loading, pickup, deposition, custom jars, Auto Flow, gravity, drying and undo carry these values with the same transfer operations. Catalog edits change future dips; existing paint keeps its material. Wet and dry paint display the same chosen sheen; Dry only locks transfer. Native saves use PIGMENT3 and require fresh saves; older project layouts are rejected.

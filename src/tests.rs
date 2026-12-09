@@ -205,7 +205,7 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
                 if phase == 0 {
                     assert!(
                         hybrid > physical * 2.0,
-                        "wet mirror highlight should be more distinct"
+                        "mirror highlight should be more distinct"
                     );
                 }
             }
@@ -223,8 +223,8 @@ fn dx12_gloss_angle_sweep_measures_wet_and_dry_peaks() {
         assert_eq!(rig.dry_state(), dry_state);
     }
     assert!(
-        peaks[0] > peaks[1] * 2.0,
-        "wet paint should have the stronger peak"
+        (peaks[0] - peaks[1]).abs() < 0.005,
+        "drying should preserve the selected sheen"
     );
 }
 
@@ -293,70 +293,98 @@ fn dx12_wet_neural_gloss_filters_linen_weave_from_reflections() {
 }
 
 #[test]
-fn dx12_pigment_sheen_profiles_change_lighting_only() {
+fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
     let mut rig = Rig::new();
     rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
-    rig.paint.lighting = gpu::Lighting {
-        enabled: true,
-        light_angle_deg: 90.0,
-        light_elevation_deg: 60.0,
-        impasto_depth: 0.0,
-        canvas_weave: 0.0,
-        specular_sheen: 1.0,
-    };
-    rig.paint.canvas_tilt = egui::vec2(15.0, 0.0);
-    rig.canvas(&[
-        Command::Service(Brush::Round, BrushService::Load(7)),
-        Command::Service(Brush::Round, BrushService::Load(7)),
+    let recipe = [0., 0., 0., 0., 0., 0., 0., 1.];
+    rig.paint.rack_sheen[0] = [0.12, 0.78];
+    rig.state(&[
+        Command::EquipRack(0, recipe),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+    ]);
+    rig.paint.rack_sheen[0] = [1., 0.16];
+    let (_, brush) = rig.state(&[
+        Command::EquipRack(0, recipe),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+    ]);
+    let sample = |bytes: &[u8]| -> [f32; 12] { bytemuck::pod_read_unaligned(&bytes[..48]) };
+    let loaded = sample(&brush);
+    let mass: f32 = loaded[..8].iter().sum();
+    assert!((loaded[8] / mass - 0.56).abs() < 0.001);
+    assert!((loaded[9] / mass - 0.47).abs() < 0.001);
+    rig.state(&[Command::Snapshot]);
+    let (_, wiped) = rig.state(&[Command::Service(Brush::Round, BrushService::Wipe(0.9))]);
+    for (a, b) in sample(&wiped).iter().zip(loaded) {
+        assert!((a - b * 0.9).abs() < 0.02);
+    }
+    let (_, restored) = rig.state(&[Command::Undo]);
+    assert_eq!(sample(&restored), loaded);
+    let (paint, _) = rig.state(&[Command::Dab(Dab::new(
+        egui::pos2(64., 64.),
+        24.,
+        1.,
+        Surface::Canvas,
+        Brush::Round,
+        0.,
+    ))]);
+    let at = (64 * rig.paint.dims.atlas_width() as usize + 64) * 48;
+    let deposited = sample(&paint[at..]);
+    let mass: f32 = deposited[..8].iter().sum();
+    assert!(mass > 0.);
+    assert!((deposited[8] / mass - 0.56).abs() < 0.001);
+    rig.paint.lighting.enabled = true;
+    rig.paint.neural_gloss = true;
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    let wet_image = rig.canvas(std::slice::from_ref(&shade));
+    rig.state(&[Command::DryCanvas]);
+    let dry_image = rig.canvas(std::slice::from_ref(&shade));
+    assert!(
+        wet_image
+            .iter()
+            .zip(&dry_image)
+            .all(|(a, b)| a.abs_diff(*b) <= 2),
+        "Dry should keep the same sheen appearance"
+    );
+    let dry = rig.dry_state();
+    assert_eq!(sample(&dry[(64 * 128 + 64) * 48..]), deposited);
+    let raw = rig
+        .paint
+        .readback_project_bytes(&rig.device, &rig.queue)
+        .unwrap();
+    let template = include_bytes!("../demos/studio-essentials-mixing-matrix.pigment");
+    let len = u32::from_le_bytes(template[8..12].try_into().unwrap()) as usize;
+    let mut meta: crate::project::ProjectMeta =
+        serde_json::from_slice(&template[12..12 + len]).unwrap();
+    meta.canvas_width = 128;
+    meta.canvas_height = 128;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("sheen.pigment");
+    crate::project::write_project(&path, meta, &raw).unwrap();
+    let (_, saved) = crate::project::read_project(&path).unwrap();
+    assert_eq!(*saved, raw);
+    rig.state(&[Command::Initialize, Command::LoadProject(saved)]);
+    assert_eq!(rig.dry_state(), dry);
+    let (_, clean) = rig.state(&[Command::Service(Brush::Round, BrushService::Wipe(0.))]);
+    assert_eq!(sample(&clean), [0.; 12]);
+    let (_, custom) = rig.state(&[
+        Command::SaveSwatch(0, Surface::Canvas, [64, 64]),
+        Command::Service(Brush::Round, BrushService::DipCustom(0)),
+        Command::AutoFlow(Brush::Round, true),
+        Command::Service(Brush::Round, BrushService::Wipe(0.)),
         Command::Dab(Dab::new(
-            egui::pos2(64., 64.),
-            34.,
-            1.0,
+            egui::pos2(90., 90.),
+            2.,
+            1.,
             Surface::Canvas,
             Brush::Round,
             0.,
         )),
     ]);
-    let state = rig.state(&[]);
-    rig.paint.neural_gloss = true;
-    rig.paint.set_sheen_channels([[0.12, 0.78]; 8]);
-    let matte = rig.canvas(&[]);
-    rig.paint.set_sheen_channels([[1.0, 0.16]; 8]);
-    let high_gloss = rig.canvas(&[]);
-    assert_ne!(
-        matte, high_gloss,
-        "sheen profile must change rendered lighting"
-    );
-    let center_luminance = |image: &[u8]| {
-        let mut total = 0.0;
-        for y in 62..=66 {
-            for x in 62..=66 {
-                let at = (y * 128 + x) * 4;
-                let rgb = linear_rgb(image[at..at + 4].try_into().unwrap());
-                total += rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-            }
-        }
-        total / 25.0
-    };
-    assert!(
-        center_luminance(&high_gloss) > center_luminance(&matte),
-        "high-gloss profile should produce a brighter mirror-angle highlight"
-    );
-    assert_eq!(
-        rig.state(&[]),
-        state,
-        "display sheen must not alter pigment or brush mass"
-    );
-
-    rig.paint.lighting.specular_sheen = 0.0;
-    rig.paint.set_sheen_channels([[0.12, 0.78]; 8]);
-    let matte_diffuse = rig.canvas(&[]);
-    rig.paint.set_sheen_channels([[1.0, 0.16]; 8]);
-    let gloss_diffuse = rig.canvas(&[]);
-    assert_eq!(
-        matte_diffuse, gloss_diffuse,
-        "sheen values only affect specular light"
-    );
+    let feed = sample(&custom);
+    let mass: f32 = feed[..8].iter().sum();
+    assert!(mass > 183_000.);
+    assert!((feed[8] / mass - 0.56).abs() < 0.001);
+    assert!((feed[9] / mass - 0.47).abs() < 0.001);
 }
 
 impl Rig {
@@ -423,7 +451,7 @@ impl Rig {
 }
 
 fn values(bytes: &[u8]) -> impl Iterator<Item = [f32; 8]> + '_ {
-    bytes.chunks_exact(32).map(|pixel| {
+    bytes.chunks_exact(48).map(|pixel| {
         std::array::from_fn(|i| f32::from_le_bytes(pixel[i * 4..i * 4 + 4].try_into().unwrap()))
     })
 }
@@ -556,7 +584,7 @@ fn dx12_thin_phthalo_lighting_hiding_and_transparent_export() {
 }
 
 fn paint_at(bytes: &[u8], x: usize, y: usize) -> [f32; 8] {
-    values(&bytes[(y * SIDE as usize + x) * 32..])
+    values(&bytes[(y * SIDE as usize + x) * 48..])
         .next()
         .unwrap()
 }
@@ -2417,7 +2445,7 @@ fn dx12_swept_knife_lays_even_height_at_different_sample_rates() {
     }
     let (paint, _) = rig.state(&commands);
     let row = |y| {
-        values(&paint[y * SIDE as usize * 32..])
+        values(&paint[y * SIDE as usize * 48..])
             .skip(240)
             .take(360)
             .map(|pigment| pigment[0])
@@ -2494,7 +2522,7 @@ fn dx12_swept_soft_mop_lays_even_coverage_at_different_sample_rates() {
     }
     let (paint, _) = rig.state(&commands);
     let row = |y| {
-        values(&paint[y * SIDE as usize * 32..])
+        values(&paint[y * SIDE as usize * 48..])
             .skip(240)
             .take(360)
             .map(|pigment| pigment[0])
@@ -2577,7 +2605,7 @@ fn dx12_directional_mop_keeps_curved_blending_narrow_and_conservative() {
     let stride = rig.paint.dims.atlas_width() as usize;
     for y in 44..212 {
         for x in 328..472 {
-            let at = (y * stride + x) * 32;
+            let at = (y * stride + x) * 48;
             let pixel = |image: &[u8]| values(&image[at..at + 32]).next().unwrap();
             let baseline = pixel(&before);
             let oval_pixel = pixel(&oval);
@@ -2704,7 +2732,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
     let load_mass = |loads: &[u8], brush: Brush| {
         let start = brush.load_start() as usize;
         let lanes = if brush.is_directional() { 3 } else { 1 };
-        values(&loads[start * 32..(start + lanes) * 32])
+        values(&loads[start * 48..(start + lanes) * 48])
             .flatten()
             .sum::<f32>()
     };
@@ -2719,8 +2747,8 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
 
     let stride = rig.paint.dims.atlas_width() as usize;
     for y in 44..212 {
-        let row = y * stride * 32;
-        let seam = row + 168 * 32..row + 312 * 32;
+        let row = y * stride * 48;
+        let seam = row + 168 * 48..row + 312 * 48;
         assert_eq!(&before[seam.clone()], &deposited[seam]);
     }
     let sum = |atlas: &[u8], loads: &[u8]| {
@@ -5430,26 +5458,22 @@ fn dx12_auto_flow_preserves_dirty_pickup_and_independent_supplies() {
         assert_eq!(restored, full);
         // A newly dipped color changes only the selected brush's remembered supply.
         let (_, changed) = rig.state(&[Command::Service(brush, BrushService::Dip(0))]);
-        let feed = gpu::PRE_FLOW_BRUSH_BYTES as usize + brush.index() * 48;
+        let feed = gpu::PRE_FLOW_BRUSH_BYTES as usize + brush.index() * 64;
         assert!(f32::from_le_bytes(changed[feed..feed + 4].try_into().unwrap()) > 0.99);
     }
 }
 
 #[test]
-fn auto_flow_recordings_and_old_projects_are_compatible() {
+fn auto_flow_recordings_parse_and_old_projects_are_rejected() {
     let recording = Recording::parse(r#"{"format":"pigment-studio-recording-v2","events":[{"type":"auto_flow","brush":"filbert","enabled":true}]}"#).unwrap();
     assert!(matches!(
         recording::compile_events(&recording.events, &mut false).as_slice(),
         [Command::AutoFlow(Brush::Filbert, true)]
     ));
-    let (_, bytes) = crate::project::read_project_bytes(include_bytes!(
+    assert!(crate::project::read_project_bytes(include_bytes!(
         "../demos/studio-essentials-mixing-matrix.pigment"
     ))
-    .unwrap();
-    assert_eq!(
-        crate::project::auto_flow_state(&bytes),
-        ([false; 6], [false; 6])
-    );
+    .is_err());
 }
 
 #[test]
@@ -5469,10 +5493,10 @@ fn dx12_auto_flow_project_roundtrip_clean_and_custom_feed() {
         .paint
         .readback_project_bytes(&rig.device, &rig.queue)
         .unwrap();
-    let (mut meta, _) = crate::project::read_project_bytes(include_bytes!(
-        "../demos/studio-essentials-mixing-matrix.pigment"
-    ))
-    .unwrap();
+    let template = include_bytes!("../demos/studio-essentials-mixing-matrix.pigment");
+    let len = u32::from_le_bytes(template[8..12].try_into().unwrap()) as usize;
+    let mut meta: crate::project::ProjectMeta =
+        serde_json::from_slice(&template[12..12 + len]).unwrap();
     meta.canvas_width = SIDE;
     meta.canvas_height = SIDE;
     let dir = tempfile::tempdir().unwrap();

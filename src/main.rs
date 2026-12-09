@@ -1144,7 +1144,13 @@ impl Studio {
         }
         let mut workbench = workbench::Workbench::default();
         let pigment_sheen = pigment_sheen::PigmentSheenSettings::load();
-        paint.set_sheen_channels(pigment_sheen.channel_values());
+        paint.rack_sheen = cabinet::PIGMENTS
+            .iter()
+            .map(|p| {
+                let v = pigment_sheen.level(p).render_values();
+                [v.reflection_strength, v.roughness]
+            })
+            .collect();
         paint.lighting = workbench.lighting;
 
         let mut recording = Recording::default();
@@ -5237,6 +5243,14 @@ impl Studio {
         }
     }
 
+    fn update_rack_sheen(&mut self, pigment: &cabinet::PigmentDef) {
+        if let Some(slot) = cabinet::PIGMENTS.iter().position(|p| p.id == pigment.id) {
+            let v = self.pigment_sheen.level(pigment).render_values();
+            self.paint.rack_sheen[slot] = [v.reflection_strength, v.roughness];
+            self.commands.push(Command::EquipRack(slot, pigment.recipe));
+        }
+    }
+
     fn pigment_info_ui(&mut self, ctx: &egui::Context) {
         let Some(pigment) = self.selected_dossier else {
             return;
@@ -5258,7 +5272,7 @@ impl Studio {
                 ui.separator();
                 ui.strong("Estimated sheen");
                 ui.label("Starting estimate only; not measured paint data.");
-                ui.weak("Lighting follows the mass-weighted eight-channel paint recipe.");
+                ui.weak("Sheen travels with loaded paint. Changes apply to future dips.");
                 let current = self.pigment_sheen.level(pigment);
                 let mut selected = current;
                 egui::ComboBox::from_id_salt(("pigment sheen", pigment.id))
@@ -5276,8 +5290,7 @@ impl Studio {
                 ));
                 if selected != current {
                     self.pigment_sheen.set(pigment, selected);
-                    self.paint
-                        .set_sheen_channels(self.pigment_sheen.channel_values());
+                    self.update_rack_sheen(pigment);
                     if let Err(error) = self.pigment_sheen.save() {
                         self.workbench_status = format!("Could not save pigment sheen: {error}");
                     }
@@ -5287,8 +5300,7 @@ impl Studio {
                         ui.weak("Edited estimate");
                         if ui.small_button("Reset estimate").clicked() {
                             self.pigment_sheen.reset(pigment);
-                            self.paint
-                                .set_sheen_channels(self.pigment_sheen.channel_values());
+                            self.update_rack_sheen(pigment);
                             if let Err(error) = self.pigment_sheen.save() {
                                 self.workbench_status =
                                     format!("Could not save pigment sheen: {error}");

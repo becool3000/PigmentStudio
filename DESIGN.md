@@ -42,3 +42,7 @@ The workbench uses charcoal panels, bronze framing and teal active states. Pigme
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) for completed milestones and remaining hardware tablet checks.
+
+## Paint-carried sheen
+
+Paint stores mass-weighted reflection strength and roughness alongside its eight pigment masses. Loading, pickup, deposition, custom jars, Auto Flow, gravity, drying and undo carry these values with the same transfer operations. Catalog edits change future dips; existing paint keeps its material. Wet and dry paint display the same chosen sheen; Dry only locks transfer. Native saves use PIGMENT3 and require fresh saves; older project layouts are rejected.

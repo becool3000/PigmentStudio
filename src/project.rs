@@ -1,14 +1,10 @@
-use crate::gpu::{
-    ActiveLayer, Brush, CanvasDims, Layers, BRUSH_BYTES, BRUSH_COUNT, BRUSH_LOAD_BYTES,
-    LEGACY_BRUSH_BYTES, PROJECT_BYTES, SIDE,
-};
+use crate::gpu::{ActiveLayer, Brush, CanvasDims, Layers, BRUSH_BYTES, BRUSH_COUNT, SIDE};
 use crate::recording::{BrushKind, LightingConfig, Recording};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"PIGMENT2";
-const LEGACY_MAGIC: &[u8; 8] = b"PIGMENT1";
+const MAGIC: &[u8; 8] = b"PIGMENT3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -140,9 +136,10 @@ fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
     Brush::ALL.map(|brush| {
         let lanes = brush.load_lanes();
         let brush_bytes =
-            &gpu_bytes[start + lanes.start as usize * 32..start + lanes.end as usize * 32];
+            &gpu_bytes[start + lanes.start as usize * 48..start + lanes.end as usize * 48];
         let mass = brush_bytes
-            .chunks_exact(4)
+            .chunks_exact(48)
+            .flat_map(|paint| paint[..32].chunks_exact(4))
             .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
             .sum::<f32>();
         (mass / 184_000.0).clamp(0.0, 1.0)
@@ -273,8 +270,11 @@ pub fn read_project(path: &Path) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>
 }
 
 pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>), String> {
-    if bytes.len() < 12 || (&bytes[..8] != MAGIC && &bytes[..8] != LEGACY_MAGIC) {
-        return Err("Not a valid Pigment Studio (.pigment) file.".into());
+    if bytes.len() < 12 || &bytes[..8] != MAGIC {
+        return Err(
+            "This build requires a fresh PIGMENT3 project; older project layouts are unsupported."
+                .into(),
+        );
     }
     let meta_len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
     if 12 + meta_len > bytes.len() {
@@ -284,54 +284,8 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<V
         serde_json::from_slice(&bytes[12..12 + meta_len]).map_err(|e| e.to_string())?;
     meta.recording.upgrade_legacy_reservoirs();
     let payload = &bytes[12 + meta_len..];
-    let gpu_bytes = if &bytes[..8] == LEGACY_MAGIC {
-        let brush_offset = (PROJECT_BYTES - BRUSH_BYTES) as usize;
-        let mut gpu_bytes = rle_decode_u32(payload, brush_offset + LEGACY_BRUSH_BYTES)?;
-        // Round and Flat keep the first four legacy lanes. Insert the remaining
-        // reservoirs before the shared transfer scratch and placement state.
-        let legacy_load_end = brush_offset + 4 * 32;
-        let tail = gpu_bytes.split_off(legacy_load_end);
-        gpu_bytes.reserve_exact(BRUSH_LOAD_BYTES - 4 * 32 + tail.len());
-        gpu_bytes.resize(brush_offset + BRUSH_LOAD_BYTES, 0);
-        gpu_bytes.extend(tail);
-        gpu_bytes.resize(PROJECT_BYTES as usize, 0);
-        gpu_bytes
-    } else {
-        let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
-        let mut pos = 0;
-        let mut decoded = 0usize;
-        while pos < payload.len() {
-            let header = payload.get(pos..pos + 4).ok_or("Truncated project block")?;
-            let count = i32::from_le_bytes(header.try_into().unwrap());
-            if count == 0 {
-                return Err("Invalid project block".into());
-            }
-            decoded = decoded
-                .checked_add(count.unsigned_abs() as usize * 4)
-                .ok_or("Project size overflow")?;
-            pos = pos
-                .checked_add(
-                    4 + if count > 0 {
-                        4
-                    } else {
-                        count.unsigned_abs() as usize * 4
-                    },
-                )
-                .ok_or("Project offset overflow")?;
-        }
-        if decoded != expected as usize
-            && decoded
-                != expected as usize - (BRUSH_BYTES - crate::gpu::PRE_FLOW_BRUSH_BYTES) as usize
-        {
-            return Err("Project buffer size mismatch".into());
-        }
-        let mut bytes = rle_decode_u32(payload, decoded)?;
-        if decoded == expected as usize - (BRUSH_BYTES - crate::gpu::PRE_FLOW_BRUSH_BYTES) as usize
-        {
-            bytes.resize(expected as usize, 0);
-        }
-        bytes
-    };
+    let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
+    let gpu_bytes = rle_decode_u32(payload, expected as usize)?;
     meta.loads = reservoir_loads(&gpu_bytes);
     Ok((meta, std::sync::Arc::new(gpu_bytes)))
 }
@@ -340,13 +294,13 @@ pub fn auto_flow_state(gpu_bytes: &[u8]) -> ([bool; BRUSH_COUNT], [bool; BRUSH_C
     let start = gpu_bytes.len() - BRUSH_BYTES as usize + crate::gpu::PRE_FLOW_BRUSH_BYTES as usize;
     let enabled = std::array::from_fn(|i| {
         u32::from_le_bytes(
-            gpu_bytes[start + i * 48 + 32..start + i * 48 + 36]
+            gpu_bytes[start + i * 64 + 48..start + i * 64 + 52]
                 .try_into()
                 .unwrap(),
         ) != 0
     });
     let ready = std::array::from_fn(|i| {
-        gpu_bytes[start + i * 48..start + i * 48 + 32]
+        gpu_bytes[start + i * 64..start + i * 64 + 32]
             .chunks_exact(4)
             .any(|v| f32::from_le_bytes(v.try_into().unwrap()) > 0.0)
     });

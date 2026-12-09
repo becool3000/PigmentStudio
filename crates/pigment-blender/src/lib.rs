@@ -5,13 +5,13 @@ use wgpu::util::DeviceExt;
 
 pub const SIDE: u32 = 1024;
 const ATLAS_HEIGHT: u32 = SIDE + 264;
-const PAINT_BYTES: u64 = (SIDE as u64) * (ATLAS_HEIGHT as u64) * 32;
-const DRY_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 32;
+const PAINT_BYTES: u64 = (SIDE as u64) * (ATLAS_HEIGHT as u64) * 48;
+const DRY_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 48;
 const SUBSTRATE_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 64;
 const INK_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 8;
 const REF_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 4;
 const SKETCH_BYTES: u64 = (SIDE as u64) * (SIDE as u64) * 4;
-const BRUSH_BYTES: u64 = 17 * 32 + 48 + 6 * 48;
+const BRUSH_BYTES: u64 = 17 * 48 + 48 + 6 * 64;
 const MAX_DABS: usize = 256;
 
 #[repr(C)]

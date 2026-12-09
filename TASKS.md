@@ -262,3 +262,10 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - [x] Live diagnostic **⚡ FPS** viewport HUD with active Splatter preset & Gravity readout, `[` / `]` brush size hotkeys (`4..=300 px` oil, `4..=128 px` splatter), and dual-contrast cursor ring.
 - [x] `File → Open Demo` submenu with both `Studio Essentials Mixing Matrix (1024×1024)` and `4K UHD Mixing Matrix (3840×2160)`.
 - [x] Pen-lift puddle fix (enable Soft Mop sweep in `start_stroke`, ignore stationary pressure drops on lift-off) and multi-resolution `--serve` / `--batch` / `v3` `legacy_sweep` compatibility fixes.
+
+## Paint-carried sheen
+
+Paint stores mass-weighted reflection strength and roughness alongside its eight pigment masses. Loading, pickup, deposition, custom jars, Auto Flow, gravity, drying and undo carry these values with the same transfer operations. Catalog edits change future dips; existing paint keeps its material. Wet and dry paint display the same chosen sheen; Dry only locks transfer. Native saves use PIGMENT3 and require fresh saves; older project layouts are rejected.
+
+Validation: DX12 material loading/mixing, wipe/undo, deposition/drying, custom jars/Auto Flow and fresh save round trip passed. DX12 oil workbench conservation passed. Release neural gloss benchmark: 3.97 ms p95, 1191 frames from 1200 inputs. Manual tablet and DPI checks remain.
+
