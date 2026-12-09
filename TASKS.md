@@ -306,3 +306,12 @@ Environment validation: the 147-case DX12 sweep passed and its contact sheet was
 - [x] Verify exact PNG restoration after Undo, idempotent batch retry, preserved custom-jar material values in the native export, and pixel-identical replay in a fresh process.
 - Follow-up candidates are documented in `artifacts/chromatic-orbit/tool-audit.json`: explicit material controls, sheen-aware inspection, view/sweep rendering, catalog/override discovery and self-contained material recording. A malformed `set_mix` sheen field was silently ignored in an isolated probe.
 - Renderer follow-up: the study's opaque high-gloss gold coat stores [1.0,0.16], but averaging it with buried dry ground produces [0.5910,0.4370]. Define surface-aware finish composition separately from conservation of physically mixed wet paint.
+
+## Material-aware agent mixing/loading
+
+- [x] Add preset/numeric material selection to set_mix and dip/load events, with canonical numeric recordings.
+- [x] Keep overrides local to incoming paint, including Flat lanes, custom jars and Auto Flow supply. Freeze desktop rack-dip material in recordings.
+- [x] Advertise material controls in capabilities, recording schema and the Codex paint-pass adapter. Reject unknown/invalid material inputs.
+- [x] Complete public-CLI smoke checks and the DX12/120 Hz validation before handing back the release.
+
+Validation: material preset/input and DX12 loading/mixing/replay tests passed, as did the DX12 oil workbench. Public CLI checks confirmed numeric recording values, expected mixed material, rejected invalid requests without revision changes, and pixel-identical fresh replay. Release neural-gloss 120 Hz benchmark: 13.92 ms p95, 1013 presented frames from 1200 inputs. Interactive tablet and Windows display scaling checks remain pending.

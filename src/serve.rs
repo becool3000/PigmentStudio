@@ -471,6 +471,24 @@ impl ServeSession {
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
+        // Reject semantic material errors before legacy operations advance the revision.
+        match &req {
+            ServeRequest::Apply { events } => {
+                for event in events {
+                    event.validate_material()?;
+                }
+            }
+            ServeRequest::LoadRecording {
+                recording: Some(recording),
+                ..
+            } => {
+                for event in &recording.events {
+                    event.validate_material()?;
+                }
+            }
+            _ => {}
+        }
+
         if matches!(
             req,
             ServeRequest::LoadRecording { .. }

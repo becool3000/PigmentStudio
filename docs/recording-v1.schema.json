@@ -60,6 +60,45 @@
         "light_elevation_deg": { "type": "number", "minimum": 5, "maximum": 89 }
       }
     },
+    "PaintMaterial": {
+      "description": "Explicit incoming paint finish. A preset is resolved to numeric values when serialized. The sheen field is an alias for material.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "matte",
+            "eggshell",
+            "satin",
+            "semi_gloss",
+            "gloss",
+            "high_gloss"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reflection_strength",
+            "roughness"
+          ],
+          "properties": {
+            "reflection_strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "roughness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "BrushKind": {
       "type": "string",
       "enum": ["round", "flat", "filbert", "fan", "palette_knife", "soft_mop"]
@@ -73,6 +112,7 @@
         {
           "type": "object",
           "required": ["kind", "tube"],
+          "additionalProperties": false,
           "properties": {
             "kind": { "const": "load" },
             "tube": { "type": "integer", "minimum": 0, "maximum": 7 }
@@ -81,6 +121,7 @@
         {
           "type": "object",
           "required": ["kind", "tube"],
+          "additionalProperties": false,
           "properties": {
             "kind": { "const": "dip" },
             "tube": { "type": "integer", "minimum": 0, "maximum": 7 }
@@ -89,6 +130,7 @@
         {
           "type": "object",
           "required": ["kind", "slot"],
+          "additionalProperties": false,
           "properties": {
             "kind": { "const": "dip_rack" },
             "slot": { "type": "integer", "minimum": 0, "maximum": 48 },
@@ -99,6 +141,7 @@
         {
           "type": "object",
           "required": ["kind", "slot"],
+          "additionalProperties": false,
           "properties": {
             "kind": { "const": "dip_custom" },
             "slot": { "type": "integer", "minimum": 0, "maximum": 63 },
@@ -108,6 +151,7 @@
         {
           "type": "object",
           "required": ["kind", "fraction"],
+          "additionalProperties": false,
           "properties": {
             "kind": { "const": "wipe" },
             "fraction": { "type": "number", "minimum": 0, "maximum": 1 }
@@ -141,8 +185,12 @@
         {
           "type": "object",
           "required": ["type", "brush", "action"],
+          "not": { "required": ["material", "sheen"] },
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "service" },
+            "material": { "$ref": "#/$defs/PaintMaterial" },
+            "sheen": { "$ref": "#/$defs/PaintMaterial" },
             "brush": { "$ref": "#/$defs/BrushKind" },
             "action": { "$ref": "#/$defs/ServiceAction" },
             "legacy_reservoir": { "type": "boolean", "default": false, "description": "Use the legacy Round or Flat reservoir for this action when preserving v1 replay." }
@@ -151,9 +199,10 @@
         {
           "type": "object",
           "required": ["type", "slot", "recipe"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "equip_rack" },
-            "slot": { "type": "integer", "minimum": 0, "maximum": 19 },
+            "slot": { "type": "integer", "minimum": 0, "maximum": 48 },
             "recipe": {
               "type": "array",
               "minItems": 8,
@@ -165,8 +214,12 @@
         {
           "type": "object",
           "required": ["type", "brush", "recipe"],
+          "not": { "required": ["material", "sheen"] },
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "set_mix" },
+            "material": { "$ref": "#/$defs/PaintMaterial" },
+            "sheen": { "$ref": "#/$defs/PaintMaterial" },
             "brush": { "$ref": "#/$defs/BrushKind" },
             "recipe": { "type": "array", "items": { "type": "number" }, "minItems": 8, "maxItems": 8 },
             "clean": { "type": "boolean", "default": true },
@@ -176,6 +229,7 @@
         {
           "type": "object",
           "required": ["type", "surface", "brush", "samples"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "stroke" },
             "id": { "type": "string", "description": "Optional unique stroke identifier for non-destructive editing." },
@@ -217,6 +271,7 @@
         {
           "type": "object",
           "required": ["type", "surface"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "clear" },
             "surface": { "$ref": "#/$defs/SurfaceKind" }
@@ -228,6 +283,7 @@
         {
           "type": "object",
           "required": ["type", "slot", "surface", "x", "y"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "save_swatch" },
             "slot": { "type": "integer", "minimum": 0, "maximum": 63 },
@@ -239,6 +295,7 @@
         {
           "type": "object",
           "required": ["type", "slot"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "remove_swatch" },
             "slot": { "type": "integer", "minimum": 0, "maximum": 63 }
@@ -247,6 +304,7 @@
         {
           "type": "object",
           "required": ["type", "enabled"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "set_tile" },
             "enabled": { "type": "boolean" }
@@ -255,6 +313,7 @@
         {
           "type": "object",
           "required": ["type", "path"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "import_underlayer" },
             "path": { "type": "string" }
@@ -263,6 +322,7 @@
         {
           "type": "object",
           "required": ["type", "brush", "samples"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "splatter" },
             "id": { "type": "string", "description": "Optional unique stroke identifier." },
@@ -288,6 +348,7 @@
         {
           "type": "object",
           "required": ["type", "strength", "viscosity", "angle_deg"],
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "gravity_step" },
             "strength": { "type": "number", "minimum": 0.0, "maximum": 1.0 },

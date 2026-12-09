@@ -61,7 +61,7 @@ class JsonProcess:
 TOOLS = [
     {
         "type": "function", "name": "paint_pass",
-        "description": "Commit one named group of Pigment Studio brush strokes. Canvas: 512 x 512; x right, y down. Recipe order: yellow, phthalo blue, magenta, white, ultramarine, burnt sienna, cadmium red, bone black. Give coordinates inside the canvas.",
+        "description": "Commit one named group of Pigment Studio brush strokes. Canvas: 512 x 512; x right, y down. Recipe order: yellow, phthalo blue, magenta, white, ultramarine, burnt sienna, cadmium red, bone black. Give coordinates inside the canvas. Optional material selects sheen independently of color; clean:false mixes into the existing brush load.",
         "inputSchema": {
             "type": "object", "additionalProperties": False, "required": ["name", "strokes"],
             "properties": {
@@ -74,6 +74,14 @@ TOOLS = [
                         "properties": {
                             "recipe": {"type": "array", "minItems": 8, "maxItems": 8,
                                        "items": {"type": "number", "minimum": 0, "maximum": 1}},
+                            "material": {"anyOf": [
+                                {"type": "string", "enum": ["matte", "eggshell", "satin", "semi_gloss", "gloss", "high_gloss"]},
+                                {"type": "object", "additionalProperties": False,
+                                 "required": ["reflection_strength", "roughness"],
+                                 "properties": {"reflection_strength": {"type": "number", "minimum": 0, "maximum": 1},
+                                                "roughness": {"type": "number", "minimum": 0, "maximum": 1}}}
+                            ]},
+                            "clean": {"type": "boolean", "default": True},
                             "diameter": {"type": "number", "minimum": 1, "maximum": 160},
                             "points": {"type": "array", "minItems": 1, "maxItems": 24,
                                        "items": {"type": "array", "minItems": 3, "maxItems": 3,
@@ -119,9 +127,15 @@ class Studio:
                 raise ValueError("Provide 1–16 strokes.")
             events = []
             for stroke in args["strokes"]:
+                unknown = set(stroke) - {"recipe", "diameter", "points", "material", "clean"}
+                if unknown:
+                    raise ValueError("Unknown stroke fields: " + ", ".join(sorted(unknown)))
                 if not 1 <= len(stroke["points"]) <= 24 or not 1 <= stroke["diameter"] <= 160:
                     raise ValueError("Invalid stroke dimensions.")
-                events.append(dict(type="set_mix", brush="round", recipe=stroke["recipe"]))
+                mix = dict(type="set_mix", brush="round", recipe=stroke["recipe"], clean=stroke.get("clean", True))
+                if "material" in stroke:
+                    mix["material"] = stroke["material"]
+                events.append(mix)
                 events.append(dict(
                     type="stroke", surface="canvas", brush="round", diameter=stroke["diameter"],
                     round_pressure=True,

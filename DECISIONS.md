@@ -118,3 +118,7 @@ Studio reflection coverage includes side-wall and ceiling/floor panels so the fo
 ## Replace angle-specific light masks with environment lighting
 
 User approved a full studio reflection upgrade. Replaced procedural angular masks and their per-angle coverage patches with fixed room radiance and deterministic GGX prefiltering. Spectral coefficients and immutable room data share a read-only GPU binding without changing paint storage or adding per-stroke uploads. Initial generation occurs before painting is available. Full tilt acceptance uses small off-center marks and a contact sheet; brightness at every angle is not an acceptance condition because a polished film can reflect dark room surfaces.
+
+## Explicit incoming paint materials
+
+The user requested material-aware agent mixing/loading. `material` on `set_mix` and loading/dipping `service` events accepts a category or numeric pair; `sheen` is an alias. Resolve presets on parsing and serialize the numeric pair. Apply the override only to the incoming supply, preserving pigment ratios, source jars and existing brush material. Reject overrides on cleaning and reject unknown event/action fields. Existing events without an override retain their source/default semantics. The Codex paint-pass adapter forwards material and clean controls.

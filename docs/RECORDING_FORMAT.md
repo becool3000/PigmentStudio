@@ -305,3 +305,21 @@ Each oil brush remembers the last deliberately dipped supply independently. Enab
 ~~~
 
 Dip into a rack/custom jar, or use set_mix, to select the supply. Enabling Auto Flow primes available space and replenishes paint lost during oil transfer. Wet paint picked up from the canvas remains in the bristles. Disabling it retains the current load. No selected supply means no refill. A service wipe clears paint; reapplying auto_flow with enabled=true primes the saved supply immediately. The brush_state query reports the combined load, auto_flow and feed_recipe for each brush. Auto Flow state and supply recipes are preserved in new project files and GPU undo snapshots. Earlier project files open with Auto Flow off.
+
+## Explicit paint materials
+
+Agent `set_mix` and `service` loading/dipping events accept an optional `material`. Use a preset (`matte`, `eggshell`, `satin`, `semi_gloss`, `gloss`, `high_gloss`) or numeric `reflection_strength` and `roughness`, each finite and between 0 and 1. `sheen` is an alias for `material`; supplying both is an error. Unknown event/action fields and invalid materials are rejected.
+
+```json
+{"type":"set_mix","brush":"round","recipe":[0,0,0,0,0,0,0,1],"material":"high_gloss","clean":true}
+```
+
+```json
+{"type":"service","brush":"flat","action":{"kind":"dip_rack","slot":7,"lane":"left"},"material":{"reflection_strength":0.12,"roughness":0.78}}
+```
+
+A material applies only to the incoming paint. It does not recolor the pigment, repaint a source jar, or overwrite the material of paint already in the brush. With `clean:false`, `set_mix` adds its usual quarter-load dose and mass-mixes both pigment and material. Dip, load, Flat-lane capacity, wiping, and cleaning retain their existing rules. Auto Flow remembers the resolved incoming material with its supply recipe. Custom-jar dips can override incoming material in the same way. Cleaning and wiping reject a material override.
+
+Presets are estimates shared with the catalog. Parsing resolves them immediately; saved recordings contain numeric material objects. Replays therefore preserve an explicitly selected finish even if preset values later change. Desktop rack dips also record their resolved material values. Omitting material retains the existing source/default behavior; headless sessions do not implicitly load desktop sheen preferences.
+
+`capabilities --json` advertises the supported material values and examples. The Codex `paint_pass` adapter accepts optional `material` and `clean` fields for each stroke and forwards them to `set_mix`.

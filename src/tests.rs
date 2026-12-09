@@ -572,6 +572,105 @@ fn dx12_studio_environment_small_stroke_tilt_sweep() {
     eprintln!("finish means across full sweep: {finish_means:?}");
 }
 
+#[test]
+fn dx12_agent_material_loading_mixing_and_recording_replay() {
+    use serde_json::json;
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    let events: Vec<RecordedEvent> = serde_json::from_value(json!([
+        {"type":"set_mix","brush":"round","recipe":[0,0,0,0,0,0,0,1],"material":"matte"},
+        {"type":"set_mix","brush":"round","recipe":[0,0,0,0,0,0,0,1],"material":"high_gloss","clean":false}
+    ])).unwrap();
+    let recording = Recording {
+        canvas_width: Some(128),
+        canvas_height: Some(128),
+        events,
+        ..Default::default()
+    };
+    let text = serde_json::to_string_pretty(&recording).unwrap();
+    assert!(text.contains("reflection_strength"));
+    let replay = Recording::parse(&text).unwrap();
+    let compile = |events: &[RecordedEvent]| {
+        recording::compile_events_dims(events, &mut false, None, gpu::CanvasDims::new(128, 128))
+            .unwrap()
+    };
+    let sample = |bytes: &[u8]| -> [f32; 12] { bytemuck::pod_read_unaligned(&bytes[..48]) };
+    let profile = |p: [f32; 12]| {
+        let m: f32 = p[..8].iter().sum();
+        [p[8] / m, p[9] / m]
+    };
+    let (_, mixed) = rig.state(&compile(&recording.events));
+    let load = sample(&mixed);
+    assert!((load[7] - 92000.).abs() < 1.);
+    assert!((profile(load)[0] - 0.56).abs() < 0.001);
+    assert!((profile(load)[1] - 0.47).abs() < 0.001);
+    rig.state(&[Command::Initialize]);
+    let (_, replayed) = rig.state(&compile(&replay.events));
+    assert_eq!(
+        sample(&replayed),
+        load,
+        "numeric recording replay must preserve the mixed material exactly"
+    );
+    let (_, fed) = rig.state(&[Command::AutoFlow(Brush::Round, true)]);
+    let full = sample(&fed);
+    assert!((full[7] - 184000.).abs() < 1.);
+    assert!((profile(full)[0] - 0.78).abs() < 0.001);
+    assert!((profile(full)[1] - 0.315).abs() < 0.001);
+    rig.state(&[Command::AutoFlow(Brush::Round, false)]);
+    let (paint, _) = rig.state(&[
+        Command::Dab(Dab::new(
+            egui::pos2(64., 64.),
+            24.,
+            1.,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )),
+        Command::SaveSwatch(0, Surface::Canvas, [64, 64]),
+    ]);
+    let at = (64 * 1024 + 64) * 48;
+    assert!((profile(sample(&paint[at..]))[0] - 0.78).abs() < 0.001);
+    let custom: Vec<RecordedEvent>=serde_json::from_value(json!([
+        {"type":"service","brush":"round","action":{"kind":"wipe","fraction":0}},
+        {"type":"service","brush":"round","action":{"kind":"dip_custom","slot":0},"material":{"reflection_strength":0.12,"roughness":0.78}}
+    ])).unwrap();
+    let (_, overridden) = rig.state(&compile(&custom));
+    assert!((profile(sample(&overridden))[0] - 0.12).abs() < 0.001);
+    let (_, source) = rig.state(&[
+        Command::Service(Brush::Round, BrushService::Wipe(0.)),
+        Command::Service(Brush::Round, BrushService::DipCustom(0)),
+    ]);
+    assert!(
+        (profile(sample(&source))[0] - 0.78).abs() < 0.001,
+        "dip override must not repaint the source jar"
+    );
+    let lanes: Vec<RecordedEvent>=serde_json::from_value(json!([
+        {"type":"service","brush":"flat","action":{"kind":"dip_rack","slot":7,"lane":"left"},"sheen":"high_gloss"},
+        {"type":"service","brush":"flat","action":{"kind":"dip_rack","slot":7,"lane":"right"},"material":"matte"}
+    ])).unwrap();
+    let mut commands = vec![Command::Initialize];
+    recording::equip_cabinet(&mut commands);
+    commands.extend(compile(&lanes));
+    let (_, flat) = rig.state(&commands);
+    assert!((profile(sample(&flat[48..]))[0] - 1.).abs() < 0.001);
+    assert_eq!(sample(&flat[96..]), [0.; 12]);
+    assert!((profile(sample(&flat[144..]))[0] - 0.12).abs() < 0.001);
+    let basic: Vec<RecordedEvent> = serde_json::from_value(json!([
+        {"type":"service","brush":"round","action":{"kind":"load","tube":7},"material":{"reflection_strength":0.35,"roughness":0.6}}
+    ])).unwrap();
+    let (_, basic_load) = rig.state(&compile(&basic));
+    assert!((sample(&basic_load)[7] - 1150.).abs() < 0.01);
+    assert!((profile(sample(&basic_load))[0] - 0.35).abs() < 0.001);
+    let bad: RecordedEvent=serde_json::from_value(json!({"type":"service","brush":"round","action":{"kind":"wipe","fraction":0},"material":"matte"})).unwrap();
+    assert!(recording::compile_events_dims(
+        &[bad],
+        &mut false,
+        None,
+        gpu::CanvasDims::new(128, 128)
+    )
+    .is_err());
+}
+
 impl Rig {
     fn new() -> Self {
         let (device, queue, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();
@@ -2133,6 +2232,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
     let rec = Recording {
         events: vec![
             RecordedEvent::Service {
+                material: None,
                 legacy_reservoir: false,
                 brush: BrushKind::Round,
                 action: ServiceAction::Load { tube: 6 },
@@ -2207,6 +2307,7 @@ fn test_phase_c_recording_headless_and_deep_undo() {
         wb.snapshot();
         if step == 0 {
             events.push(RecordedEvent::Service {
+                material: None,
                 legacy_reservoir: false,
                 brush: BrushKind::Round,
                 action: ServiceAction::Load { tube: 1 },
@@ -3374,6 +3475,7 @@ fn test_phase_e_underlayer_and_batch_rendering() {
     let rec = Recording {
         events: vec![
             RecordedEvent::Service {
+                material: None,
                 legacy_reservoir: false,
                 brush: BrushKind::Round,
                 action: ServiceAction::Load { tube: 2 },
@@ -4724,6 +4826,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
         events: vec![
             // Load Cadmium Red, then clean-dip Hansa Yellow (must paint pure yellow, not orange)
             RecordedEvent::Service {
+                material: None,
                 brush: BrushKind::Round,
                 action: ServiceAction::DipRack {
                     slot: 2,
@@ -4733,6 +4836,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
                 legacy_reservoir: false,
             },
             RecordedEvent::Service {
+                material: None,
                 brush: BrushKind::Round,
                 action: ServiceAction::DipRack {
                     slot: 1,
@@ -4773,6 +4877,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
             },
             // set_mix 50/50 Hansa Yellow + Phthalo Blue -> green
             RecordedEvent::SetMix {
+                material: None,
                 brush: BrushKind::Round,
                 recipe: [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                 clean: true,
@@ -5057,6 +5162,7 @@ fn test_slice2_serve_tier_a_editing_checkpoints_and_inspection() {
     let apply_resp = session.handle_request(ServeRequest::Apply {
         events: vec![
             RecordedEvent::Service {
+                material: None,
                 brush: BrushKind::Round,
                 action: ServiceAction::DipRack {
                     slot: 2,
@@ -5289,6 +5395,7 @@ fn test_slice2_pollock_splatter_and_recording() {
             recipe: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
         },
         RecordedEvent::Service {
+            material: None,
             legacy_reservoir: false,
             brush: recording::BrushKind::Round,
             action: recording::ServiceAction::DipRack {
@@ -5363,6 +5470,7 @@ fn test_custom_canvas_size_1024x256_and_export() {
                 recipe: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             },
             RecordedEvent::Service {
+                material: None,
                 legacy_reservoir: false,
                 brush: recording::BrushKind::Round,
                 action: recording::ServiceAction::DipRack {
@@ -5495,6 +5603,7 @@ fn test_v032_review_fixes_serve_dims_legacy_sweep_and_gravity() {
                 recipe: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             },
             RecordedEvent::Service {
+                material: None,
                 legacy_reservoir: false,
                 brush: recording::BrushKind::Round,
                 action: recording::ServiceAction::DipRack {

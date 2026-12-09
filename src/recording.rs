@@ -2,6 +2,7 @@ use crate::gpu::{
     self, Brush, BrushLane, BrushService, Command, ExportKind, Lighting, PaintGpu, Surface,
     MAX_COMMANDS,
 };
+use crate::paint_material::PaintMaterial;
 use crate::stroke::{Sample, Source, Stroke};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -69,7 +70,7 @@ impl From<SurfaceKind> for Surface {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServiceAction {
     Load {
         tube: usize,
@@ -177,13 +178,15 @@ impl Default for PaintTransfer {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RecordedEvent {
     AutoFlow {
         brush: BrushKind,
         enabled: bool,
     },
     Service {
+        #[serde(default, alias = "sheen", skip_serializing_if = "Option::is_none")]
+        material: Option<PaintMaterial>,
         brush: BrushKind,
         action: ServiceAction,
         #[serde(default)]
@@ -194,6 +197,8 @@ pub enum RecordedEvent {
         recipe: [f32; 8],
     },
     SetMix {
+        #[serde(default, alias = "sheen", skip_serializing_if = "Option::is_none")]
+        material: Option<PaintMaterial>,
         brush: BrushKind,
         recipe: [f32; 8],
         #[serde(default = "default_true")]
@@ -290,6 +295,34 @@ pub enum RecordedEvent {
     },
 }
 
+impl RecordedEvent {
+    pub(crate) fn validate_material(&self) -> Result<(), String> {
+        match self {
+            Self::Service {
+                material: Some(material),
+                action,
+                ..
+            } => {
+                material.validate()?;
+                if matches!(
+                    action,
+                    ServiceAction::Wipe { .. } | ServiceAction::CleanLane { .. }
+                ) {
+                    return Err("Material is supported only on paint loading/dipping, not cleaning or wiping.".into());
+                }
+            }
+            Self::SetMix {
+                material: Some(material),
+                ..
+            } => {
+                material.validate()?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 fn default_one() -> u32 {
     1
 }
@@ -372,6 +405,9 @@ impl Recording {
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut recording: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
         recording.upgrade_legacy_reservoirs();
+        for event in &recording.events {
+            event.validate_material()?;
+        }
         Ok(recording)
     }
 
@@ -434,10 +470,12 @@ pub fn compile_events_dims(
 ) -> Result<Vec<Command>, String> {
     let mut commands = Vec::new();
     for event in events {
+        event.validate_material()?;
         match event {
             RecordedEvent::Service {
                 brush,
                 action,
+                material,
                 legacy_reservoir,
             } => {
                 let service = (*action).into();
@@ -460,7 +498,20 @@ pub fn compile_events_dims(
                 if matches!(action, ServiceAction::DipRack { clean: true, .. }) {
                     commands.push(Command::Service(reservoir, BrushService::Wipe(0.0)));
                 }
-                commands.push(Command::Service(reservoir, service));
+                if let Some(material) = material {
+                    let values = material.validate()?.values();
+                    if matches!(
+                        service,
+                        BrushService::Wipe(_)
+                            | BrushService::RagWipe(_)
+                            | BrushService::CleanLane(_)
+                    ) {
+                        return Err("Material is supported only on paint loading/dipping, not cleaning or wiping.".into());
+                    }
+                    commands.push(Command::ServiceMaterial(reservoir, service, values));
+                } else {
+                    commands.push(Command::Service(reservoir, service));
+                }
             }
             RecordedEvent::AutoFlow { brush, enabled } => {
                 commands.push(Command::AutoFlow((*brush).into(), *enabled));
@@ -469,6 +520,7 @@ pub fn compile_events_dims(
                 commands.push(Command::EquipRack(*slot, *recipe));
             }
             RecordedEvent::SetMix {
+                material,
                 brush,
                 recipe,
                 clean,
@@ -483,7 +535,15 @@ pub fn compile_events_dims(
                 if *clean {
                     commands.push(Command::Service(reservoir, BrushService::Wipe(0.0)));
                 }
-                commands.push(Command::EquipRack(19, *recipe));
+                if let Some(material) = material {
+                    commands.push(Command::EquipRackMaterial(
+                        19,
+                        *recipe,
+                        material.validate()?.values(),
+                    ));
+                } else {
+                    commands.push(Command::EquipRack(19, *recipe));
+                }
                 commands.push(Command::Service(reservoir, BrushService::DipRack(19)));
             }
             RecordedEvent::Stroke {

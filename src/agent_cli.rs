@@ -48,6 +48,7 @@ const EXAMPLE: &str = r#"{
   "events": [
     {
       "type": "set_mix",
+      "material": "satin",
       "brush": "round",
       "recipe": [0.36, 0.04, 0, 0.60, 0, 0, 0, 0],
       "clean": true
@@ -253,6 +254,21 @@ fn capabilities() -> Value {
             "ultramarine_blue", "burnt_sienna", "cadmium_red", "bone_black"
         ],
         "pigments": pigments,
+        "material_controls": {
+            "events": ["set_mix", "service (load/dip only)"],
+            "field": "material",
+            "alias": "sheen",
+            "presets": crate::cabinet::SheenCategory::ALL.map(|category| json!({
+                "preset": category,
+                "material": crate::paint_material::PaintMaterial::from(category),
+                "estimated": true
+            })),
+            "behavior": "Applies only to incoming paint. clean:false retains and mass-mixes the existing brush material. Auto Flow captures the resolved supply. Wiping/cleaning do not accept material. Saved recordings serialize numeric values. Omission retains the existing source/default rules; no desktop preference is loaded into headless sessions.",
+            "examples": [
+                {"type":"set_mix","brush":"round","recipe":[0,0,0,0,0,0,0,1],"material":"high_gloss","clean":true},
+                {"type":"service","brush":"round","action":{"kind":"dip_rack","slot":7},"material":{"reflection_strength":0.12,"roughness":0.78}}
+            ]
+        },
         "quickstart": {
             "arguments": ["example", "stroke", "--out", "first-stroke"],
             "outputs": ["stroke.json", "stroke.png"],

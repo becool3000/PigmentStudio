@@ -50,3 +50,7 @@ Paint stores mass-weighted reflection strength and roughness alongside its eight
 ## Studio environment renderer
 
 A complete fixed box-room radiance environment contains cool window light, warm ceiling softboxes, darker walls and a wood floor. Six GGX-prefiltered roughness levels are generated once during initialization and cached. Display uses bilinear, wrapping environment sampling with interpolation between roughness levels, perspective view rays, filtered material normals and Fresnel reflection. Both conventional and neural modes share GGX; the neural model makes bounded material adjustments. Reflection only in Studio Light isolates specular illumination, and notes record this debug state. Paint storage, transfer and drying continue to preserve their material properties.
+
+## Agent material loading
+
+Agent mixing and dip/load events accept an explicit material preset or bounded reflection-strength/roughness values independently of pigment recipe. The material belongs to incoming paint; brush mixtures and Auto Flow keep the existing mass/transfer rules. Presets resolve to numeric values on input and serialize numerically for replay. Desktop rack dips also record resolved material values.

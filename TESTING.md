@@ -93,3 +93,7 @@ Run `cargo test --locked dx12_studio_environment_small_stroke_tilt_sweep -- --no
 Outputs are `target/studio-tilt-sweep.png`, `target/studio-tilt-sweep.csv`, and `target/studio-environment.png`. In the contact sheet, each seven-row block is one finish (matte, satin, high gloss). Columns sweep yaw from -45 to +45 degrees in 15-degree steps; rows sweep pitch in the same order. The CSV reports mean and maximum red-channel reflection-only sRGB values on the interior of the mark. These are display diagnostics, not measured gloss units. Dark room reflections are expected and are not failed angles. Check continuity, recognizable room transitions and roughness differences across the sheet.
 
 Enable **Reflection only** under **3D Impasto & Studio Light** to inspect reflected radiance independently of pigment body color. Pin a diagnostic note when comparing results; captures record the debug state. Verify with a tablet at 100% and 150% Windows scaling and confirm Dry preserves appearance while locking transfer.
+
+## Explicit agent materials
+
+Run `cargo test --locked material -- --nocapture --test-threads=1` for preset validation and DX12 loading, mixing, lane, custom-jar, Auto Flow and recording replay coverage. A quarter-load of matte followed by a quarter-load of high gloss with `clean:false` should retain the same pigment recipe and mix to reflection strength 0.56 and roughness 0.47. Public CLI validation should save resolved numeric materials, reject invalid requests without advancing revision, and reproduce identical pixels in a fresh replay.

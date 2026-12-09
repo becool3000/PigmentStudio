@@ -1067,6 +1067,14 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(output, vec2<i32>(pixel), vec4<f32>(srgb(color), 1.0));
 }
 
+fn incoming_service_paint(paint: Pigments) -> Pigments {
+    var result = paint;
+    if (dab.sweep.z == 1.0) {
+        result.material = vec4<f32>(dab.sweep.xy * amount(paint), 0.0, 0.0);
+    }
+    return result;
+}
+
 @compute @workgroup_size(4)
 fn service(@builtin(local_invocation_index) lane: u32) {
     let first = dab.mode.y;
@@ -1102,15 +1110,15 @@ fn service(@builtin(local_invocation_index) lane: u32) {
     }
     var supply = zero();
     if (dab.mode.x == 5u) {
-        supply = pure(dab.mode.z, 1.0);
-        state.loads[i] = add(state.loads[i], pure(dab.mode.z, dab.brush.w / f32(count)));
+        supply = incoming_service_paint(pure(dab.mode.z, 1.0));
+        state.loads[i] = add(state.loads[i], scale(supply, dab.brush.w / f32(count)));
         let capacity = select(61333.3, 184000.0, single);
         let cur = amount(state.loads[i]);
         if (cur > capacity) {
             state.loads[i] = scale(state.loads[i], capacity / cur);
         }
     } else if (dab.mode.x == 11u) {
-        let source_paint = canvas[index(vec2<u32>(544u + dab.mode.z, ch()))];
+        let source_paint = incoming_service_paint(canvas[index(vec2<u32>(544u + dab.mode.z, ch()))]);
         let src_amt = amount(source_paint);
         supply = scale(source_paint, 1.0 / max(src_amt, 0.0001));
         if (src_amt > 0.0001) {
@@ -1123,7 +1131,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
             state.loads[i] = scale(state.loads[i], capacity / cur);
         }
     } else if (dab.mode.x == 12u) {
-        let source_paint = canvas[index(vec2<u32>(608u + dab.mode.z, ch()))];
+        let source_paint = incoming_service_paint(canvas[index(vec2<u32>(608u + dab.mode.z, ch()))]);
         let src_amt = amount(source_paint);
         supply = scale(source_paint, 1.0 / max(src_amt, 0.0001));
         if (src_amt > 0.0001) {

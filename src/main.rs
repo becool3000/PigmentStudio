@@ -9,6 +9,7 @@ mod codex_chat;
 mod gpu;
 mod live_agent;
 mod notes;
+mod paint_material;
 mod pen;
 mod pigment;
 mod pigment_sheen;
@@ -1482,12 +1483,27 @@ impl Studio {
         };
         let load = &mut self.workbench.session.loads[self.brush.index()];
         *load = (*load + dose).min(1.0);
+        let material = match service {
+            BrushService::DipRack(slot) | BrushService::DipRackLane(slot, _) => self
+                .paint
+                .rack_sheen
+                .get(slot)
+                .map(|values| crate::paint_material::PaintMaterial {
+                    reflection_strength: values[0],
+                    roughness: values[1],
+                }),
+            _ => None,
+        };
         self.recording.events.push(RecordedEvent::Service {
+            material,
             legacy_reservoir: false,
             brush: self.brush.into(),
             action: service.into(),
         });
-        self.commands.push(Command::Service(self.brush, service));
+        self.commands.push(match material {
+            Some(material) => Command::ServiceMaterial(self.brush, service, material.values()),
+            None => Command::Service(self.brush, service),
+        });
         self.workbench_status.clear();
         self.workbench.session.feed_ready[self.brush.index()] = true;
         if self.workbench.session.auto_flow[self.brush.index()] {
@@ -1511,6 +1527,7 @@ impl Studio {
         self.rag_stain = Some(direction.normalized());
         let action = BrushService::RagWipe(scale);
         self.recording.events.push(RecordedEvent::Service {
+            material: None,
             legacy_reservoir: false,
             brush: self.brush.into(),
             action: action.into(),
@@ -1536,6 +1553,7 @@ impl Studio {
         self.disable_flat_auto_flow();
         let action = BrushService::CleanLane(lane);
         self.recording.events.push(RecordedEvent::Service {
+            material: None,
             legacy_reservoir: false,
             brush: Brush::Flat.into(),
             action: action.into(),
@@ -1549,6 +1567,7 @@ impl Studio {
         self.workbench.session.loads[self.brush.index()] = 0.0;
         let action = BrushService::Wipe(0.0);
         self.recording.events.push(RecordedEvent::Service {
+            material: None,
             legacy_reservoir: false,
             brush: self.brush.into(),
             action: action.into(),

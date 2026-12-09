@@ -615,9 +615,11 @@ pub enum Command {
     Tubes,
     SeedBenchmark,
     Service(Brush, BrushService),
+    ServiceMaterial(Brush, BrushService, [f32; 2]),
     SaveSwatch(usize, Surface, [u32; 2]),
     RemoveSwatch(usize),
     EquipRack(usize, [f32; 8]),
+    EquipRackMaterial(usize, [f32; 8], [f32; 2]),
     AutoFlow(Brush, bool),
     DryCanvas,
     ImportUnderlayer(std::sync::Arc<Vec<u32>>),
@@ -1682,10 +1684,14 @@ impl PaintGpu {
                     dab.mode[2] = u32::from(enabled);
                     dab
                 }
-                Command::Service(brush, ref action) => {
+                Command::Service(brush, ref action)
+                | Command::ServiceMaterial(brush, ref action, _) => {
                     preview_needed = true;
                     let mut dab = Dab::operation([0; 4], 5);
                     dab.mode[1] = brush.load_start();
+                    if let Command::ServiceMaterial(_, _, material) = command {
+                        dab.sweep = [material[0], material[1], 1.0, 0.0];
+                    }
                     match *action {
                         BrushService::Load(tube) => {
                             dab.mode[2] = tube as u32;
@@ -1741,7 +1747,7 @@ impl PaintGpu {
                     dab
                 }
                 Command::RemoveSwatch(slot) => Dab::operation(self.dims.swatch_bounds(slot), 4),
-                Command::EquipRack(slot, recipe) => {
+                Command::EquipRack(slot, recipe) | Command::EquipRackMaterial(slot, recipe, _) => {
                     let mut dab = Dab::operation(self.dims.rack_bounds(slot), 13);
                     dab.brush = [
                         recipe[0] * 45.0,
@@ -1749,7 +1755,10 @@ impl PaintGpu {
                         recipe[2] * 45.0,
                         recipe[3] * 45.0,
                     ];
-                    let profile = self.rack_sheen.get(slot).copied().unwrap_or([0.42, 0.53]);
+                    let profile = match command {
+                        Command::EquipRackMaterial(_, _, material) => *material,
+                        _ => self.rack_sheen.get(slot).copied().unwrap_or([0.42, 0.53]),
+                    };
                     dab.sweep = [profile[0], profile[1], 0.0, 0.0];
                     dab.axis = [
                         recipe[4] * 45.0,
