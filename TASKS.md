@@ -277,3 +277,6 @@ Meter reads are limited to 10 Hz with one pending readback. Final neural gloss 1
 
 Added broad studio reflection for extreme canvas tilts. DX12 checks gloss at both 45-degree axes and combined tilt in both lighting modes and verifies unchanged paint state. The angle sweep now checks a distinct peak without requiring the old directional-only contrast ratio.
 Validation: extreme-tilt DX12 and wet/dry angle sweep passed. Neural gloss 120 Hz benchmark passed at 2.92 ms p95, 1199 frames from 1200 inputs. Interactive tilt and tablet/DPI review remain manual.
+
+Diagnostic note 1 at tilt -24/-45 exposed excessive roughness attenuation in the broad room reflection. Replaced the squared roughness visibility factor with a mild energy attenuation; the extreme-angle regression now exercises satin with the reported light direction and tilt. Manual visual review remains required.
+Validation: satin extreme-angle DX12 check passed in both lighting modes. Release neural gloss benchmark: 3.17 ms p95, 1199/1200 frames. Note remains open for artist visual review.

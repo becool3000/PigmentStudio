@@ -999,7 +999,9 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let view_fresnel = F0 + (1.0 - F0) * pow(1.0 - nv, 5.0);
             let reflected_view = reflect(-V, N);
             let room_key = 0.20 + 0.80 * pow(max(dot(reflected_view, L), 0.0), 2.0);
-            let finish_visibility = pow(1.0 - material.y, 2.0);
+            // Roughness broadens the room reflection; it must not square away
+            // its integrated energy. The material strength already controls sheen.
+            let finish_visibility = mix(1.0, 0.65, material.y);
             let room_specular = gloss * finish_visibility * view_fresnel
                 * (0.65 + room_key * 0.85);
             spec_term = min(spec_term + room_specular, 0.8);

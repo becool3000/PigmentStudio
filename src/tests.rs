@@ -395,11 +395,11 @@ fn dx12_sheen_remains_visible_at_extreme_tilts() {
         enabled: true,
         impasto_depth: 0.,
         canvas_weave: 0.,
-        light_angle_deg: 90.,
-        light_elevation_deg: 60.,
+        light_angle_deg: 315.,
+        light_elevation_deg: 45.,
         specular_sheen: 1.,
     };
-    rig.paint.rack_sheen[0] = [1., 0.16];
+    rig.paint.rack_sheen[0] = [0.42, 0.53];
     rig.canvas(&[
         Command::EquipRack(0, [0., 0., 0., 0., 0., 0., 0., 1.]),
         Command::Service(Brush::Round, BrushService::DipRack(0)),
@@ -417,6 +417,7 @@ fn dx12_sheen_remains_visible_at_extreme_tilts() {
     for neural in [false, true] {
         rig.paint.neural_gloss = neural;
         for tilt in [
+            egui::vec2(-24., -45.),
             egui::vec2(-45., 0.),
             egui::vec2(45., 0.),
             egui::vec2(0., 45.),
