@@ -106,6 +106,7 @@ pub enum ServeRequest {
         x: u32,
         y: u32,
     },
+    InspectCustomJars,
     InspectRegion {
         x: u32,
         y: u32,
@@ -604,6 +605,20 @@ impl ServeSession {
                 let hits = self.recording.strokes_at(x, y, radius);
                 Ok(serde_json::json!({ "hits": hits }))
             }
+            ServeRequest::InspectCustomJars => {
+                let jars: Vec<_> = self
+                    .paint
+                    .inspect_custom_jars(&self.device, &self.queue)?
+                    .into_iter()
+                    .enumerate()
+                    .map(|(slot, (mass, material))| {
+                        serde_json::json!({
+                            "slot": slot, "mass": mass, "material": material_values(material),
+                        })
+                    })
+                    .collect();
+                Ok(serde_json::json!({ "jars": jars }))
+            }
             ServeRequest::InspectPixel { x, y } => {
                 let d = self
                     .paint
@@ -617,6 +632,9 @@ impl ServeSession {
                     "wet_total": d.wet_total,
                     "dry_total": d.dry_total,
                     "hiding_ratio_pct": d.optical.wet_layer_hiding_ratio_pct,
+                    "wet_material": material_values(d.wet_sheen),
+                    "dry_material": material_values(d.dry_sheen),
+                    "surface_material": material_values(d.surface_sheen),
                 }))
             }
             ServeRequest::InspectRegion { x, y, w, h } => {
@@ -718,6 +736,23 @@ impl ServeSession {
                                 *total += value;
                             }
                         }
+                        let lanes: Vec<_> = brush
+                            .load_lanes()
+                            .enumerate()
+                            .map(|(index, lane)| {
+                                let lane = lane as usize;
+                                let name = if brush.load_lanes().len() == 3 {
+                                    ["left", "middle", "right"][index]
+                                } else {
+                                    "single"
+                                };
+                                serde_json::json!({
+                                    "lane": name,
+                                    "load": d.brush_loads[lane].iter().sum::<f32>(),
+                                    "material": material_values(d.brush_sheen[lane]),
+                                })
+                            })
+                            .collect();
                         let load: f32 = channels.iter().sum();
                         serde_json::json!({
                             "brush": NAMES[idx],
@@ -726,6 +761,8 @@ impl ServeSession {
                             "srgb": crate::pigment::rgb(channels),
                             "auto_flow": d.auto_flow[idx],
                             "feed_recipe": d.feed_recipes[idx],
+                            "feed_material": material_values(d.feed_sheen[idx]),
+                            "lanes": lanes,
                         })
                     })
                     .collect();
@@ -1102,4 +1139,13 @@ pub fn run_stdio() -> Result<(), String> {
         out.flush().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn material_values(profile: Option<[f32; 2]>) -> Option<crate::paint_material::PaintMaterial> {
+    profile.map(
+        |[reflection_strength, roughness]| crate::paint_material::PaintMaterial {
+            reflection_strength: reflection_strength.clamp(0.0, 1.0),
+            roughness: roughness.clamp(0.0, 1.0),
+        },
+    )
 }

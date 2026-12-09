@@ -2082,6 +2082,29 @@ impl PaintGpu {
         buffer
     }
 
+    pub fn inspect_custom_jars(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<Vec<(f32, Option<[f32; 2]>)>, String> {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let staging = self.readback_custom_jars(device, &mut encoder);
+        queue.submit(Some(encoder.finish()));
+        Self::map_readback(device, &staging, |bytes| {
+            bytes
+                .chunks_exact(48)
+                .map(|paint| {
+                    let values = bytemuck::pod_read_unaligned::<[f32; 12]>(paint);
+                    let mass: f32 = values[..8].iter().sum();
+                    (
+                        mass,
+                        (mass > 0.000001).then(|| [values[8] / mass, values[9] / mass]),
+                    )
+                })
+                .collect()
+        })
+    }
+
     pub fn readback_brush_state(
         &self,
         device: &wgpu::Device,
@@ -2482,6 +2505,15 @@ impl PaintGpu {
             })
             .collect();
         crate::notes::GpuDiagnostics {
+            surface_sheen: (wet_total + dry_total > 0.000001).then(|| {
+                std::array::from_fn(|i| {
+                    let offset = 1664 + i * 4;
+                    let wet = f32::from_le_bytes(slice[offset..offset + 4].try_into().unwrap());
+                    let dry =
+                        f32::from_le_bytes(slice[offset + 8..offset + 12].try_into().unwrap());
+                    (wet + dry) / (wet_total + dry_total)
+                })
+            }),
             wet_sheen: material(&slice[1664..1672], wet_total),
             dry_sheen: material(&slice[1672..1680], dry_total),
             brush_sheen,

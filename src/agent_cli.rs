@@ -280,7 +280,7 @@ fn capabilities() -> Value {
             "operations": [
                 "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
-                "inspect_pixel", "inspect_region", "inspect_palette", "capture",
+                "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
                 "brush_state", "render", "set_canvas_size"
             ],
             "paint_batches": {

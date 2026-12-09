@@ -323,3 +323,11 @@ A material applies only to the incoming paint. It does not recolor the pigment, 
 Presets are estimates shared with the catalog. Parsing resolves them immediately; saved recordings contain numeric material objects. Replays therefore preserve an explicitly selected finish even if preset values later change. Desktop rack dips also record their resolved material values. Omitting material retains the existing source/default behavior; headless sessions do not implicitly load desktop sheen preferences.
 
 `capabilities --json` advertises the supported material values and examples. The Codex `paint_pass` adapter accepts optional `material` and `clean` fields for each stroke and forwards them to `set_mix`.
+
+### Sheen inspection
+
+- `inspect_pixel` reports `wet_material`, `dry_material`, and `surface_material`. The surface value is the combined wet and dry paint profile used as input to lighting, before neural adjustments and reflections.
+- `brush_state` reports the load and material in each lane. Directional brushes list left, middle, and right. `feed_material` describes the saved Auto Flow supply even while Auto Flow is off.
+- `{"op":"inspect_custom_jars"}` lists each zero-based custom jar slot, its paint mass, and its current material.
+
+Each material has numeric `reflection_strength` and `roughness`. Empty samples return `null`. These queries leave the session revision and paint state intact.

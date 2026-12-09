@@ -244,6 +244,8 @@ pub fn clipboard_text(note: &Note) -> Result<String, serde_json::Error> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GpuDiagnostics {
     /// Mass-weighted reflection strength and roughness stored in the sampled paint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface_sheen: Option<[f32; 2]>,
     #[serde(default)]
     pub wet_sheen: Option<[f32; 2]>,
     #[serde(default)]

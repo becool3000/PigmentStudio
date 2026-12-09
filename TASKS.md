@@ -315,3 +315,8 @@ Environment validation: the 147-case DX12 sweep passed and its contact sheet was
 - [x] Complete public-CLI smoke checks and the DX12/120 Hz validation before handing back the release.
 
 Validation: material preset/input and DX12 loading/mixing/replay tests passed, as did the DX12 oil workbench. Public CLI checks confirmed numeric recording values, expected mixed material, rejected invalid requests without revision changes, and pixel-identical fresh replay. Release neural-gloss 120 Hz benchmark: 13.92 ms p95, 1013 presented frames from 1200 inputs. Interactive tablet and Windows display scaling checks remain pending.
+
+## Agent sheen inspection
+
+- [x] Expose the wet, dry, and combined surface profiles, individual brush lanes, saved Auto Flow supply, and custom jar materials through the agent API.
+- [x] Verify DX12 material tests and public API inspection of wet and dried paint, split lanes, saved supply, custom jars, empty samples, and revision stability. The release neural-gloss 120 Hz benchmark measured 2.63 ms p95 with 1198 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.
