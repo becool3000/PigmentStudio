@@ -471,32 +471,42 @@ fn dx12_reported_high_gloss_reflects_studio_panels() {
     paint[9] = paint[7] * 0.16;
     rig.paint
         .reference_material(&rig.queue, &vec![paint; 1024 * 128]);
-    let image = rig.canvas(&[Command::Dab(Dab::operation(
-        rig.paint.dims.canvas_bounds(),
-        1,
-    ))]);
-    let mut low = 255u8;
-    let mut high = 0u8;
-    for pixel in image.chunks_exact(4) {
-        low = low.min(pixel[0]);
-        high = high.max(pixel[0]);
+    for tilt in [
+        egui::vec2(-45., -45.),
+        egui::vec2(-45., 0.),
+        egui::vec2(45., 0.),
+        egui::vec2(0., -45.),
+        egui::vec2(0., 45.),
+        egui::vec2(-6., -45.),
+    ] {
+        rig.paint.canvas_tilt = tilt;
+        let image = rig.canvas(&[Command::Dab(Dab::operation(
+            rig.paint.dims.canvas_bounds(),
+            1,
+        ))]);
+        let mut low = 255u8;
+        let mut high = 0u8;
+        for pixel in image.chunks_exact(4) {
+            low = low.min(pixel[0]);
+            high = high.max(pixel[0]);
+        }
+        eprintln!("high gloss tilt={tilt:?}: darkest={low}, brightest={high}");
+        assert!(high > 120, "high gloss must show a bright reflected panel");
+        assert!(
+            high.saturating_sub(low) > 35,
+            "reflected panels need visible shape, not a uniform gray lift"
+        );
+        let folder = std::path::Path::new("target");
+        let file = std::fs::File::create(folder.join("high-gloss-note-repro.png")).unwrap();
+        let mut encoder = png::Encoder::new(file, 128, 128);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&image)
+            .unwrap();
     }
-    eprintln!("reported high gloss: darkest={low}, brightest={high}");
-    assert!(high > 120, "high gloss must show a bright reflected panel");
-    assert!(
-        high.saturating_sub(low) > 35,
-        "reflected panels need visible shape, not a uniform gray lift"
-    );
-    let folder = std::path::Path::new("target");
-    let file = std::fs::File::create(folder.join("high-gloss-note-repro.png")).unwrap();
-    let mut encoder = png::Encoder::new(file, 128, 128);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(&image)
-        .unwrap();
 }
 
 impl Rig {

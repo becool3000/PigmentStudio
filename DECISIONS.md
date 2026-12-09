@@ -112,3 +112,5 @@ Paint stores mass-weighted reflection strength and roughness alongside its eight
 Broad studio reflections supplement the directional key in both display modes. A view-angle Fresnel term and material roughness preserve visible sheen away from the key-light mirror direction. This is a low-frequency environment approximation.
 
 High-gloss note evidence confirmed stored material [1.0, 0.16]. The display now uses per-pixel perspective view rays matching the canvas projection distance and procedural studio softboxes with roughness-dependent edges. Reflections use the filtered surface normal to avoid weave aliasing. These are estimated studio lighting, not measured paint calibration.
+
+Studio reflection coverage includes side-wall and ceiling/floor panels so the four cardinal canvas tilts can reflect a defined source, alongside the existing diagonal softboxes. Panel masks combine by maximum to avoid doubling their radiance at overlaps.

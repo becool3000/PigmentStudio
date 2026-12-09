@@ -1020,7 +1020,12 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let blur = mix(0.04, 0.85, material.y * material.y);
             let strip = smoothstep(0.35 - blur, 0.65 + blur, cos(3.0 * azimuth));
             let vertical = 1.0 - smoothstep(0.70 - blur * 0.25, 0.95, abs(room_ray.y));
-            let panel_radiance = 6.0 * strip * vertical;
+            // Side panels cover cardinal yaw reflections; ceiling and floor
+            // panels cover cardinal pitch, where the wall panels end.
+            let side_strip = smoothstep(0.35 - blur, 0.65 + blur, cos(4.0 * azimuth));
+            let cap = 1.0 - smoothstep(0.08 + blur, 0.46 + blur,
+                max(abs(room_ray.x), abs(room_ray.z)));
+            let panel_radiance = 6.0 * max(max(strip, side_strip) * vertical, cap);
             let panel_specular = gloss * view_fresnel * panel_radiance;
             spec_term = min(spec_term + room_specular + panel_specular, 0.8);
             let light_color = vec3<f32>(1.0, 0.98, 0.95);

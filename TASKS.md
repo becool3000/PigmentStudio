@@ -286,3 +286,6 @@ Diagnostic build benchmark passed at 4.60 ms p95, 1198/1200 frames.
 
 High-gloss note LIwBwu reproduction uses captured mass, material, tilt and light. New DX12 acceptance requires a bright shaped reflection across the surface, rather than merely nonzero specular energy. Manual tablet/DPI and visual acceptance remain pending.
 Validation: captured high-gloss reproduction passed with a 62–227 sRGB range and smooth reflected panel; wet/dry angle sweep passed with matching appearance at every sampled angle. Final release benchmark passed at 4.27 ms p95, 1192/1200 frames.
+
+Cardinal-angle sheen follow-up: added side-wall and ceiling/floor softboxes to fill gaps left by the corner-favoring light layout. DX12 high-gloss regression now covers all four straight 45-degree tilts, a diagonal, and note Cg6yej's -6/-45 tilt; every case meets brightness and reflection-shape checks. Manual visual/tablet/DPI acceptance remains pending.
+Release neural gloss benchmark passed: 4.43 ms p95, 1193 presented frames from 1200 inputs.
