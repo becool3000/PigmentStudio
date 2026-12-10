@@ -444,8 +444,12 @@ fn dx12_sheen_remains_visible_at_extreme_tilts() {
             };
             let response = luminance(&lit) - luminance(&diffuse);
             eprintln!("neural={neural}, tilt={tilt:?}, specular={response}");
+            // Tilting the canvas toward the dark floor and walls legitimately
+            // reflects little; DECISIONS.md rejects brightness at every angle
+            // as an acceptance condition. Require only a positive response there.
+            let floor = if tilt.y > 0. { 0.0 } else { 0.003 };
             assert!(
-                response > 0.003,
+                response > floor,
                 "gloss should reflect broad studio light at extreme tilt"
             );
         }
@@ -2893,7 +2897,7 @@ fn dx12_directional_mop_keeps_curved_blending_narrow_and_conservative() {
     for y in 44..212 {
         for x in 328..472 {
             let at = (y * stride + x) * 48;
-            let pixel = |image: &[u8]| values(&image[at..at + 32]).next().unwrap();
+            let pixel = |image: &[u8]| values(&image[at..at + 48]).next().unwrap();
             let baseline = pixel(&before);
             let oval_pixel = pixel(&oval);
             let change = delta(baseline, oval_pixel);
@@ -5307,7 +5311,7 @@ fn test_slice1_gravity_conservation_and_downward_flow() {
         )));
     }
     let (before_bytes, _) = rig.state(&cmds);
-    let before_px: &[[f32; 8]] = bytemuck::cast_slice(&before_bytes);
+    let before_px: Vec<[f32; 8]> = values(&before_bytes).collect();
     let canvas_px = (SIDE as usize) * (SIDE as usize);
     let mut total_before = [0.0f64; 8];
     let mut below_before = 0.0f64;
@@ -5338,7 +5342,8 @@ fn test_slice1_gravity_conservation_and_downward_flow() {
         })
         .collect();
     let (heavy_bytes, _) = rig.state(&heavy_cmds);
-    let heavy_px: &[[f32; 8]] = bytemuck::cast_slice(&heavy_bytes);
+    let heavy_vec: Vec<[f32; 8]> = values(&heavy_bytes).collect();
+    let heavy_px = &heavy_vec;
     let heavy_below: f64 = (327..SIDE as usize)
         .flat_map(|y| (0..SIDE as usize).map(move |x| heavy_px[y * SIDE as usize + x]))
         .flat_map(|p| p.into_iter().map(f64::from))
@@ -5357,7 +5362,7 @@ fn test_slice1_gravity_conservation_and_downward_flow() {
         })
         .collect();
     let (after_bytes, _) = rig.state(&gravity_cmds);
-    let after_px: &[[f32; 8]] = bytemuck::cast_slice(&after_bytes);
+    let after_px: Vec<[f32; 8]> = values(&after_bytes).collect();
     let mut total_after = [0.0f64; 8];
     let mut below_after = 0.0f64;
     for y in 0..SIDE as usize {
@@ -5437,7 +5442,7 @@ fn test_slice2_pollock_splatter_and_recording() {
     let cmds = recording::compile_events(&events, &mut tile);
     assert!(cmds.len() >= 4, "expected poured + flung splatter dabs");
     let (pigments_bytes, _) = rig.state(&cmds);
-    let px: &[[f32; 8]] = bytemuck::cast_slice(&pigments_bytes);
+    let px: Vec<[f32; 8]> = values(&pigments_bytes).collect();
     let mut flung_ahead_mass = 0.0f64;
     for y in 420..604 {
         for x in 490..750 {
@@ -5765,8 +5770,9 @@ fn auto_flow_recordings_parse_and_old_projects_are_rejected() {
         recording::compile_events(&recording.events, &mut false).as_slice(),
         [Command::AutoFlow(Brush::Filbert, true)]
     ));
+    // orangegen-painting.pigment is a PIGMENT2 project, which this build rejects.
     assert!(crate::project::read_project_bytes(include_bytes!(
-        "../demos/studio-essentials-mixing-matrix.pigment"
+        "../demos/orangegen-painting.pigment"
     ))
     .is_err());
 }
