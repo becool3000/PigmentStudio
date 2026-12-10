@@ -334,7 +334,8 @@ fn main() -> std::process::ExitCode {
         .position(|a| a == "--replay")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
-    let neural_gloss = args.iter().any(|arg| arg == "--neural-gloss");
+    // Neural gloss is on by default; `--conventional-gloss` opts out.
+    let neural_gloss = !args.iter().any(|arg| arg == "--conventional-gloss");
     if let Err(error) = run(
         benchmark,
         benchmark_dims,
@@ -4482,8 +4483,8 @@ impl Studio {
             if self.workbench.lighting.enabled {
                 ui.checkbox(&mut self.paint.reflection_only, "Reflection only")
                     .on_hover_text("Inspect reflected studio light without pigment body color.");
-                ui.checkbox(&mut self.paint.neural_gloss, "Experimental neural gloss")
-                    .on_hover_text("Use the prototype model for oil paint highlights.");
+                ui.checkbox(&mut self.paint.neural_gloss, "Neural gloss")
+                    .on_hover_text("Use the neural appearance model for oil paint highlights. On by default; start with --conventional-gloss to disable.");
                 ui.add(
                     egui::Slider::new(&mut self.workbench.lighting.impasto_depth, 0.0..=2.0)
                         .text("Impasto Depth"),
