@@ -198,6 +198,7 @@ fn render_example(output: &Path) -> Result<Value, String> {
         None,
         false,
         false,
+        8,
     )?;
     Ok(json!({"ok": true, "recording": recording, "preview": preview}))
 }

@@ -286,9 +286,41 @@ pub fn uplift_srgb_to_substrate(rgba: &[u8]) -> Vec<u32> {
 /// Saunderson boundary correction, impasto relief normals, and brush physics.
 pub const PAINT_WGSL: &str = include_str!("paint.wgsl");
 
+/// Variant of [`PAINT_WGSL`] for 16-bit exports. Its `output` is an `rgba16uint` storage
+/// texture and every store packs the four channels as 16-bit unorm values, so a display
+/// pass keeps its full float precision instead of rounding to eight bits.
+pub fn paint_wgsl_16bit() -> String {
+    let mut source = PAINT_WGSL
+        .replace(
+            "texture_storage_2d<rgba8unorm, write>",
+            "texture_storage_2d<rgba16uint, write>",
+        )
+        .replace("textureStore(output, ", "store_output(");
+    source.push_str(
+        "\nfn store_output(p: vec2<i32>, v: vec4<f32>) {\n    \
+         let q = round(clamp(v, vec4<f32>(0.0), vec4<f32>(1.0)) * 65535.0);\n    \
+         textureStore(output, p, vec4<u32>(q));\n}\n",
+    );
+    source
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sixteen_bit_variant_routes_every_output_store_through_the_packer() {
+        let source = paint_wgsl_16bit();
+        assert!(!source.contains("rgba8unorm"));
+        assert!(source.contains("texture_storage_2d<rgba16uint, write>"));
+        // The only direct store left is the one inside the packing helper.
+        assert_eq!(source.matches("textureStore(output").count(), 1);
+        assert!(source.contains("fn store_output"));
+        assert!(
+            PAINT_WGSL.contains("rgba8unorm"),
+            "8-bit source must stay untouched"
+        );
+    }
 
     #[test]
     fn shader_source_is_embedded() {

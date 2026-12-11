@@ -129,7 +129,7 @@ fn main() -> std::process::ExitCode {
 
     if let Some(pos) = args.iter().position(|arg| arg == "--render") {
         let Some(rec_path) = args.get(pos + 1).map(PathBuf::from) else {
-            eprintln!("Usage: --render <recording.json> --out <output.png> [--mode color|transparent|height|normal] [--underlayer <img.png>]");
+            eprintln!("Usage: --render <recording.json> --out <output.png> [--mode color|transparent|height|normal] [--underlayer <img.png>] [--bit-depth 8|16]");
             return std::process::ExitCode::FAILURE;
         };
         let out_path = args
@@ -150,6 +150,21 @@ fn main() -> std::process::ExitCode {
             .and_then(|i| args.get(i + 1))
             .map(PathBuf::from);
         let smooth_height = args.iter().any(|a| a == "--smooth-height");
+        let export_bits = match args
+            .iter()
+            .position(|a| a == "--bit-depth")
+            .and_then(|i| args.get(i + 1))
+            .map(|value| value.parse::<u32>())
+            .transpose()
+            .map_err(|_| "Unknown --bit-depth. Expected 8 or 16.".to_string())
+            .and_then(recording::parse_bit_depth)
+        {
+            Ok(bits) => bits,
+            Err(err) => {
+                eprintln!("{err}");
+                return std::process::ExitCode::FAILURE;
+            }
+        };
         let normal_conv = args
             .iter()
             .position(|a| a == "--normal-convention")
@@ -178,6 +193,7 @@ fn main() -> std::process::ExitCode {
             underlayer_path.as_deref(),
             smooth_height,
             gl_normals,
+            export_bits,
         ) {
             Ok((events, outputs)) => {
                 let out_val = if outputs.len() == 1 {
@@ -197,6 +213,7 @@ fn main() -> std::process::ExitCode {
                         "out": out_val,
                         "mode": mode_str,
                         "normal_convention": normal_conv,
+                        "bit_depth": export_bits,
                         "events": events,
                     })
                 );

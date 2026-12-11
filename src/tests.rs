@@ -3545,6 +3545,7 @@ fn test_phase_e_underlayer_and_batch_rendering() {
                 mode: Some("color".into()),
                 smooth_height: false,
                 normal_convention: None,
+                bit_depth: None,
             },
             BatchJob {
                 recording: None,
@@ -3553,6 +3554,7 @@ fn test_phase_e_underlayer_and_batch_rendering() {
                 mode: Some("color".into()),
                 smooth_height: false,
                 normal_convention: None,
+                bit_depth: None,
             },
         ],
     };
@@ -4933,6 +4935,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
         None,
         true,
         false,
+        8,
     )
     .unwrap();
     let gl_out = dir.path().join("gl_{mode}.png");
@@ -4943,6 +4946,7 @@ fn test_slice1_ergonomic_recording_multimode_normal_gl_and_palette() {
         None,
         true,
         true,
+        8,
     )
     .unwrap();
 
@@ -5269,6 +5273,7 @@ fn test_slice2_serve_tier_a_editing_checkpoints_and_inspection() {
         mode: Some("color,normal".into()),
         smooth_height: true,
         normal_convention: Some("gl".into()),
+        bit_depth: None,
     });
     assert!(rnd.ok, "{:?}", rnd.error);
     assert!(dir.path().join("serve_color.png").exists());
@@ -5541,6 +5546,7 @@ fn test_custom_canvas_size_1024x256_and_export() {
         mode: Some("color".into()),
         smooth_height: false,
         normal_convention: None,
+        bit_depth: None,
     });
     assert!(rnd.ok, "{:?}", rnd.error);
 
@@ -5555,6 +5561,7 @@ fn test_custom_canvas_size_1024x256_and_export() {
         mode: None,
         smooth_height: false,
         normal_convention: None,
+        bit_depth: None,
     });
     assert!(rnd_proj.ok, "{:?}", rnd_proj.error);
     let (meta, _) = project::read_project(&proj_path).unwrap();
@@ -5939,4 +5946,193 @@ fn dx12_headless_replay_matches_desktop_gloss_and_tilt_and_resets_between_runs()
         absent, after,
         "a later recording must not inherit neural or tilt state"
     );
+}
+
+fn sixteen_bit_rig() -> Rig {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        enabled: true,
+        impasto_depth: 0.6,
+        canvas_weave: 0.3,
+        light_angle_deg: 315.,
+        light_elevation_deg: 45.,
+        specular_sheen: 1.,
+    };
+    let mut commands = vec![
+        Command::EquipRack(0, [0., 0., 0., 0., 0., 0., 0., 1.]),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+        Command::Service(Brush::Round, BrushService::DipRack(0)),
+    ];
+    for (x, y, size) in [(40., 44., 56.), (70., 50., 36.), (92., 40., 22.)] {
+        commands.push(Command::Dab(Dab::new(
+            egui::pos2(x, y),
+            size,
+            1.,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+        )));
+    }
+    rig.canvas(&commands);
+    rig
+}
+
+#[test]
+fn dx12_sixteen_bit_exports_agree_with_eight_bit_and_keep_extra_precision() {
+    let rig = sixteen_bit_rig();
+    // The live 8-bit color texture only holds regions the last display passes touched.
+    // A non-color export ends with a full-canvas display pass that refreshes it.
+    let _ = rig.export(gpu::ExportKind::Height);
+    for kind in [
+        gpu::ExportKind::Color,
+        gpu::ExportKind::Transparent,
+        gpu::ExportKind::Height,
+        gpu::ExportKind::Normal,
+    ] {
+        let wide = rig
+            .paint
+            .readback_rgba16(&rig.device, &rig.queue, kind)
+            .unwrap();
+        let narrow = rig.export(kind);
+        assert_eq!(wide.len(), narrow.len(), "{kind:?} sample count");
+        assert_eq!(wide.len(), 128 * 128 * 4);
+        let worst = wide
+            .iter()
+            .zip(&narrow)
+            .map(|(&w, &n)| (f32::from(w) / 257.0 - f32::from(n)).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            worst <= 1.01,
+            "{kind:?}: 16-bit output must match 8-bit within one level, worst {worst}"
+        );
+    }
+
+    // Height varies smoothly under the soft dabs, so 16 bits must resolve more distinct
+    // levels than the 256 an 8-bit channel can hold.
+    let height = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Height)
+        .unwrap();
+    let levels: std::collections::BTreeSet<u16> = height.chunks_exact(4).map(|p| p[0]).collect();
+    assert!(
+        levels.len() > 256,
+        "16-bit height should resolve more than 256 levels, got {}",
+        levels.len()
+    );
+    let narrow_levels: std::collections::BTreeSet<u8> = rig
+        .export(gpu::ExportKind::Height)
+        .chunks_exact(4)
+        .map(|p| p[0])
+        .collect();
+    assert!(narrow_levels.len() <= 256);
+}
+
+#[test]
+fn dx12_sixteen_bit_png_round_trips_and_default_stays_eight_bit() {
+    let mut rig = sixteen_bit_rig();
+    let dir = tempfile::tempdir().unwrap();
+    let decode = |path: &std::path::Path| {
+        let file = std::fs::File::open(path).unwrap();
+        let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+            .read_info()
+            .unwrap();
+        let mut buffer = vec![0u8; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut buffer).unwrap();
+        (info.bit_depth, info.color_type, buffer)
+    };
+
+    let wide_path = dir.path().join("height16.png");
+    rig.paint.export_bits = 16;
+    rig.paint
+        .export_png(&rig.device, &rig.queue, gpu::ExportKind::Height, &wide_path)
+        .unwrap();
+    let (depth, color, bytes) = decode(&wide_path);
+    assert_eq!(depth, png::BitDepth::Sixteen);
+    assert_eq!(color, png::ColorType::Rgba);
+    let expected = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Height)
+        .unwrap();
+    let decoded: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+        .collect();
+    assert_eq!(decoded, expected, "PNG must hold the exact 16-bit samples");
+
+    let narrow_path = dir.path().join("height8.png");
+    rig.paint.export_bits = 8;
+    rig.paint
+        .export_png(
+            &rig.device,
+            &rig.queue,
+            gpu::ExportKind::Height,
+            &narrow_path,
+        )
+        .unwrap();
+    let (depth, _, bytes) = decode(&narrow_path);
+    assert_eq!(depth, png::BitDepth::Eight);
+    assert_eq!(bytes, rig.export(gpu::ExportKind::Height));
+
+    assert_eq!(recording::parse_bit_depth(None), Ok(8));
+    assert_eq!(recording::parse_bit_depth(Some(16)), Ok(16));
+    assert!(recording::parse_bit_depth(Some(12)).is_err());
+}
+
+#[test]
+fn dx12_headless_render_writes_sixteen_bit_png_and_batch_validates_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    let recording_path = dir.path().join("stroke.json");
+    std::fs::write(
+        &recording_path,
+        r#"{"format":"pigment-studio-recording-v3","canvas_width":128,"canvas_height":128,
+"events":[
+{"type":"equip_rack","slot":7,"recipe":[0,0,0,0,0,0,0,1]},
+{"type":"service","brush":"round","action":{"kind":"dip_rack","slot":7}},
+{"type":"stroke","surface":"canvas","brush":"round","diameter":50,"angle_deg":0,"tile":false,
+ "samples":[{"x":40,"y":64,"pressure":1.0,"timestamp_ms":0},{"x":90,"y":64,"pressure":0.8,"timestamp_ms":40}]}
+]}"#,
+    )
+    .unwrap();
+    let decode = |path: &std::path::Path| {
+        let mut reader =
+            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap()))
+                .read_info()
+                .unwrap();
+        let mut buffer = vec![0u8; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut buffer).unwrap();
+        (info.bit_depth, buffer)
+    };
+    for (bits, expected) in [(16, png::BitDepth::Sixteen), (8, png::BitDepth::Eight)] {
+        let out = dir.path().join(format!("height{bits}.png"));
+        let modes = recording::parse_export_modes("height").unwrap();
+        recording::render_modes_headless(&recording_path, &out, &modes, None, false, false, bits)
+            .unwrap();
+        let (depth, buffer) = decode(&out);
+        assert_eq!(depth, expected);
+        assert_eq!(buffer.len(), 128 * 128 * 4 * usize::from(bits / 8));
+    }
+
+    let manifest = dir.path().join("batch.json");
+    std::fs::write(
+        &manifest,
+        format!(
+            r#"{{"format":"pigment-studio-batch-v1","jobs":[{{"recording":"{}","out":"{}","mode":"height","bit_depth":16}}]}}"#,
+            recording_path.display().to_string().replace('\\', "/"),
+            dir.path().join("batch16.png").display().to_string().replace('\\', "/"),
+        ),
+    )
+    .unwrap();
+    recording::render_batch(&manifest).unwrap();
+    assert_eq!(
+        decode(&dir.path().join("batch16.png")).0,
+        png::BitDepth::Sixteen
+    );
+
+    let bad = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("\"bit_depth\":16", "\"bit_depth\":12");
+    std::fs::write(&manifest, bad).unwrap();
+    let error = recording::render_batch(&manifest).unwrap_err();
+    assert!(error.contains("bit_depth"), "{error}");
 }

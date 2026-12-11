@@ -58,6 +58,7 @@ pigment-studio-ink.exe --render strokes.json --out out_{mode}.png --mode color,h
 * `--mode`: One or more comma-separated modes: `color` (default), `transparent`, `height`, `normal`. When multiple modes are passed, `{mode}` in `--out` is replaced (or `_{mode}` is appended before `.png`).
 * `--normal-convention`: `dx` (default, DirectX Y-down) or `gl` (OpenGL Y-up, for Godot/Blender/Unity URP).
 * `--smooth-height`: Smooths the ~3.2 px deposit tooth grid in `height` and `normal` exports.
+* `--bit-depth`: `8` (default) or `16`. A 16-bit PNG holds full-precision samples, which keeps smooth height and normal gradients from banding. Every mode supports it. Some importers quantize 16-bit PNG to 8 bits, so check the target engine. The same option is `bit_depth` in `render` requests and batch jobs; any other value is rejected.
 * `--underlayer`: Optional PNG loaded onto `dry_substrate` before events run (overrides `underlayer_path` in JSON).
 
 ### Palette Export
@@ -86,7 +87,7 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}}`
 * `{"op": "capture", "surface": "palette", "out": "palette.png"}`
 * `{"op": "inspect_palette", "x": 100, "y": 80}`
-* `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true}`
+* `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true, "bit_depth": 16}`
 * `{"op": "set_canvas_size", "width": 3840, "height": 2160}` (resize canvas between `128×128` and `4096×4096`)
 
 ### Undoable paint batches

@@ -771,8 +771,79 @@ struct UndoStep {
     bands: Vec<UndoBand>,
 }
 
+/// Pipeline for 16-bit exports, compiled on first use.
+struct Export16 {
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::ComputePipeline,
+}
+
+impl Export16 {
+    fn new(device: &wgpu::Device) -> Self {
+        use wgpu::BufferBindingType as BufferType;
+        let buffer = |binding, ty, dynamic, size| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty,
+                has_dynamic_offset: dynamic,
+                min_binding_size: size,
+            },
+            count: None,
+        };
+        let storage = |read_only| BufferType::Storage { read_only };
+        // Mirrors the bindings of the main paint layout; only binding 3 differs.
+        let mut entries = vec![
+            buffer(0, storage(false), false, None),
+            buffer(1, storage(false), false, None),
+            buffer(
+                2,
+                BufferType::Uniform,
+                true,
+                NonZeroU64::new(size_of::<Dab>() as u64),
+            ),
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: wgpu::TextureFormat::Rgba16Uint,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+            buffer(4, storage(true), false, None),
+        ];
+        entries.extend((5..=11).map(|binding| buffer(binding, storage(false), false, None)));
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("16-bit export bindings"),
+            entries: &entries,
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("16-bit export layout"),
+            bind_group_layouts: &[&layout],
+            push_constant_ranges: &[],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("paint.wgsl (16-bit)"),
+            source: wgpu::ShaderSource::Wgsl(pigment_engine::paint_wgsl_16bit().into()),
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("display16"),
+            layout: Some(&pipeline_layout),
+            module: &shader,
+            entry_point: Some("display"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        Self { layout, pipeline }
+    }
+}
+
 pub struct PaintGpu {
     pub dims: CanvasDims,
+    export16: std::sync::OnceLock<Export16>,
+    /// Bit depth of PNG exports written through [`PaintGpu::export_png`]: 8 or 16.
+    pub export_bits: u8,
     bind_layout: wgpu::BindGroupLayout,
     bands: wgpu::Buffer,
     ink: Option<WetInk>,
@@ -1027,6 +1098,8 @@ impl PaintGpu {
         };
         Self {
             dims,
+            export16: std::sync::OnceLock::new(),
+            export_bits: 8,
             bind_layout: layout,
             bands,
             canvas,
@@ -2186,6 +2259,148 @@ impl PaintGpu {
         Ok(out)
     }
 
+    /// Renders one export pass at 16 bits per channel and returns RGBA `u16` samples.
+    ///
+    /// Uses a transient `rgba16uint` texture and the display pass with the same inputs as
+    /// [`PaintGpu::readback_kind`], so the live 8-bit output texture is not touched.
+    pub fn readback_rgba16(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        kind: ExportKind,
+    ) -> Result<Vec<u16>, String> {
+        use wgpu::BufferUsages as BufferUsage;
+        let export = self.export16.get_or_init(|| Export16::new(device));
+        let (width, height) = (self.dims.width, self.dims.height);
+        let groups = [width.div_ceil(8), height.div_ceil(8)];
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("16-bit export"),
+            size: wgpu::Extent3d {
+                width: groups[0] * 8,
+                height: groups[1] * 8,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Uint,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        // The display pass never touches the flow scratch buffers, so tiny stand-ins
+        // satisfy their bindings.
+        let scratch = |label| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 16,
+                usage: BufferUsage::STORAGE,
+                mapped_at_creation: false,
+            })
+        };
+        let (ink_step, paint_step) = (
+            scratch("16-bit ink scratch"),
+            scratch("16-bit paint scratch"),
+        );
+        let view = texture.create_view(&Default::default());
+        let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("16-bit export resources"),
+            layout: &export.layout,
+            entries: &[
+                entry(0, self.canvas.as_entire_binding()),
+                entry(1, self.state.as_entire_binding()),
+                entry(
+                    2,
+                    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.uniforms,
+                        offset: 0,
+                        size: NonZeroU64::new(size_of::<Dab>() as u64),
+                    }),
+                ),
+                entry(3, wgpu::BindingResource::TextureView(&view)),
+                entry(4, self.bands.as_entire_binding()),
+                entry(5, ink_step.as_entire_binding()),
+                entry(6, self.ink_canvas.as_entire_binding()),
+                entry(7, self.dry_canvas.as_entire_binding()),
+                entry(8, self.dry_substrate.as_entire_binding()),
+                entry(9, self.reference_layer.as_entire_binding()),
+                entry(10, self.sketch_canvas.as_entire_binding()),
+                entry(11, paint_step.as_entire_binding()),
+            ],
+        });
+        let mut dab = Dab::operation(self.dims.canvas_bounds(), 1);
+        self.configure_display_dab(&mut dab, true, kind.shader_mode());
+        let offset = (self.stride * MAX_COMMANDS) as u64;
+        queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&dab));
+
+        let padded_row = (width * 8).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("16-bit export readback"),
+            size: padded_row as u64 * height as u64,
+            usage: BufferUsage::COPY_DST | BufferUsage::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&export.pipeline);
+            pass.set_bind_group(0, &bind_group, &[offset as u32]);
+            pass.dispatch_workgroups(groups[0], groups[1], 1);
+        }
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        Self::map_readback(device, &readback, |bytes| {
+            let row_bytes = width as usize * 8;
+            let mut out = Vec::with_capacity(width as usize * height as usize * 4);
+            for y in 0..height as usize {
+                let start = y * padded_row as usize;
+                out.extend(
+                    bytes[start..start + row_bytes]
+                        .chunks_exact(2)
+                        .map(|pair| u16::from_le_bytes([pair[0], pair[1]])),
+                );
+            }
+            out
+        })
+    }
+
+    /// Renders `kind` and writes it as a PNG at [`PaintGpu::export_bits`] bits per channel.
+    pub fn export_png(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        kind: ExportKind,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        if self.export_bits == 16 {
+            let pixels = self.readback_rgba16(device, queue, kind)?;
+            return write_png16_sized(path, &pixels, self.dims, kind.is_srgb());
+        }
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let buffer = self.readback_kind(device, queue, &mut encoder, kind);
+        queue.submit([encoder.finish()]);
+        let rx = export_sized(buffer, self.dims, path.to_path_buf(), kind.is_srgb());
+        let _ = device.poll(wgpu::Maintain::Wait);
+        rx.recv().map_err(|e| e.to_string())??;
+        Ok(())
+    }
+
     pub fn readback_rgba_bytes(
         &self,
         device: &wgpu::Device,
@@ -2905,6 +3120,35 @@ pub fn write_png_sized(
     }
     let mut writer = png.write_header().map_err(|e| e.to_string())?;
     writer.write_image_data(pixels).map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Writes RGBA samples as a 16-bit PNG. PNG stores 16-bit samples big-endian.
+pub fn write_png16_sized(
+    path: &std::path::Path,
+    pixels: &[u16],
+    dims: CanvasDims,
+    is_srgb: bool,
+) -> Result<(), String> {
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+    let mut png = png::Encoder::new(file.as_file_mut(), dims.width, dims.height);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Sixteen);
+    if is_srgb {
+        png.set_source_srgb(png::SrgbRenderingIntent::RelativeColorimetric);
+    }
+    let mut writer = png.write_header().map_err(|e| e.to_string())?;
+    let bytes: Vec<u8> = pixels
+        .iter()
+        .flat_map(|sample| sample.to_be_bytes())
+        .collect();
+    writer.write_image_data(&bytes).map_err(|e| e.to_string())?;
     writer.finish().map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())

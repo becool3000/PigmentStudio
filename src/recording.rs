@@ -805,6 +805,7 @@ pub fn render_headless(
         underlayer_override,
         false,
         false,
+        8,
     )?;
     Ok(events)
 }
@@ -816,6 +817,7 @@ pub fn render_modes_headless(
     underlayer_override: Option<&Path>,
     smooth_height: bool,
     gl_normals: bool,
+    export_bits: u8,
 ) -> Result<(usize, Vec<(String, std::path::PathBuf)>), String> {
     let text = std::fs::read_to_string(recording_path).map_err(|e| e.to_string())?;
     let recording = Recording::parse(&text)?;
@@ -831,6 +833,7 @@ pub fn render_modes_headless(
     let mut paint = PaintGpu::new(&device);
     paint.smooth_height = smooth_height;
     paint.gl_normals = gl_normals;
+    paint.export_bits = export_bits;
     render_modes_on_gpu(
         &device,
         &queue,
@@ -952,12 +955,7 @@ pub(crate) fn render_modes_on_gpu(
             if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            let mut encoder = device.create_command_encoder(&Default::default());
-            let buffer = paint.readback_kind(device, queue, &mut encoder, *mode);
-            queue.submit([encoder.finish()]);
-            let rx = gpu::export_sized(buffer, paint.dims, target.clone(), mode.is_srgb());
-            let _ = device.poll(wgpu::Maintain::Wait);
-            rx.recv().map_err(|e| e.to_string())??;
+            paint.export_png(device, queue, *mode, &target)?;
             outputs.push((mode_name.clone(), target));
         }
     }
@@ -1018,6 +1016,18 @@ pub struct BatchJob {
     pub smooth_height: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub normal_convention: Option<String>,
+    /// PNG bit depth, 8 (default) or 16.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u32>,
+}
+
+/// Validates a requested PNG bit depth. `None` means the 8-bit default.
+pub fn parse_bit_depth(bits: Option<u32>) -> Result<u8, String> {
+    match bits {
+        None | Some(8) => Ok(8),
+        Some(16) => Ok(16),
+        Some(other) => Err(format!("Unknown bit_depth {other}. Expected 8 or 16.")),
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1315,6 +1325,7 @@ pub fn render_batch(manifest_path: &Path) -> Result<Vec<BatchJobOutput>, String>
         let mode_str = job.mode.as_deref().unwrap_or("color");
         let mode = parse_export_mode(mode_str)?;
         paint.smooth_height = job.smooth_height;
+        paint.export_bits = parse_bit_depth(job.bit_depth)?;
         paint.gl_normals = matches!(job.normal_convention.as_deref(), Some("gl"));
 
         let events = render_one(

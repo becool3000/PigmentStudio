@@ -138,6 +138,8 @@ pub enum ServeRequest {
         smooth_height: bool,
         #[serde(default)]
         normal_convention: Option<String>,
+        #[serde(default)]
+        bit_depth: Option<u32>,
     },
     SetCanvasSize {
         width: u32,
@@ -768,8 +770,10 @@ impl ServeSession {
                 mode,
                 smooth_height,
                 normal_convention,
+                bit_depth,
             } => {
                 let mode_str = mode.as_deref().unwrap_or("color");
+                let export_bits = crate::recording::parse_bit_depth(bit_depth)?;
                 let modes = parse_export_modes(mode_str)?;
                 let gl_normals = match normal_convention.as_deref().unwrap_or("dx") {
                     "dx" => false,
@@ -778,6 +782,7 @@ impl ServeSession {
                 };
                 self.paint.smooth_height = smooth_height;
                 self.paint.gl_normals = gl_normals;
+                self.paint.export_bits = export_bits;
                 let out_path = PathBuf::from(&out);
                 let multi = modes.len() > 1;
                 let mut files = Vec::with_capacity(modes.len());
@@ -816,19 +821,8 @@ impl ServeSession {
                         {
                             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                         }
-                        let mut encoder = self.device.create_command_encoder(&Default::default());
-                        let buffer =
-                            self.paint
-                                .readback_kind(&self.device, &self.queue, &mut encoder, kind);
-                        self.queue.submit([encoder.finish()]);
-                        let rx = gpu::export_sized(
-                            buffer,
-                            self.paint.dims,
-                            target.clone(),
-                            kind.is_srgb(),
-                        );
-                        let _ = self.device.poll(wgpu::Maintain::Wait);
-                        rx.recv().map_err(|e| e.to_string())??;
+                        self.paint
+                            .export_png(&self.device, &self.queue, kind, &target)?;
                         files.push(serde_json::json!({ "mode": mode_name, "out": target.display().to_string() }));
                     }
                 }
