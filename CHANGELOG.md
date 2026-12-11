@@ -2,6 +2,15 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
+## [0.5.0] - 2026-12-11
+
+- Added engine texture sets: `File → Export → Texture Set for Game Engine…`, `--texture-set` and the serve `texture_set` op write 16-bit albedo, normal, height and specular maps, a packed roughness file and a manifest for Unreal, Godot, three.js, Blender and Unity URP/HDRP.
+- Added `albedo`, `roughness` and `specular` render modes and a `--bit-depth 16` option for every PNG export.
+- Neural gloss is now on by default. Recordings carry `neural_gloss` and canvas tilt so headless renders match the desktop; older recordings replay unchanged.
+- Added per-pigment sheen: paint carries a mass-weighted reflection strength and roughness through mixing, brush transfer and saves, and each rack row has a pen-friendly sheen chip. Project files are now `PIGMENT3`; older files cannot be opened.
+- Replaced angle masks with prefiltered studio environment lighting, with canvas tilt, perspective panel reflections and diagnostic notes that capture screenshots and rendering context.
+- Added the Classic Landscape, Old Masters and Modern High Chroma pigment collections.
+
 ## [0.4.0] - 2026-12-02
 
 - Redesigned the painting workspace with a left-side canvas, a right-side workbench, illustrated brush cards, a loading splash, and a branded Windows title bar.

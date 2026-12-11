@@ -1853,7 +1853,7 @@ version = "0.3.3"
 
 [[package]]
 name = "pigment-prototype"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bytemuck",
  "clipboard-win",
