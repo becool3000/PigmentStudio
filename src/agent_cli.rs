@@ -24,7 +24,11 @@ Agent and painting commands
   --serve                             Keep one DX12 session open over stdin/stdout.
   --render <recording.json> --out <image.png|project.pigment>
                                       Replay recorded brushstrokes. PNG modes include
-                                      color, transparent, height, and normal.
+                                      color, transparent, albedo, height, normal,
+                                      roughness, and specular.
+  --texture-set <recording.json> --out <folder> --profile <engine>
+                                      Write an engine-ready PBR texture set and manifest
+                                      (unreal, godot, threejs, blender, unity-urp, unity-hdrp).
   --batch <manifest.json>             Replay multiple render jobs on one DX12 device.
   --compare-brushes <manifest.json> <new-folder>
                                       Export matched before/after crops from a wet base.
@@ -282,7 +286,7 @@ fn capabilities() -> Value {
                 "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
                 "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
-                "brush_state", "render", "set_canvas_size"
+                "brush_state", "render", "texture_set", "set_canvas_size"
             ],
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
@@ -304,12 +308,19 @@ fn capabilities() -> Value {
                     {"op": "inspect_palette", "x": 100, "y": 80}
                 ]
             },
+            "texture_set": {
+                "summary": "Write an engine-ready PBR texture set: 16-bit albedo, normal, height, specular and packed roughness files, a lit 8-bit preview and a manifest.",
+                "profiles": crate::texture_set::Profile::ALL.map(crate::texture_set::Profile::name),
+                "options": ["name", "alpha (paint-only albedo with coverage alpha)", "smooth_height"],
+                "lighting": "The recording's lighting block sets the preview look, impasto depth and neural gloss."
+            },
             "example_requests": [
                 {"op": "set_canvas_size", "width": 512, "height": 256},
                 {"op": "apply", "events": example["events"]},
                 {"op": "brush_state", "brush": "round"},
                 {"op": "inspect_pixel", "x": 217, "y": 129},
                 {"op": "render", "out": "stroke.png", "mode": "color"},
+                {"op": "texture_set", "out_dir": "textures", "profile": "unreal", "name": "oil_panel"},
                 {"op": "save_recording", "path": "stroke.json"}
             ]
         }

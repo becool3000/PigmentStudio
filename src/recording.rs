@@ -849,6 +849,27 @@ pub fn render_modes_headless(
     )
 }
 
+/// Replays a recording on a fresh device and writes a texture set for an engine profile.
+pub fn texture_set_headless(
+    recording_path: &Path,
+    out_dir: &Path,
+    options: &crate::texture_set::TextureSetOptions,
+) -> Result<serde_json::Value, String> {
+    let text = std::fs::read_to_string(recording_path).map_err(|e| e.to_string())?;
+    let recording = Recording::parse(&text)?;
+    let base_dir = recording_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty());
+    let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::DX12,
+        ..Default::default()
+    });
+    let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
+    let mut paint = PaintGpu::new(&device);
+    replay_on_gpu(&device, &queue, &mut paint, &recording, base_dir, None)?;
+    crate::texture_set::export_texture_set(&device, &queue, &mut paint, out_dir, options)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_one(
     device: &wgpu::Device,

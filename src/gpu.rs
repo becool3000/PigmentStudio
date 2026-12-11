@@ -3140,11 +3140,31 @@ pub fn write_png_sized(
     Ok(())
 }
 
+/// Channels kept when writing a 16-bit PNG from RGBA samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PngChannels {
+    /// One channel, taken from red.
+    Gray,
+    Rgb,
+    Rgba,
+}
+
 /// Writes RGBA samples as a 16-bit PNG. PNG stores 16-bit samples big-endian.
 pub fn write_png16_sized(
     path: &std::path::Path,
     pixels: &[u16],
     dims: CanvasDims,
+    is_srgb: bool,
+) -> Result<(), String> {
+    write_png16_channels(path, pixels, dims, PngChannels::Rgba, is_srgb)
+}
+
+/// Writes the chosen channels of RGBA samples as a 16-bit PNG.
+pub fn write_png16_channels(
+    path: &std::path::Path,
+    pixels: &[u16],
+    dims: CanvasDims,
+    channels: PngChannels,
     is_srgb: bool,
 ) -> Result<(), String> {
     let directory = path
@@ -3153,14 +3173,23 @@ pub fn write_png16_sized(
         .unwrap_or_else(|| std::path::Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
     let mut png = png::Encoder::new(file.as_file_mut(), dims.width, dims.height);
-    png.set_color(png::ColorType::Rgba);
+    png.set_color(match channels {
+        PngChannels::Gray => png::ColorType::Grayscale,
+        PngChannels::Rgb => png::ColorType::Rgb,
+        PngChannels::Rgba => png::ColorType::Rgba,
+    });
     png.set_depth(png::BitDepth::Sixteen);
     if is_srgb {
         png.set_source_srgb(png::SrgbRenderingIntent::RelativeColorimetric);
     }
     let mut writer = png.write_header().map_err(|e| e.to_string())?;
     let bytes: Vec<u8> = pixels
-        .iter()
+        .chunks_exact(4)
+        .flat_map(|texel| match channels {
+            PngChannels::Gray => &texel[..1],
+            PngChannels::Rgb => &texel[..3],
+            PngChannels::Rgba => texel,
+        })
         .flat_map(|sample| sample.to_be_bytes())
         .collect();
     writer.write_image_data(&bytes).map_err(|e| e.to_string())?;

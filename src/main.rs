@@ -21,6 +21,7 @@ mod splatter;
 mod startup_splash;
 mod stroke;
 mod studio_style;
+mod texture_set;
 mod window_placement;
 mod workbench;
 mod workbench_art;
@@ -221,6 +222,45 @@ fn main() -> std::process::ExitCode {
             }
             Err(err) => {
                 eprintln!("Headless render failed: {err}");
+                return std::process::ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if let Some(pos) = args.iter().position(|arg| arg == "--texture-set") {
+        let value_after = |flag: &str| {
+            args.iter()
+                .position(|a| a == flag)
+                .and_then(|i| args.get(i + 1))
+                .cloned()
+        };
+        let (Some(rec_path), Some(out_dir), Some(profile)) = (
+            args.get(pos + 1).map(PathBuf::from),
+            value_after("--out").map(PathBuf::from),
+            value_after("--profile"),
+        ) else {
+            eprintln!("Usage: --texture-set <recording.json> --out <folder> --profile <{}> [--name <stem>] [--alpha] [--smooth-height]", texture_set::Profile::ALL.map(texture_set::Profile::name).join("|"));
+            return std::process::ExitCode::FAILURE;
+        };
+        let options =
+            texture_set::Profile::parse(&profile).map(|profile| texture_set::TextureSetOptions {
+                profile,
+                name: value_after("--name"),
+                alpha: args.iter().any(|a| a == "--alpha"),
+                smooth_height: args.iter().any(|a| a == "--smooth-height"),
+            });
+        match options
+            .and_then(|options| recording::texture_set_headless(&rec_path, &out_dir, &options))
+        {
+            Ok(manifest) => {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "texture_set": manifest})
+                );
+                return std::process::ExitCode::SUCCESS;
+            }
+            Err(err) => {
+                eprintln!("Texture set failed: {err}");
                 return std::process::ExitCode::FAILURE;
             }
         }
@@ -1080,6 +1120,9 @@ struct Studio {
     show_shortcuts: bool,
     show_about: bool,
     show_canvas_size: bool,
+    show_texture_set: bool,
+    texture_set_options: texture_set::TextureSetOptions,
+    pending_texture_set: Option<(PathBuf, texture_set::TextureSetOptions)>,
     show_fps_hud: bool,
     workbench_visible: bool,
     paint_ms_ema: f32,
@@ -1277,6 +1320,14 @@ impl Studio {
             show_shortcuts: false,
             show_about: false,
             show_canvas_size: false,
+            show_texture_set: false,
+            texture_set_options: texture_set::TextureSetOptions {
+                profile: texture_set::Profile::Unreal,
+                name: Some("painting".to_string()),
+                alpha: false,
+                smooth_height: false,
+            },
+            pending_texture_set: None,
             show_fps_hud: false,
             workbench_visible: true,
             paint_ms_ema: 2.0,
@@ -2216,6 +2267,67 @@ impl Studio {
         self.status = format!("Canvas size: {} × {}", dims.width, dims.height);
     }
 
+    fn texture_set_ui(&mut self, ctx: &egui::Context) {
+        if !self.show_texture_set {
+            return;
+        }
+        let mut open = self.show_texture_set;
+        let mut choose_folder = false;
+        egui::Window::new("Export Texture Set")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Game-engine PBR maps (16-bit PNG) plus a manifest:");
+                ui.horizontal_wrapped(|ui| {
+                    for profile in texture_set::Profile::ALL {
+                        let selected = self.texture_set_options.profile == profile;
+                        if ui
+                            .add(egui::SelectableLabel::new(
+                                selected,
+                                egui::RichText::new(profile.name()).size(15.0),
+                            ))
+                            .clicked()
+                        {
+                            self.texture_set_options.profile = profile;
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Name:");
+                    let name = self
+                        .texture_set_options
+                        .name
+                        .get_or_insert_with(String::new);
+                    ui.text_edit_singleline(name);
+                });
+                ui.checkbox(
+                    &mut self.texture_set_options.alpha,
+                    "Paint-only albedo with alpha (decals)",
+                );
+                ui.checkbox(
+                    &mut self.texture_set_options.smooth_height,
+                    "Smooth height tooth",
+                );
+                ui.add_space(6.0);
+                if ui.button("Choose Folder & Export…").clicked() {
+                    choose_folder = true;
+                }
+            });
+        self.show_texture_set = open;
+        if choose_folder {
+            self.end_stroke();
+            if let Some(dir) = rfd::FileDialog::new()
+                .set_parent(&*self.window)
+                .pick_folder()
+            {
+                self.pending_texture_set = Some((dir, self.texture_set_options.clone()));
+                self.show_texture_set = false;
+                self.window.request_redraw();
+            }
+        }
+    }
+
     fn canvas_size_ui(&mut self, ctx: &egui::Context) {
         if !self.show_canvas_size {
             return;
@@ -2662,6 +2774,7 @@ impl Studio {
             && !self.paint.ink_is_wet()
             && !self.gravity.enabled
             && !self.show_canvas_size
+            && !self.show_texture_set
             && self.active_note_at.is_none()
     }
 
@@ -2923,7 +3036,7 @@ impl Studio {
             }
             let typing = ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
-            let can_export = self.exporting.is_none() && self.export_path.is_none();
+            let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none();
 
             let undo_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
@@ -3129,6 +3242,14 @@ impl Studio {
                                     gpu::ExportKind::Normal,
                                     "painting-normal.png",
                                 );
+                                ui.close_menu();
+                            }
+                            if ui
+                                .button("Texture Set for Game Engine…")
+                                .on_hover_text("Albedo, normal, height, specular and packed roughness maps for Unreal, Unity, Godot, Blender or three.js.")
+                                .clicked()
+                            {
+                                self.show_texture_set = true;
                                 ui.close_menu();
                             }
                             ui.separator();
@@ -3852,6 +3973,7 @@ impl Studio {
             self.guide_ui(ctx);
             self.notes_manager_ui(ctx);
             self.canvas_size_ui(ctx);
+            self.texture_set_ui(ctx);
         }
 
         if self.workbench.lighting != prev_lighting
@@ -5807,6 +5929,22 @@ impl Studio {
             self.commands.push(cmd);
         }
         if !self.replay_queue.is_empty() {
+            self.window.request_redraw();
+        }
+        if self.commands.is_empty() {
+            if let Some((dir, options)) = self.pending_texture_set.take() {
+                self.status = match texture_set::export_texture_set(
+                    &self.device,
+                    &self.queue,
+                    &mut self.paint,
+                    &dir,
+                    &options,
+                ) {
+                    Ok(_) => format!("Exported texture set to {}", dir.display()),
+                    Err(err) => format!("Texture set export failed: {err}"),
+                };
+            }
+        } else if self.pending_texture_set.is_some() {
             self.window.request_redraw();
         }
         let mut encoder = self.device.create_command_encoder(&Default::default());

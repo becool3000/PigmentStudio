@@ -180,6 +180,34 @@ For your own comparison, use the bundled manifest as a template. Its format is `
 
 Each pass replays the full base recording with the same canvas dimensions, lighting, and wet paint before adding its candidate events. Write candidate events using the v3 recording fields. Paths inside the base recording resolve relative to the base file. Cropping happens after painting, so paint outside the crop still participates in pickup and transfer. The command writes sRGB PNGs and leaves the input files intact. If an export fails partway through, earlier PNGs remain in the output directory.
 
+## Texture sets for game engines
+
+One command writes a complete PBR set for a target engine:
+
+```powershell
+pigment-studio-ink.exe --texture-set strokes.json --out textures --profile unreal --name oil_panel [--alpha] [--smooth-height]
+```
+
+In a `--serve` session the same export is `{"op": "texture_set", "out_dir": "textures", "profile": "unreal", "name": "oil_panel"}` and returns the manifest. `name` may contain letters, digits, `-` and `_`. Bad names and unknown profiles fail before anything is written.
+
+The GPU renders master maps once, and the profile only reorders their channels. Every map is a 16-bit PNG; the preview is 8-bit.
+
+| Profile | Normal Y | Packed material file | Layout |
+| --- | --- | --- | --- |
+| `unreal` | DirectX (Y down) | `_orm.png` | R occlusion, G roughness, B metallic |
+| `godot` | OpenGL (Y up) | `_orm.png` | R occlusion, G roughness, B metallic |
+| `threejs` (alias `gltf`) | OpenGL | `_orm.png` | R occlusion, G roughness, B metallic |
+| `blender` | OpenGL | `_roughness.png` | Plain grayscale roughness |
+| `unity-urp` (alias `unity`) | OpenGL | `_metallic_smoothness.png` | R metallic, A smoothness (1 − roughness) |
+| `unity-hdrp` | OpenGL | `_mask.png` | R metallic, G occlusion, B detail mask, A smoothness |
+
+Every set also contains `_albedo.png` (sRGB), `_normal.png`, `_height.png`, `_specular.png`, `_preview.png` (the baked lit render, valid for one light and tilt only) and `_manifest.json`. Paint has no metal and no baked occlusion, so metallic is 0 and occlusion is white.
+
+* `--alpha`: the albedo becomes paint-only color with coverage alpha for decals, instead of opaque color over the ground.
+* `--smooth-height`: smooths the deposit tooth grid in height and normal.
+* The manifest lists each file with its channels and color space, the normal convention, how to decode height (`stored = (h + 0.15) / 1.15`, and one height unit is 3.5 pixels of rise, so the full range spans about 4 pixels), the material encoding, the mean specular over painted pixels for engines with only a scalar input, and short import notes for the profile. The recording's `lighting` block sets the preview, the impasto depth and neural gloss.
+* Some importers reduce 16-bit PNG to 8 bits, and browsers always do. Check the import preview where precision matters.
+
 ## Lighting render state
 
 The optional `lighting` block sets the studio light for color renders. Besides the light, it can carry `neural_gloss` (boolean) and `canvas_tilt_deg` (`[x, y]` degrees). Headless renders, `--serve` and batch jobs apply both and reset them for every recording, so one job never inherits another's state. When a field is absent it means conventional gloss and a flat canvas, which keeps older recordings pixel-identical. Recordings saved from the desktop write both fields explicitly, so a headless render matches what the workbench showed. The desktop starts with neural gloss on, so an agent that wants the same look must set `"neural_gloss": true` itself.

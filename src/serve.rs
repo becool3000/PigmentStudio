@@ -141,6 +141,16 @@ pub enum ServeRequest {
         #[serde(default)]
         bit_depth: Option<u32>,
     },
+    TextureSet {
+        out_dir: String,
+        profile: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        alpha: bool,
+        #[serde(default)]
+        smooth_height: bool,
+    },
     SetCanvasSize {
         width: u32,
         height: u32,
@@ -827,6 +837,27 @@ impl ServeSession {
                     }
                 }
                 Ok(serde_json::json!({ "files": files }))
+            }
+            ServeRequest::TextureSet {
+                out_dir,
+                profile,
+                name,
+                alpha,
+                smooth_height,
+            } => {
+                let options = crate::texture_set::TextureSetOptions {
+                    profile: crate::texture_set::Profile::parse(&profile)?,
+                    name,
+                    alpha,
+                    smooth_height,
+                };
+                crate::texture_set::export_texture_set(
+                    &self.device,
+                    &self.queue,
+                    &mut self.paint,
+                    std::path::Path::new(&out_dir),
+                    &options,
+                )
             }
             ServeRequest::SetCanvasSize { width, height } => {
                 let dims = gpu::CanvasDims::new(width, height);

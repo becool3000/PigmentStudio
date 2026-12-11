@@ -6298,3 +6298,299 @@ fn dx12_albedo_is_unlit_and_ignores_lighting_and_tilt() {
     );
     assert!(recording::parse_export_mode("metallic").is_err());
 }
+
+#[test]
+fn texture_profiles_parse_and_pack_channels_for_each_engine() {
+    use crate::texture_set::{pack_orm, pack_unity_mask, pack_unity_metallic_smoothness, Profile};
+    for profile in Profile::ALL {
+        assert_eq!(Profile::parse(profile.name()), Ok(profile));
+        assert_eq!(profile.normal_is_directx(), profile == Profile::Unreal);
+    }
+    assert_eq!(Profile::parse("GLTF"), Ok(Profile::ThreeJs));
+    assert_eq!(Profile::parse(" Unity "), Ok(Profile::UnityUrp));
+    let error = Profile::parse("cryengine").unwrap_err();
+    assert!(
+        error.contains("unreal") && error.contains("unity-hdrp"),
+        "{error}"
+    );
+
+    // One texel of roughness 0.25 (16-bit 16384) in a grayscale master.
+    let rough = [16384u16, 16384, 16384, 65535, 0, 0, 0, 65535];
+    assert_eq!(
+        pack_orm(&rough),
+        [65535, 16384, 0, 65535, 65535, 0, 0, 65535],
+        "ORM is occlusion, roughness, metallic"
+    );
+    assert_eq!(
+        pack_unity_metallic_smoothness(&rough),
+        [0, 0, 0, 65535 - 16384, 0, 0, 0, 65535],
+        "Unity stores smoothness, which is one minus roughness, in alpha"
+    );
+    assert_eq!(
+        pack_unity_mask(&rough),
+        [0, 65535, 0, 65535 - 16384, 0, 65535, 0, 65535]
+    );
+}
+
+fn decode_png16(path: &std::path::Path) -> (png::ColorType, png::BitDepth, Vec<u16>) {
+    let mut reader = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap()))
+        .read_info()
+        .unwrap();
+    let mut buffer = vec![0u8; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buffer).unwrap();
+    let samples = buffer[..info.buffer_size()]
+        .chunks_exact(if info.bit_depth == png::BitDepth::Sixteen {
+            2
+        } else {
+            1
+        })
+        .map(|chunk| {
+            if chunk.len() == 2 {
+                u16::from_be_bytes([chunk[0], chunk[1]])
+            } else {
+                u16::from(chunk[0])
+            }
+        })
+        .collect();
+    (info.color_type, info.bit_depth, samples)
+}
+
+#[test]
+fn dx12_texture_sets_write_engine_conventions_and_restore_export_state() {
+    use crate::texture_set::{export_texture_set, Profile, TextureSetOptions};
+    let mut rig = material_map_rig();
+    // Relief gives the normals a slope to mirror; no weave keeps bare ground flat.
+    rig.paint.lighting.impasto_depth = 0.8;
+    rig.paint.export_bits = 16;
+    rig.paint.gl_normals = false;
+    rig.paint.smooth_height = false;
+    let dir = tempfile::tempdir().unwrap();
+    let mut normals = std::collections::HashMap::new();
+    let mut heights = Vec::new();
+    for profile in Profile::ALL {
+        let out = dir.path().join(profile.name());
+        let manifest = export_texture_set(
+            &rig.device,
+            &rig.queue,
+            &mut rig.paint,
+            &out,
+            &TextureSetOptions {
+                profile,
+                name: Some("oil_panel".into()),
+                alpha: false,
+                smooth_height: false,
+            },
+        )
+        .unwrap();
+        // The export changes these settings internally and must put them back.
+        assert!(!rig.paint.gl_normals && !rig.paint.smooth_height);
+        assert_eq!(rig.paint.export_bits, 16);
+        assert!(rig.paint.lighting.enabled);
+
+        let roles: Vec<&str> = manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["role"].as_str().unwrap())
+            .collect();
+        let packed = match profile {
+            Profile::Unreal | Profile::Godot | Profile::ThreeJs => "orm",
+            Profile::UnityUrp => "metallic_smoothness",
+            Profile::UnityHdrp => "mask",
+            Profile::Blender => "roughness",
+        };
+        assert_eq!(
+            roles,
+            ["albedo", "normal", "height", "specular", packed],
+            "{profile:?}"
+        );
+        assert_eq!(manifest["profile"], profile.name());
+        assert_eq!(manifest["size"], serde_json::json!([128, 128]));
+        assert_eq!(
+            manifest["normal"]["convention"],
+            if profile == Profile::Unreal {
+                "directx"
+            } else {
+                "opengl"
+            }
+        );
+        assert!(!manifest["import_notes"].as_array().unwrap().is_empty());
+        let on_disk: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(out.join("oil_panel_manifest.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(on_disk["files"], manifest["files"]);
+
+        let (color, depth, _) = decode_png16(&out.join("oil_panel_preview.png"));
+        assert_eq!((color, depth), (png::ColorType::Rgba, png::BitDepth::Eight));
+        for file in manifest["files"].as_array().unwrap() {
+            let path = out.join(file["file"].as_str().unwrap());
+            let (_, depth, _) = decode_png16(&path);
+            assert_eq!(depth, png::BitDepth::Sixteen, "{path:?}");
+        }
+        let load = |suffix: &str| decode_png16(&out.join(format!("oil_panel_{suffix}.png")));
+        let (albedo_color, _, _) = load("albedo");
+        assert_eq!(albedo_color, png::ColorType::Rgb);
+        assert_eq!(load("height").0, png::ColorType::Grayscale);
+        assert_eq!(load("specular").0, png::ColorType::Grayscale);
+
+        // Gloss paint (roughness 0.25) sits at pixel (36, 64); bare ground at (4, 4).
+        let at = |samples: &[u16], channels: usize, x: usize, y: usize, c: usize| {
+            f32::from(samples[(y * 128 + x) * channels + c]) / 65535.0
+        };
+        let near = |v: f32, e: f32, what: &str| {
+            assert!(
+                (v - e).abs() < 0.02,
+                "{profile:?} {what}: expected {e}, got {v}"
+            );
+        };
+        match profile {
+            Profile::Unreal | Profile::Godot | Profile::ThreeJs => {
+                let (color, _, orm) = load("orm");
+                assert_eq!(color, png::ColorType::Rgb);
+                near(at(&orm, 3, 36, 64, 0), 1.0, "occlusion");
+                near(at(&orm, 3, 36, 64, 1), 0.25, "roughness");
+                near(at(&orm, 3, 36, 64, 2), 0.0, "metallic");
+                near(at(&orm, 3, 4, 4, 1), 0.85, "ground roughness");
+            }
+            Profile::UnityUrp => {
+                let (color, _, map) = load("metallic_smoothness");
+                assert_eq!(color, png::ColorType::Rgba);
+                near(at(&map, 4, 36, 64, 3), 0.75, "smoothness");
+                near(at(&map, 4, 36, 64, 0), 0.0, "metallic");
+                near(at(&map, 4, 4, 4, 3), 0.15, "ground smoothness");
+            }
+            Profile::UnityHdrp => {
+                let (color, _, map) = load("mask");
+                assert_eq!(color, png::ColorType::Rgba);
+                near(at(&map, 4, 36, 64, 0), 0.0, "metallic");
+                near(at(&map, 4, 36, 64, 1), 1.0, "occlusion");
+                near(at(&map, 4, 36, 64, 3), 0.75, "smoothness");
+            }
+            Profile::Blender => {
+                let (color, _, rough) = load("roughness");
+                assert_eq!(color, png::ColorType::Grayscale);
+                near(at(&rough, 1, 36, 64, 0), 0.25, "roughness");
+                near(at(&rough, 1, 4, 4, 0), 0.85, "ground roughness");
+            }
+        }
+        near(at(&load("specular").2, 1, 36, 64, 0), 0.8, "specular");
+        let height = load("height").2;
+        near(
+            at(&height, 1, 4, 4, 0),
+            manifest["height"]["flat_ground_value"].as_f64().unwrap() as f32,
+            "flat ground height",
+        );
+        normals.insert(profile, load("normal").2);
+        heights.push(height);
+    }
+    assert!(
+        heights.windows(2).all(|pair| pair[0] == pair[1]),
+        "height must not depend on the profile"
+    );
+
+    // DirectX and OpenGL normals differ only by the flipped green channel.
+    let directx = &normals[&Profile::Unreal];
+    let opengl = &normals[&Profile::Godot];
+    assert_eq!(directx.len(), opengl.len());
+    assert_ne!(directx, opengl);
+    for (index, (dx, gl)) in directx.iter().zip(opengl).enumerate() {
+        if index % 3 == 1 {
+            let sum = i32::from(*dx) + i32::from(*gl);
+            assert!(
+                (sum - 65535).abs() <= 2,
+                "green must mirror, got {dx} and {gl}"
+            );
+        } else {
+            assert!((i32::from(*dx) - i32::from(*gl)).abs() <= 2);
+        }
+    }
+    assert_eq!(normals[&Profile::Godot], normals[&Profile::UnityHdrp]);
+}
+
+#[test]
+fn dx12_texture_set_alpha_option_and_input_validation() {
+    use crate::texture_set::{export_texture_set, Profile, TextureSetOptions};
+    let mut rig = material_map_rig();
+    let dir = tempfile::tempdir().unwrap();
+    let options = |name: &str, alpha| TextureSetOptions {
+        profile: Profile::Godot,
+        name: Some(name.into()),
+        alpha,
+        smooth_height: true,
+    };
+
+    let out = dir.path().join("decal");
+    let manifest = export_texture_set(
+        &rig.device,
+        &rig.queue,
+        &mut rig.paint,
+        &out,
+        &options("decal", true),
+    )
+    .unwrap();
+    assert!(
+        rig.paint.lighting.enabled,
+        "alpha export must restore lighting"
+    );
+    assert_eq!(manifest["albedo"]["alpha"], true);
+    assert_eq!(manifest["normal"]["smooth_height"], true);
+    let (color, depth, rgba) = decode_png16(&out.join("decal_albedo.png"));
+    assert_eq!(
+        (color, depth),
+        (png::ColorType::Rgba, png::BitDepth::Sixteen)
+    );
+    let alpha_at = |x: usize, y: usize| f32::from(rgba[(y * 128 + x) * 4 + 3]) / 65535.0;
+    assert!(alpha_at(4, 4) < 0.02, "bare ground is transparent");
+    assert!(alpha_at(36, 64) > 0.95, "thick paint is opaque");
+
+    // Names that could escape the folder, or are empty, are rejected before any write.
+    for bad in ["../evil", "a/b", "a b", ""] {
+        let target = dir.path().join("rejected");
+        let error = export_texture_set(
+            &rig.device,
+            &rig.queue,
+            &mut rig.paint,
+            &target,
+            &options(bad, false),
+        )
+        .unwrap_err();
+        assert!(error.contains("name"), "{bad:?}: {error}");
+        assert!(!target.exists(), "{bad:?} must not create the folder");
+    }
+}
+
+#[test]
+fn dx12_serve_texture_set_op_matches_the_profile_and_reports_errors() {
+    use crate::serve::{ServeRequest, ServeSession};
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("set");
+    let mut session = ServeSession::new().unwrap();
+    let mut call =
+        |request| session.handle_request(serde_json::from_value::<ServeRequest>(request).unwrap());
+    assert!(call(json!({"op": "set_canvas_size", "width": 128, "height": 128})).ok);
+    assert!(
+        call(json!({"op": "apply", "events": [
+            {"type": "set_mix", "brush": "round", "recipe": [0, 0, 0, 0, 0, 0, 0, 1], "material": "high_gloss"},
+            {"type": "stroke", "surface": "canvas", "brush": "round", "diameter": 40,
+             "samples": [{"x": 64, "y": 64, "pressure": 1}]}
+        ]}))
+        .ok
+    );
+    let response = call(json!({
+        "op": "texture_set", "out_dir": out.display().to_string(),
+        "profile": "unity-urp", "name": "panel"
+    }));
+    assert!(response.ok, "{:?}", response.error);
+    let data = response.data.unwrap();
+    assert_eq!(data["profile"], "unity-urp");
+    assert!(out.join("panel_metallic_smoothness.png").exists());
+    assert!(out.join("panel_manifest.json").exists());
+
+    let bad = call(
+        json!({"op": "texture_set", "out_dir": out.display().to_string(), "profile": "quake"}),
+    );
+    assert!(!bad.ok);
+    assert!(bad.error.unwrap().contains("Unknown profile"));
+}
