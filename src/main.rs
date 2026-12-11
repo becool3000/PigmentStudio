@@ -1017,6 +1017,8 @@ struct Studio {
     rag_stain: Option<egui::Vec2>,
     pen_waits_for_ui: bool,
     selected_dossier: Option<&'static cabinet::PigmentDef>,
+    /// Open rack sheen menu: the pigment and its chip's rectangle in logical points.
+    sheen_menu: Option<(&'static cabinet::PigmentDef, Rect)>,
     pigment_sheen: pigment_sheen::PigmentSheenSettings,
     brush: Brush,
     auto_follow: bool,
@@ -1194,6 +1196,7 @@ impl Studio {
             egui_state,
             texture_id,
             selected_dossier: None,
+            sheen_menu: None,
             drawable: true,
             canvas: None,
             viewport: None,
@@ -3825,6 +3828,7 @@ impl Studio {
             });
         if self.agent_attachment.is_none() {
             self.pigment_info_ui(ctx);
+            self.sheen_menu_ui(ctx);
             self.guide_ui(ctx);
             self.notes_manager_ui(ctx);
             self.canvas_size_ui(ctx);
@@ -4040,9 +4044,10 @@ impl Studio {
     ) {
         let jar_size = egui::vec2(35., 23.);
         let info_width = 35.;
+        let chip_width = 30.;
         let padding = 5.;
         let name_x = jar_size.x + 2. * padding;
-        let name_width = (width - info_width - name_x - padding).max(1.);
+        let name_width = (width - info_width - chip_width - name_x - padding).max(1.);
         let name_color = studio_style::TEXT;
         let name = ui.painter().layout(
             pigment.name.to_owned(),
@@ -4052,7 +4057,8 @@ impl Studio {
         );
         let height = (name.size().y + 8.).max(34.);
         let (tile, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-        let dip_rect = Rect::from_min_max(tile.min, tile.max - egui::vec2(info_width, 0.));
+        let dip_rect =
+            Rect::from_min_max(tile.min, tile.max - egui::vec2(info_width + chip_width, 0.));
         let dip = ui.interact(dip_rect, ui.id().with("dip"), egui::Sense::click());
         dip.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, pigment.name));
         let visuals = ui.style().interact(&dip);
@@ -4075,8 +4081,41 @@ impl Studio {
             self.dip_from_jar(BrushService::DipRack(slot));
         }
 
-        let info_rect = Rect::from_min_max(
+        let chip_rect = Rect::from_min_max(
             egui::pos2(dip_rect.right() + 1., tile.top() + 2.),
+            egui::pos2(dip_rect.right() + chip_width, tile.bottom() - 2.),
+        );
+        let chip = ui.interact(chip_rect, ui.id().with("sheen"), egui::Sense::click());
+        let level = self.pigment_sheen.level(pigment);
+        let edited = self.pigment_sheen.is_overridden(pigment);
+        chip.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                true,
+                format!("{} sheen: {}", pigment.name, level.label()),
+            )
+        });
+        let open = self
+            .sheen_menu
+            .is_some_and(|(open, _)| open.id == pigment.id);
+        paint_sheen_chip(ui, chip_rect, level, edited, open || chip.hovered());
+        if chip
+            .on_hover_text(format!(
+                "Sheen: {}. Applies to the next dip.",
+                level.label()
+            ))
+            .clicked()
+        {
+            self.sheen_menu = if open {
+                None
+            } else {
+                Some((pigment, chip_rect))
+            };
+            audio::play(audio::Sound::BrassClick);
+        }
+
+        let info_rect = Rect::from_min_max(
+            egui::pos2(chip_rect.right() + 1., tile.top() + 2.),
             tile.max - egui::Vec2::splat(2.),
         );
         let mut info = ui.new_child(egui::UiBuilder::new().max_rect(info_rect).layout(
@@ -5303,6 +5342,118 @@ impl Studio {
         }
     }
 
+    /// Sets a pigment's sheen, or restores the catalog default when `level` is `None`.
+    fn apply_pigment_sheen(
+        &mut self,
+        pigment: &cabinet::PigmentDef,
+        level: Option<cabinet::SheenCategory>,
+    ) {
+        match level {
+            Some(level) => self.pigment_sheen.set(pigment, level),
+            None => self.pigment_sheen.reset(pigment),
+        }
+        self.update_rack_sheen(pigment);
+        if let Err(error) = self.pigment_sheen.save() {
+            self.workbench_status = format!("Could not save pigment sheen: {error}");
+        }
+    }
+
+    fn sheen_menu_ui(&mut self, ctx: &egui::Context) {
+        let Some((pigment, anchor)) = self.sheen_menu else {
+            return;
+        };
+        let current = self.pigment_sheen.level(pigment);
+        let edited = self.pigment_sheen.is_overridden(pigment);
+        let width = 196.;
+        let row = egui::vec2(width, 36.);
+        let mut choice = None;
+        let mut reset = false;
+        let area = egui::Area::new(egui::Id::new("sheen menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(egui::pos2(anchor.right() - width, anchor.bottom() + 2.))
+            .constrain(true)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    ui.weak(format!("{} sheen", pigment.name));
+                    for level in cabinet::SheenCategory::ALL {
+                        let (rect, response) = ui.allocate_exact_size(row, egui::Sense::click());
+                        let selected = level == current;
+                        if selected || response.hovered() {
+                            let fill = if selected {
+                                studio_style::TEAL_FILL
+                            } else {
+                                ui.visuals().widgets.hovered.weak_bg_fill
+                            };
+                            ui.painter().rect_filled(rect, 5., fill);
+                        }
+                        let glyph = Rect::from_center_size(
+                            rect.left_center() + egui::vec2(18., 0.),
+                            egui::vec2(26., 26.),
+                        );
+                        paint_sheen_glyph(ui.painter(), glyph, level);
+                        ui.painter().text(
+                            rect.left_center() + egui::vec2(38., 0.),
+                            egui::Align2::LEFT_CENTER,
+                            level.label(),
+                            egui::FontId::proportional(14.),
+                            if selected {
+                                studio_style::TEAL
+                            } else {
+                                studio_style::TEXT
+                            },
+                        );
+                        let values = level.render_values();
+                        ui.painter().text(
+                            rect.right_center() - egui::vec2(8., 0.),
+                            egui::Align2::RIGHT_CENTER,
+                            format!(
+                                "{:.0}% · {:.2}",
+                                values.reflection_strength * 100.,
+                                values.roughness
+                            ),
+                            egui::FontId::proportional(10.),
+                            studio_style::MUTED,
+                        );
+                        if response.clicked() {
+                            choice = Some(level);
+                        }
+                    }
+                    if edited {
+                        ui.separator();
+                        if ui
+                            .add_sized(row, egui::Button::new("Reset to default"))
+                            .clicked()
+                        {
+                            reset = true;
+                        }
+                    }
+                });
+            });
+        let rect = area.response.rect;
+        self.overlay = Some(self.overlay.map_or(physical_rect(ctx, rect), |overlay| {
+            overlay.union(physical_rect(ctx, rect))
+        }));
+        if let Some(level) = choice {
+            self.apply_pigment_sheen(pigment, Some(level));
+            self.sheen_menu = None;
+        } else if reset {
+            self.apply_pigment_sheen(pigment, None);
+            self.sheen_menu = None;
+        } else {
+            let pressed_outside = ctx.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer
+                        .interact_pos()
+                        .is_some_and(|at| !rect.contains(at) && !anchor.contains(at))
+            });
+            if pressed_outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.sheen_menu = None;
+            }
+        }
+    }
+
     fn pigment_info_ui(&mut self, ctx: &egui::Context) {
         let Some(pigment) = self.selected_dossier else {
             return;
@@ -5321,47 +5472,6 @@ impl Studio {
                 ui.label(format!("Pigment code: {}", pigment.code));
                 ui.label(format!("Opacity: {}", pigment.opacity));
                 ui.colored_label(Color32::from_rgb(230, 190, 100), pigment.price_tier);
-                ui.separator();
-                ui.strong("Estimated sheen");
-                ui.label("Starting estimate only; not measured paint data.");
-                ui.weak("Sheen travels with loaded paint. Changes apply to future dips.");
-                let current = self.pigment_sheen.level(pigment);
-                let mut selected = current;
-                egui::ComboBox::from_id_salt(("pigment sheen", pigment.id))
-                    .selected_text(current.label())
-                    .show_ui(ui, |ui| {
-                        for level in cabinet::SheenCategory::ALL {
-                            ui.selectable_value(&mut selected, level, level.label());
-                        }
-                    });
-                let render_values = current.render_values();
-                ui.small(format!(
-                    "Lighting inputs · reflection {:.0}% · roughness {:.2}",
-                    render_values.reflection_strength * 100.0,
-                    render_values.roughness
-                ));
-                if selected != current {
-                    self.pigment_sheen.set(pigment, selected);
-                    self.update_rack_sheen(pigment);
-                    if let Err(error) = self.pigment_sheen.save() {
-                        self.workbench_status = format!("Could not save pigment sheen: {error}");
-                    }
-                }
-                if self.pigment_sheen.is_overridden(pigment) {
-                    ui.horizontal(|ui| {
-                        ui.weak("Edited estimate");
-                        if ui.small_button("Reset estimate").clicked() {
-                            self.pigment_sheen.reset(pigment);
-                            self.update_rack_sheen(pigment);
-                            if let Err(error) = self.pigment_sheen.save() {
-                                self.workbench_status =
-                                    format!("Could not save pigment sheen: {error}");
-                            }
-                        }
-                    });
-                } else {
-                    ui.weak("Catalog estimate · low confidence");
-                }
                 ui.separator();
                 ui.label(pigment.lore);
             });
@@ -5986,6 +6096,44 @@ fn workbench_width(available_width: f32) -> f32 {
         (available_width * 0.44).clamp(515., 610.)
     } else {
         (available_width * 0.37).clamp(235., 365.)
+    }
+}
+
+/// Draws a small sphere whose highlight grows with the gloss level.
+fn paint_sheen_glyph(painter: &egui::Painter, rect: Rect, level: cabinet::SheenCategory) {
+    let index = cabinet::SheenCategory::ALL
+        .iter()
+        .position(|&l| l == level)
+        .unwrap_or(0) as f32;
+    let center = rect.center();
+    let radius = rect.width().min(rect.height()) * 0.36;
+    painter.circle_filled(center, radius, Color32::from_rgb(52, 56, 62));
+    painter.circle_stroke(center, radius, egui::Stroke::new(1., studio_style::BRONZE));
+    let spot = center + egui::vec2(-radius * 0.34, -radius * 0.34);
+    let alpha = (70. + index * 36.) as u8;
+    painter.circle_filled(spot, 0.9 + index * 0.75, Color32::from_white_alpha(alpha));
+}
+
+fn paint_sheen_chip(
+    ui: &egui::Ui,
+    rect: Rect,
+    level: cabinet::SheenCategory,
+    edited: bool,
+    active: bool,
+) {
+    let fill = if active {
+        studio_style::TEAL_FILL
+    } else {
+        ui.visuals().widgets.inactive.weak_bg_fill
+    };
+    ui.painter().rect_filled(rect.shrink(1.), 5., fill);
+    paint_sheen_glyph(ui.painter(), rect, level);
+    if edited {
+        ui.painter().circle_filled(
+            rect.right_top() + egui::vec2(-6., 6.),
+            2.5,
+            studio_style::TEAL,
+        );
     }
 }
 
