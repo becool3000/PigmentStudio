@@ -6136,3 +6136,165 @@ fn dx12_headless_render_writes_sixteen_bit_png_and_batch_validates_depth() {
     let error = recording::render_batch(&manifest).unwrap_err();
     assert!(error.contains("bit_depth"), "{error}");
 }
+
+fn material_map_rig() -> Rig {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting = gpu::Lighting {
+        enabled: true,
+        impasto_depth: 0.,
+        canvas_weave: 0.,
+        light_angle_deg: 315.,
+        light_elevation_deg: 45.,
+        specular_sheen: 1.,
+    };
+    rig.paint.rack_sheen[0] = [0.8, 0.25];
+    rig.paint.rack_sheen[1] = [0.12, 0.78];
+    let mut commands = vec![
+        Command::EquipRack(0, [0., 0., 0., 0., 0., 0., 0., 1.]),
+        Command::EquipRack(1, [0., 0., 0., 0., 0., 0., 0., 1.]),
+    ];
+    for (slot, x) in [(0, 36.), (1, 92.)] {
+        // Several loaded dabs build a thick puddle, so paint coverage reaches 100%.
+        for _ in 0..4 {
+            commands.push(Command::Service(Brush::Round, BrushService::DipRack(slot)));
+            commands.push(Command::Dab(Dab::new(
+                egui::pos2(x, 64.),
+                34.,
+                1.,
+                Surface::Canvas,
+                Brush::Round,
+                0.,
+            )));
+        }
+        commands.push(Command::Service(Brush::Round, BrushService::Wipe(0.)));
+    }
+    rig.canvas(&commands);
+    rig
+}
+
+fn sample16(pixels: &[u16], x: usize, y: usize) -> f32 {
+    f32::from(pixels[(y * 128 + x) * 4]) / 65535.0
+}
+
+#[test]
+fn dx12_roughness_and_specular_maps_report_the_loaded_paint_material() {
+    let mut rig = material_map_rig();
+    let rough = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Roughness)
+        .unwrap();
+    let spec = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Specular)
+        .unwrap();
+    let near = |value: f32, expected: f32, what: &str| {
+        assert!(
+            (value - expected).abs() < 0.02,
+            "{what}: expected {expected}, got {value}"
+        );
+    };
+    near(sample16(&rough, 36, 64), 0.25, "gloss roughness");
+    near(sample16(&spec, 36, 64), 0.8, "gloss specular");
+    near(sample16(&rough, 92, 64), 0.78, "matte roughness");
+    near(sample16(&spec, 92, 64), 0.12, "matte specular");
+    near(sample16(&rough, 4, 4), 0.85, "bare ground roughness");
+    near(sample16(&spec, 4, 4), 0.0, "bare ground specular");
+    // Output is opaque and uses one gray value in every color channel.
+    assert!(rough
+        .chunks_exact(4)
+        .all(|p| p[3] == 65535 && p[0] == p[1] && p[1] == p[2]));
+    assert!(spec
+        .chunks_exact(4)
+        .all(|p| p[3] == 65535 && p[0] == p[1] && p[1] == p[2]));
+
+    // The maps are linear data, so they carry no sRGB chunk and match the 8-bit export.
+    assert!(!gpu::ExportKind::Roughness.is_srgb() && !gpu::ExportKind::Specular.is_srgb());
+    let narrow = rig.export(gpu::ExportKind::Roughness);
+    let worst = rough
+        .iter()
+        .zip(&narrow)
+        .map(|(&w, &n)| (f32::from(w) / 257.0 - f32::from(n)).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(worst <= 1.01, "8-bit roughness must agree, worst {worst}");
+
+    // Neural gloss may only nudge the material inside its documented bounds.
+    rig.paint.neural_gloss = true;
+    let neural_rough = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Roughness)
+        .unwrap();
+    let neural_spec = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Specular)
+        .unwrap();
+    for (x, y) in [(36, 64), (92, 64)] {
+        let rough_shift = (sample16(&neural_rough, x, y) - sample16(&rough, x, y)).abs();
+        assert!(
+            rough_shift <= 0.04 * 4.0 + 0.01,
+            "roughness shift {rough_shift}"
+        );
+        let ratio = sample16(&neural_spec, x, y) / sample16(&spec, x, y);
+        assert!((0.84..=1.06).contains(&ratio), "specular ratio {ratio}");
+    }
+    assert_eq!(sample16(&neural_rough, 4, 4), sample16(&rough, 4, 4));
+}
+
+#[test]
+fn dx12_albedo_is_unlit_and_ignores_lighting_and_tilt() {
+    let mut rig = material_map_rig();
+    rig.paint.lighting.impasto_depth = 0.8;
+    rig.paint.lighting.canvas_weave = 0.5;
+    rig.paint.canvas_tilt = egui::vec2(15., 0.);
+    let lit_color = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Color)
+        .unwrap();
+    let albedo = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Albedo)
+        .unwrap();
+    assert_ne!(
+        lit_color, albedo,
+        "studio lighting must not leak into albedo"
+    );
+
+    rig.paint.lighting.enabled = false;
+    rig.paint.canvas_tilt = egui::Vec2::ZERO;
+    let unlit_color = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Color)
+        .unwrap();
+    assert_eq!(
+        albedo, unlit_color,
+        "albedo must equal the color pass with lighting off"
+    );
+    assert!(albedo.chunks_exact(4).all(|p| p[3] == 65535));
+    assert!(gpu::ExportKind::Albedo.is_srgb());
+
+    // Re-enabling the light must not change what albedo reports.
+    rig.paint.lighting.enabled = true;
+    let again = rig
+        .paint
+        .readback_rgba16(&rig.device, &rig.queue, gpu::ExportKind::Albedo)
+        .unwrap();
+    assert_eq!(albedo, again);
+
+    // Asking for albedo must not disturb the live display texture either.
+    // A non-color export ends with a full-canvas display pass, which refreshes the live
+    // texture. Take the baseline after that so only the albedo export can change it.
+    let _ = rig.export(gpu::ExportKind::Roughness);
+    let before = rig.canvas(&[]);
+    let _ = rig.export(gpu::ExportKind::Albedo);
+    assert_eq!(rig.canvas(&[]), before);
+
+    let modes = recording::parse_export_modes("albedo,roughness,specular").unwrap();
+    assert_eq!(
+        modes
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["albedo", "roughness", "specular"]
+    );
+    assert!(recording::parse_export_mode("metallic").is_err());
+}

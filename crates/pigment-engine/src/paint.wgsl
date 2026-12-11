@@ -927,6 +927,37 @@ fn studio_environment(ray: vec3<f32>, roughness: f32) -> vec3<f32> {
     return mix(room_level(uv, lower), room_level(uv, min(lower+1u, 5u)), fract(lod));
 }
 
+struct SurfaceMaterial {
+    strength: f32,
+    roughness: f32,
+    normal: vec3<f32>,
+}
+
+// Bare primed ground reads as a matte surface in exported roughness maps.
+const GROUND_ROUGHNESS: f32 = 0.85;
+
+// Reflection material of the painted surface at a pixel: the stored paint strength and
+// roughness (with the optional bounded neural adjustment) and the filtered reflection
+// normal. Lighting and the exported roughness and specular maps share this so they agree.
+fn surface_material(pixel: vec2<u32>, wet_paint: Pigments, dry_paint: Pigments,
+                    impasto_scale: f32, weave_scale: f32, wrap: bool, neural: bool) -> SurfaceMaterial {
+    let total_amt = amount(wet_paint) + amount(dry_paint);
+    let material = sheen_profile(add(wet_paint, dry_paint));
+    let reflection_N = compute_surface_normal(pixel, impasto_scale,
+        weave_scale * (1.0 - smoothstep(0.025, 0.22, total_amt)), wrap, false);
+    var roughness = clamp(material.y, 0.12, 1.0);
+    var strength = material.x;
+    if (neural && total_amt > 0.002) {
+        let predicted = neural_gloss(total_amt, 0.0, reflection_N.z);
+        if (all(abs(predicted) <= vec2<f32>(4.0))) {
+            // Bounded research adjustment around the stored material.
+            roughness = clamp(roughness - 0.04 * predicted.y, 0.12, 1.0);
+            strength *= clamp(0.9 + 0.1 * predicted.x, 0.85, 1.05);
+        }
+    }
+    return SurfaceMaterial(strength, roughness, reflection_N);
+}
+
 @compute @workgroup_size(8, 8)
 fn display(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id.xy >= dab.bounds.zw)) { return; }
@@ -950,6 +981,19 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
         let N = compute_surface_normal(pixel, dab.brush.x, dab.brush.y, wrap, smooth_h);
         let n_out = select(N, vec3<f32>(N.x, -N.y, N.z), gl_normals);
         textureStore(output, vec2<i32>(pixel), vec4<f32>(n_out * 0.5 + vec3<f32>(0.5), 1.0));
+        return;
+    }
+    if (export_mode == 4u || export_mode == 5u) {
+        // Roughness (4) and specular intensity (5) maps, weighted by paint coverage the
+        // same way the lighting is, so thin paint fades toward the bare ground.
+        let dry_paint = dry_canvas[cat];
+        let coverage = min((amount(wet_paint) + amount(dry_paint)) * 1.5, 1.0);
+        let surface = surface_material(pixel, wet_paint, dry_paint, dab.brush.x, dab.brush.y,
+            wrap, (dab.mode.w & 16u) != 0u);
+        let roughness_map = mix(GROUND_ROUGHNESS, surface.roughness, coverage);
+        let specular_map = surface.strength * coverage;
+        let value = clamp(select(specular_map, roughness_map, export_mode == 4u), 0.0, 1.0);
+        textureStore(output, vec2<i32>(pixel), vec4<f32>(vec3<f32>(value), 1.0));
         return;
     }
 
@@ -981,20 +1025,12 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
 
             let dry_paint = dry_canvas[cat];
             let total_amt = amount(wet_paint) + amount(dry_paint);
-            let material = sheen_profile(add(wet_paint, dry_paint));
             let coverage = min(total_amt * 1.5, 1.0);
-            let reflection_N = compute_surface_normal(pixel, impasto_scale,
-                weave_scale * (1.0 - smoothstep(0.025, 0.22, total_amt)), wrap, false);
-            var roughness = clamp(material.y, 0.12, 1.0);
-            var strength = material.x;
-            if ((dab.mode.w & 16u) != 0u && total_amt > 0.002) {
-                let predicted = neural_gloss(total_amt, 0.0, reflection_N.z);
-                if (all(abs(predicted) <= vec2<f32>(4.0))) {
-                    // Bounded research adjustment around the stored material.
-                    roughness = clamp(roughness - 0.04 * predicted.y, 0.12, 1.0);
-                    strength *= clamp(0.9 + 0.1 * predicted.x, 0.85, 1.05);
-                }
-            }
+            let surface = surface_material(pixel, wet_paint, dry_paint, impasto_scale, weave_scale,
+                wrap, (dab.mode.w & 16u) != 0u);
+            let reflection_N = surface.normal;
+            let roughness = surface.roughness;
+            let strength = surface.strength;
             let H = normalize(L + V);
             let F0 = 0.04;
             let fresnel = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);

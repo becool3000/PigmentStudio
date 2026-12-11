@@ -787,6 +787,9 @@ fn export_mode_name(mode: ExportKind) -> &'static str {
         ExportKind::Transparent => "transparent",
         ExportKind::Height => "height",
         ExportKind::Normal => "normal",
+        ExportKind::Albedo => "albedo",
+        ExportKind::Roughness => "roughness",
+        ExportKind::Specular => "specular",
     }
 }
 
@@ -1044,8 +1047,11 @@ pub fn parse_export_mode(mode_str: &str) -> Result<ExportKind, String> {
         "transparent" => Ok(ExportKind::Transparent),
         "height" => Ok(ExportKind::Height),
         "normal" => Ok(ExportKind::Normal),
+        "albedo" => Ok(ExportKind::Albedo),
+        "roughness" => Ok(ExportKind::Roughness),
+        "specular" => Ok(ExportKind::Specular),
         other => Err(format!(
-            "Unknown mode '{other}'. Expected color, transparent, height, or normal."
+            "Unknown mode '{other}'. Expected color, transparent, height, normal, albedo, roughness, or specular."
         )),
     }
 }

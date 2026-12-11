@@ -666,19 +666,28 @@ pub enum ExportKind {
     Transparent,
     Height,
     Normal,
+    /// Unlit paint color on the ground, with no studio light, relief or reflections.
+    Albedo,
+    /// Perceptual roughness of the paint surface (linear, grayscale).
+    Roughness,
+    /// Reflection strength weighted by paint coverage (linear, grayscale).
+    Specular,
 }
 
 impl ExportKind {
     pub fn is_srgb(self) -> bool {
-        matches!(self, Self::Color | Self::Transparent)
+        matches!(self, Self::Color | Self::Transparent | Self::Albedo)
     }
 
     pub fn shader_mode(self) -> u32 {
         match self {
-            Self::Color => 0,
+            // Albedo is the plain color pass with lighting switched off on the CPU side.
+            Self::Color | Self::Albedo => 0,
             Self::Transparent => 1,
             Self::Height => 2,
             Self::Normal => 3,
+            Self::Roughness => 4,
+            Self::Specular => 5,
         }
     }
 }
@@ -2109,6 +2118,18 @@ impl PaintGpu {
         dab.axis = [light_dir[0], light_dir[1], light_dir[2], ref_alpha];
     }
 
+    /// Display-pass inputs for exporting `kind` with the session's current settings.
+    fn export_dab(&self, kind: ExportKind) -> Dab {
+        let mut dab = Dab::operation(self.dims.canvas_bounds(), 1);
+        self.configure_display_dab(&mut dab, true, kind.shader_mode());
+        if kind == ExportKind::Albedo {
+            // Surface color only: no relief shading, reflections or reference image.
+            dab.mode[1] = 0;
+            dab.axis[3] = 0.0;
+        }
+        dab
+    }
+
     pub fn readback_kind(
         &self,
         device: &wgpu::Device,
@@ -2119,13 +2140,8 @@ impl PaintGpu {
         if kind == ExportKind::Color {
             return self.readback(device, encoder);
         }
-        let make_dab = |export_mode| {
-            let mut dab = Dab::operation(self.dims.canvas_bounds(), 1);
-            self.configure_display_dab(&mut dab, true, export_mode);
-            dab
-        };
-        let export_dab = make_dab(kind.shader_mode());
-        let restore_dab = make_dab(0);
+        let export_dab = self.export_dab(kind);
+        let restore_dab = self.export_dab(ExportKind::Color);
         let offset0 = (self.stride * MAX_COMMANDS) as u64;
         let offset1 = (self.stride * (MAX_COMMANDS + 1)) as u64;
         queue.write_buffer(&self.uniforms, offset0, bytemuck::bytes_of(&export_dab));
@@ -2328,8 +2344,7 @@ impl PaintGpu {
                 entry(11, paint_step.as_entire_binding()),
             ],
         });
-        let mut dab = Dab::operation(self.dims.canvas_bounds(), 1);
-        self.configure_display_dab(&mut dab, true, kind.shader_mode());
+        let dab = self.export_dab(kind);
         let offset = (self.stride * MAX_COMMANDS) as u64;
         queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&dab));
 

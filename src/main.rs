@@ -129,7 +129,7 @@ fn main() -> std::process::ExitCode {
 
     if let Some(pos) = args.iter().position(|arg| arg == "--render") {
         let Some(rec_path) = args.get(pos + 1).map(PathBuf::from) else {
-            eprintln!("Usage: --render <recording.json> --out <output.png> [--mode color|transparent|height|normal] [--underlayer <img.png>] [--bit-depth 8|16]");
+            eprintln!("Usage: --render <recording.json> --out <output.png> [--mode color|transparent|height|normal|albedo|roughness|specular] [--underlayer <img.png>] [--bit-depth 8|16]");
             return std::process::ExitCode::FAILURE;
         };
         let out_path = args

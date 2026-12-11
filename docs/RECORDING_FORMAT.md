@@ -55,7 +55,14 @@ Add `--json` to list or describe for versioned, machine-readable output. Workflo
 ```powershell
 pigment-studio-ink.exe --render strokes.json --out out_{mode}.png --mode color,height,normal --normal-convention gl --smooth-height --underlayer render_pass.png
 ```
-* `--mode`: One or more comma-separated modes: `color` (default), `transparent`, `height`, `normal`. When multiple modes are passed, `{mode}` in `--out` is replaced (or `_{mode}` is appended before `.png`).
+* `--mode`: One or more comma-separated modes. When multiple modes are passed, `{mode}` in `--out` is replaced (or `_{mode}` is appended before `.png`).
+  * `color` (default): the lit render, including studio light, relief and reflections. Use it as the baked preview.
+  * `transparent`: paint color with coverage alpha, for decals.
+  * `albedo`: unlit paint color on the ground (sRGB, opaque). It ignores the studio light, relief, canvas tilt and any reference image.
+  * `height` and `normal`: relief maps; see the options below.
+  * `roughness`: perceptual roughness (0 to 1, linear grayscale). Paint shows its stored roughness, and bare ground reads `0.85`. Thin paint fades toward the ground using the same coverage weighting as the lighting.
+  * `specular`: reflection strength times paint coverage (0 to 1, linear grayscale), so bare ground is `0`. The global `specular_sheen` gain is not applied.
+  * `roughness` and `specular` include the neural gloss adjustment when the recording enables it, so they match the lit render.
 * `--normal-convention`: `dx` (default, DirectX Y-down) or `gl` (OpenGL Y-up, for Godot/Blender/Unity URP).
 * `--smooth-height`: Smooths the ~3.2 px deposit tooth grid in `height` and `normal` exports.
 * `--bit-depth`: `8` (default) or `16`. A 16-bit PNG holds full-precision samples, which keeps smooth height and normal gradients from banding. Every mode supports it. Some importers quantize 16-bit PNG to 8 bits, so check the target engine. The same option is `bit_depth` in `render` requests and batch jobs; any other value is rejected.
