@@ -57,7 +57,15 @@
         "canvas_weave": { "type": "number", "minimum": 0, "maximum": 1 },
         "specular_sheen": { "type": "number", "minimum": 0, "maximum": 2 },
         "light_angle_deg": { "type": "number", "minimum": 0, "maximum": 360 },
-        "light_elevation_deg": { "type": "number", "minimum": 5, "maximum": 89 }
+        "light_elevation_deg": { "type": "number", "minimum": 5, "maximum": 89 },
+        "neural_gloss": { "type": "boolean", "default": false, "description": "Use the neural gloss adjustment. Absent means off, so older recordings replay unchanged. The desktop writes this explicitly." },
+        "canvas_tilt_deg": {
+          "type": "array",
+          "items": { "type": "number", "minimum": -45, "maximum": 45 },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Canvas preview tilt [x, y] in degrees. Absent means flat."
+        }
       }
     },
     "PaintMaterial": {

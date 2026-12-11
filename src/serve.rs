@@ -1,4 +1,4 @@
-use crate::gpu::{self, CanvasDims, Command, ExportKind, Lighting, PaintGpu, MAX_COMMANDS};
+use crate::gpu::{self, CanvasDims, Command, ExportKind, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
     compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
     render_modes_on_gpu, save_live_project, BrushKind, RecordedEvent, Recording, ServiceAction,
@@ -222,15 +222,10 @@ impl ServeSession {
             _ => gpu::CanvasDims::default(),
         };
         self.paint.resize_canvas(dims);
-        self.paint.lighting = self
-            .recording
-            .lighting
-            .clone()
-            .map(Into::into)
-            .unwrap_or(Lighting {
-                enabled: false,
-                ..Default::default()
-            });
+        crate::recording::apply_recording_lighting(
+            &mut self.paint,
+            self.recording.lighting.as_ref(),
+        );
         self.tile_state = self.recording.tile.unwrap_or(false);
         self.paint.tile = self.tile_state;
 

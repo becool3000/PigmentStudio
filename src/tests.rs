@@ -5866,3 +5866,77 @@ fn dx12_sparse_undo_restores_overlapping_and_wrapped_strokes() {
         assert!(!rig.paint.can_undo());
     }
 }
+
+#[test]
+fn recording_lighting_render_state_is_optional_and_round_trips() {
+    use crate::recording::LightingConfig;
+    let legacy: LightingConfig = serde_json::from_str(
+        r#"{"enabled":true,"impasto_depth":0.15,"canvas_weave":0.1,"specular_sheen":1.0,"light_angle_deg":315.0,"light_elevation_deg":45.0}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy.neural_gloss, None);
+    assert_eq!(legacy.canvas_tilt_deg, None);
+    let text = serde_json::to_string(&legacy).unwrap();
+    assert!(!text.contains("neural_gloss") && !text.contains("canvas_tilt_deg"));
+
+    let explicit: LightingConfig = serde_json::from_str(
+        r#"{"enabled":true,"impasto_depth":0.15,"canvas_weave":0.1,"specular_sheen":1.0,"light_angle_deg":315.0,"light_elevation_deg":45.0,"neural_gloss":true,"canvas_tilt_deg":[15.0,-7.5]}"#,
+    )
+    .unwrap();
+    assert_eq!(explicit.neural_gloss, Some(true));
+    assert_eq!(explicit.canvas_tilt_deg, Some([15.0, -7.5]));
+    let again: LightingConfig =
+        serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+    assert_eq!(again.canvas_tilt_deg, Some([15.0, -7.5]));
+}
+
+#[test]
+fn dx12_headless_replay_matches_desktop_gloss_and_tilt_and_resets_between_runs() {
+    let mut rig = Rig::new();
+    let mut render = |lighting_extra: &str| {
+        let text = format!(
+            r#"{{"format":"pigment-studio-recording-v3","canvas_width":128,"canvas_height":128,
+"lighting":{{"enabled":true,"impasto_depth":0.15,"canvas_weave":0.1,"specular_sheen":1.0,"light_angle_deg":315.0,"light_elevation_deg":45.0{lighting_extra}}},
+"events":[
+{{"type":"equip_rack","slot":7,"recipe":[0,0,0,0,0,0,0,1]}},
+{{"type":"service","brush":"round","action":{{"kind":"dip_rack","slot":7}},"material":"high_gloss"}},
+{{"type":"service","brush":"round","action":{{"kind":"dip_rack","slot":7}},"material":"high_gloss"}},
+{{"type":"stroke","surface":"canvas","brush":"round","diameter":60,"angle_deg":0,"tile":false,"samples":[{{"x":64,"y":64,"pressure":1.0,"timestamp_ms":0}}]}}
+]}}"#
+        );
+        let recording = Recording::parse(&text).unwrap();
+        recording::replay_on_gpu(
+            &rig.device,
+            &rig.queue,
+            &mut rig.paint,
+            &recording,
+            None,
+            None,
+        )
+        .unwrap();
+        rig.canvas(&[])
+    };
+    let absent = render("");
+    let explicit_off = render(r#","neural_gloss":false,"canvas_tilt_deg":[0.0,0.0]"#);
+    assert_eq!(
+        absent, explicit_off,
+        "missing fields must mean conventional and flat"
+    );
+
+    let tilted_conventional = render(r#","neural_gloss":false,"canvas_tilt_deg":[15.0,0.0]"#);
+    let tilted_neural = render(r#","neural_gloss":true,"canvas_tilt_deg":[15.0,0.0]"#);
+    assert_ne!(
+        absent, tilted_conventional,
+        "tilt must reach the headless render"
+    );
+    assert_ne!(
+        tilted_conventional, tilted_neural,
+        "neural gloss must reach the headless render"
+    );
+
+    let after = render("");
+    assert_eq!(
+        absent, after,
+        "a later recording must not inherit neural or tilt state"
+    );
+}

@@ -172,6 +172,10 @@ For your own comparison, use the bundled manifest as a template. Its format is `
 
 Each pass replays the full base recording with the same canvas dimensions, lighting, and wet paint before adding its candidate events. Write candidate events using the v3 recording fields. Paths inside the base recording resolve relative to the base file. Cropping happens after painting, so paint outside the crop still participates in pickup and transfer. The command writes sRGB PNGs and leaves the input files intact. If an export fails partway through, earlier PNGs remain in the output directory.
 
+## Lighting render state
+
+The optional `lighting` block sets the studio light for color renders. Besides the light, it can carry `neural_gloss` (boolean) and `canvas_tilt_deg` (`[x, y]` degrees). Headless renders, `--serve` and batch jobs apply both and reset them for every recording, so one job never inherits another's state. When a field is absent it means conventional gloss and a flat canvas, which keeps older recordings pixel-identical. Recordings saved from the desktop write both fields explicitly, so a headless render matches what the workbench showed. The desktop starts with neural gloss on, so an agent that wants the same look must set `"neural_gloss": true` itself.
+
 ## Tube Indices (`load` / `dip` `tube: 0..7`)
 
 | `tube` | Pigment | Code | Role |

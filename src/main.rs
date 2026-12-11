@@ -2448,7 +2448,10 @@ impl Studio {
             .save_file()
         {
             let mut rec = self.recording.clone();
-            rec.lighting = Some(self.workbench.lighting.into());
+            rec.lighting = Some(
+                recording::LightingConfig::from(self.workbench.lighting)
+                    .with_render_state(&self.paint),
+            );
             rec.tile = Some(self.paint.tile);
             match serde_json::to_string_pretty(&rec)
                 .map_err(|e| e.to_string())

@@ -343,6 +343,41 @@ pub struct LightingConfig {
     pub specular_sheen: f32,
     pub light_angle_deg: f32,
     pub light_elevation_deg: f32,
+    /// Neural gloss adjustment. Absent means off so older recordings replay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neural_gloss: Option<bool>,
+    /// Canvas preview tilt in degrees as `[x, y]`. Absent means flat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas_tilt_deg: Option<[f32; 2]>,
+}
+
+impl LightingConfig {
+    /// Records the render state that lives on the GPU session rather than in `Lighting`.
+    pub fn with_render_state(mut self, paint: &PaintGpu) -> Self {
+        self.neural_gloss = Some(paint.neural_gloss);
+        self.canvas_tilt_deg = Some([paint.canvas_tilt.x, paint.canvas_tilt.y]);
+        self
+    }
+}
+
+/// Applies a recording's lighting to a GPU session, resetting every field it controls.
+/// A missing config means lighting off, conventional gloss and a flat canvas.
+pub fn apply_recording_lighting(paint: &mut PaintGpu, config: Option<&LightingConfig>) {
+    paint.lighting = config.cloned().map(Into::into).unwrap_or(Lighting {
+        enabled: false,
+        ..Default::default()
+    });
+    paint.neural_gloss = config.and_then(|c| c.neural_gloss).unwrap_or(false);
+    let [x, y] = config.and_then(|c| c.canvas_tilt_deg).unwrap_or([0.0; 2]);
+    // The desktop pad stops at 45 degrees; keep hand-written values inside the same range.
+    let limit = |v: f32| {
+        if v.is_finite() {
+            v.clamp(-45.0, 45.0)
+        } else {
+            0.0
+        }
+    };
+    paint.canvas_tilt = egui::vec2(limit(x), limit(y));
 }
 
 impl From<Lighting> for LightingConfig {
@@ -354,6 +389,8 @@ impl From<Lighting> for LightingConfig {
             specular_sheen: l.specular_sheen,
             light_angle_deg: l.light_angle_deg,
             light_elevation_deg: l.light_elevation_deg,
+            neural_gloss: None,
+            canvas_tilt_deg: None,
         }
     }
 }
@@ -844,14 +881,7 @@ pub(crate) fn replay_on_gpu(
         _ => gpu::CanvasDims::default(),
     };
     paint.resize_canvas(dims);
-    paint.lighting = recording
-        .lighting
-        .clone()
-        .map(Into::into)
-        .unwrap_or(Lighting {
-            enabled: false,
-            ..Default::default()
-        });
+    apply_recording_lighting(paint, recording.lighting.as_ref());
     paint.tile = recording.tile.unwrap_or(false);
 
     let mut commands = vec![Command::Initialize];
