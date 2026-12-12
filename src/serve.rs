@@ -117,6 +117,14 @@ pub enum ServeRequest {
         x: u32,
         y: u32,
     },
+    TiltSweep {
+        out_dir: PathBuf,
+        angles_deg: Vec<[f32; 2]>,
+        #[serde(default)]
+        region: Option<CaptureRegion>,
+        #[serde(default)]
+        max_edge: Option<u32>,
+    },
     Capture {
         out: PathBuf,
         #[serde(default)]
@@ -478,6 +486,64 @@ impl ServeSession {
         write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels)
     }
 
+    fn tilt_sweep(
+        &mut self,
+        out_dir: &Path,
+        angles: &[[f32; 2]],
+        region: Option<CaptureRegion>,
+        max_edge: Option<u32>,
+    ) -> Result<serde_json::Value, String> {
+        if !(1..=16).contains(&angles.len())
+            || angles
+                .iter()
+                .flatten()
+                .any(|angle| !(-45.0..=45.0).contains(angle))
+        {
+            return Err("Provide 1–16 [yaw, pitch] pairs in degrees, each within ±45.".into());
+        }
+        let canvas = self.paint.dims;
+        let surface = CaptureSurface::Canvas;
+        let bounds = capture_bounds(canvas, Path::new("view.png"), surface, region, max_edge)?;
+        let mut views = Vec::with_capacity(angles.len());
+        for (index, &[yaw, pitch]) in angles.iter().enumerate() {
+            let tilt = egui::vec2(yaw, pitch);
+            let lit =
+                self.paint
+                    .readback_tilt_view(&self.device, &self.queue, bounds, tilt, false)?;
+            let reflection =
+                self.paint
+                    .readback_tilt_view(&self.device, &self.queue, bounds, tilt, true)?;
+            let (sum, peak) =
+                reflection
+                    .chunks_exact(4)
+                    .fold((0.0_f64, 0.0_f64), |(sum, peak), px| {
+                        let luma = 0.2126 * f64::from(px[0])
+                            + 0.7152 * f64::from(px[1])
+                            + 0.0722 * f64::from(px[2]);
+                        (sum + luma, peak.max(luma))
+                    });
+            let lit_out = out_dir.join(format!("view-{index:02}-lit.png"));
+            let reflection_out = out_dir.join(format!("view-{index:02}-reflection.png"));
+            let lit = write_capture(&lit_out, surface, bounds, canvas, max_edge, lit)?;
+            let reflection = write_capture(
+                &reflection_out,
+                surface,
+                bounds,
+                canvas,
+                max_edge,
+                reflection,
+            )?;
+            views.push(serde_json::json!({
+                "tilt_deg": [yaw, pitch],
+                "lit": lit,
+                "reflection": reflection,
+                "mean_reflection_srgb_luma": sum / f64::from(bounds[2] * bounds[3]),
+                "peak_reflection_srgb_luma": peak,
+            }));
+        }
+        Ok(serde_json::json!({ "revision": self.revision, "bounds": bounds, "views": views }))
+    }
+
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
         // Reject semantic material errors before legacy operations advance the revision.
         match &req {
@@ -696,6 +762,12 @@ impl ServeSession {
                     "wet_total": wet_channels.iter().sum::<f32>()
                 }))
             }
+            ServeRequest::TiltSweep {
+                out_dir,
+                angles_deg,
+                region,
+                max_edge,
+            } => self.tilt_sweep(&out_dir, &angles_deg, region, max_edge),
             ServeRequest::Capture {
                 out,
                 surface,

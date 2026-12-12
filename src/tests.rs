@@ -6776,3 +6776,53 @@ fn dx12_layered_finish_tilt_sweep() {
         .write_image_data(&sheet)
         .unwrap();
 }
+
+#[test]
+fn dx12_agent_tilt_sweep_restores_canvas_and_revision() {
+    use serde_json::json;
+    let mut session = crate::serve::ServeSession::new().unwrap();
+    let mut send = |request| session.handle_request(serde_json::from_value(request).unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path();
+    let loaded = send(json!({"op":"load_recording","recording":{
+        "format":"pigment-studio-recording-v3","canvas_width":128,"canvas_height":128,
+        "lighting":{"enabled":false,"canvas_tilt_deg":[15,10],"impasto_depth":1,"canvas_weave":0.35,"specular_sheen":1,"light_angle_deg":315,"light_elevation_deg":45},
+        "events":[
+            {"type":"set_mix","brush":"round","recipe":[0,0,0,0,0,0,0,1],"material":"high_gloss"},
+            {"type":"stroke","brush":"round","surface":"canvas","diameter":40,"round_pressure":true,
+             "samples":[{"x":30,"y":64,"pressure":1},{"x":98,"y":64,"pressure":1,"timestamp_ms":40}]}
+        ]
+    }}));
+    assert!(loaded.ok, "{loaded:?}");
+    let region = json!({"x":32,"y":48,"width":64,"height":32});
+    let before = out.join("before.png");
+    assert!(send(json!({"op":"capture","out":before,"region":region})).ok);
+    let ping = send(json!({"op":"ping"})).data.unwrap();
+    let invalid =
+        send(json!({"op":"tilt_sweep","angles_deg":[[46,0]],"out_dir":out.join("invalid")}));
+    assert!(!invalid.ok && !out.join("invalid").exists());
+    let sweep = send(json!({"op":"tilt_sweep","out_dir":out.join("sweep"),
+        "angles_deg":[[-45,-45],[45,45],[-45,-45]],"region":region,"max_edge":32}));
+    assert!(sweep.ok, "{sweep:?}");
+    let sweep = sweep.data.unwrap();
+    assert_eq!(sweep["revision"], ping["revision"]);
+    assert_eq!(sweep["bounds"], json!([32, 48, 64, 32]));
+    let views = sweep["views"].as_array().unwrap();
+    assert_eq!(views.len(), 3);
+    assert_eq!(views[0]["reflection"]["width"], 32);
+    let mean = |i: usize| views[i]["mean_reflection_srgb_luma"].as_f64().unwrap();
+    assert_eq!(mean(0), mean(2));
+    assert!((mean(0) - mean(1)).abs() > 0.5);
+    for kind in ["lit", "reflection"] {
+        let read = |i: usize| std::fs::read(views[i][kind]["out"].as_str().unwrap()).unwrap();
+        assert_eq!(read(0), read(2));
+        assert_ne!(read(0), read(1));
+    }
+    let after = out.join("after.png");
+    assert!(send(json!({"op":"capture","out":after,"region":region})).ok);
+    assert_eq!(
+        std::fs::read(before).unwrap(),
+        std::fs::read(after).unwrap()
+    );
+    assert_eq!(send(json!({"op":"ping"})).data.unwrap(), ping);
+}

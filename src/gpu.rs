@@ -2428,6 +2428,47 @@ impl PaintGpu {
         Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, self.dims))
     }
 
+    pub fn readback_tilt_view(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bounds: [u32; 4],
+        tilt: egui::Vec2,
+        reflection_only: bool,
+    ) -> Result<Vec<u8>, String> {
+        let mut restore = Dab::operation(bounds, 1);
+        self.configure_display_dab(&mut restore, true, 0);
+        let saved = (
+            self.canvas_tilt,
+            self.reflection_only,
+            self.lighting.enabled,
+        );
+        self.canvas_tilt = tilt;
+        self.reflection_only = reflection_only;
+        self.lighting.enabled = true;
+        let mut view = Dab::operation(bounds, 1);
+        self.configure_display_dab(&mut view, true, 0);
+        (
+            self.canvas_tilt,
+            self.reflection_only,
+            self.lighting.enabled,
+        ) = saved;
+
+        let offset = (self.stride * MAX_COMMANDS) as u64;
+        let restore_offset = offset + self.stride as u64;
+        queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&view));
+        queue.write_buffer(&self.uniforms, restore_offset, bytemuck::bytes_of(&restore));
+        let [x, y, width, height] = bounds;
+        let dims = CanvasDims { width, height };
+        let groups = [width.div_ceil(8), height.div_ceil(8)];
+        let mut encoder = device.create_command_encoder(&Default::default());
+        self.dispatch(&mut encoder, &self.display, offset as u32, groups);
+        let buffer = self.readback_region(device, &mut encoder, x, y, dims);
+        self.dispatch(&mut encoder, &self.display, restore_offset as u32, groups);
+        queue.submit([encoder.finish()]);
+        Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, dims))
+    }
+
     pub fn readback_display_region(
         &self,
         device: &wgpu::Device,

@@ -94,6 +94,26 @@ TOOLS = [
         },
     },
     {
+        "type": "function", "name": "compare_canvas_reflections",
+        "description": "Render the same canvas at multiple angles and compare reflection brightness. Returns PNG paths and mean/peak reflection luma.",
+        "inputSchema": {
+            "type": "object", "additionalProperties": False, "required": ["angles_deg"],
+            "properties": {
+                "angles_deg": {"type": "array", "minItems": 1, "maxItems": 16, "items": {
+                    "type": "array", "minItems": 2, "maxItems": 2,
+                    "items": {"type": "number", "minimum": -45, "maximum": 45},
+                    "description": "Yaw and pitch in degrees.",
+                }},
+                "region": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["x", "y", "width", "height"],
+                    "properties": {key: {"type": "integer", "minimum": 0 if key in ("x", "y") else 1}
+                                   for key in ("x", "y", "width", "height")},
+                },
+            },
+        },
+    },
+    {
         "type": "function", "name": "capture_canvas",
         "description": "Capture a Studio canvas PNG. The host supplies it as an image in the follow-up review turn.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -104,6 +124,8 @@ TOOLS = [
 class Studio:
     def __init__(self, process, live=False):
         self.process = process
+        self.live = live
+        self.sweep_count = 0
         if not live:
             self.request("set_canvas_size", width=512, height=512)
         state = self.request("ping")
@@ -146,6 +168,10 @@ class Studio:
                                 expected_revision=self.revision, events=events)
             self.revision = data["revision"]
             self.painted = True
+        elif name == "compare_canvas_reflections" and not self.live:
+            self.sweep_count += 1
+            data = self.request("tilt_sweep", out_dir=f"tilt-sweep-{self.sweep_count:02}",
+                                max_edge=512, **args)
         elif name == "capture_canvas":
             data = self.request("capture", out="preview.png", max_edge=256)
             self.captured = self.painted
@@ -228,6 +254,7 @@ class CodexAdapter:
                 dict(tool, description=tool["description"].replace(
                     "512 x 512", f"{self.studio.size[0]} x {self.studio.size[1]}"))
                 for tool in TOOLS
+                if not self.studio.live or tool["name"] != "compare_canvas_reflections"
             ],
             "developerInstructions": (
                 "Use only the supplied Pigment Studio tools. Interpret the reference image if supplied, make one "

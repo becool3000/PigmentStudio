@@ -286,7 +286,7 @@ fn capabilities() -> Value {
                 "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
                 "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
-                "brush_state", "render", "texture_set", "set_canvas_size"
+                "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size"
             ],
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
@@ -307,6 +307,10 @@ fn capabilities() -> Value {
                     {"op": "capture", "surface": "palette", "out": "palette.png"},
                     {"op": "inspect_palette", "x": 100, "y": 80}
                 ]
+            },
+            "tilt_sweep": {
+                "example": {"op":"tilt_sweep","out_dir":"tilt-views","angles_deg":[[-45,0],[0,0],[45,0]],"max_edge":512},
+                "description": "Render the current canvas at 1–16 [yaw,pitch] angles within ±45 degrees. Returns lit and reflection-only PNGs and mean/peak reflection luma for each view."
             },
             "texture_set": {
                 "summary": "Write an engine-ready PBR texture set: 16-bit albedo, normal, height, specular and packed roughness files, a lit 8-bit preview and a manifest.",

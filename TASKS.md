@@ -334,3 +334,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Verify opaque gloss over matte and matte over gloss, thin glazes, dry conservation, specular map stability, and existing material mixing/replay on DX12.
 - Release 120 Hz neural-gloss benchmark: 2.62 ms p95, 1198 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.
 - [x] Verify all three layered finishes across nine tilt angles using the agent inspection fields and rendered frames. Wet mass transferred into the dry layer, and drying changed no tested lit or reflection channel by more than one 8-bit code value.
+
+## Agent reflection comparison
+
+- [x] Add a headless tilt sweep that exports aligned lit and reflection-only views and reports regional reflection luma for each angle.
+- [x] Verify on DX12 that repeated angles produce identical images, invalid angles create no output, and the sweep preserves the original canvas capture and session revision.
+- Release 120 Hz neural-gloss benchmark measured 9.59 ms p95 and presented 1180 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.

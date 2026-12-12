@@ -371,3 +371,17 @@ Presets are estimates shared with the catalog. Parsing resolves them immediately
 - `{"op":"inspect_custom_jars"}` lists each zero-based custom jar slot, its paint mass, and its current material.
 
 Each material has numeric `reflection_strength` and `roughness`. Empty samples return `null`. These queries leave the session revision and paint state intact.
+
+### Compare reflections across canvas tilt angles
+
+In a headless agent session, send:
+
+```json
+{"op":"tilt_sweep","out_dir":"tilt-views","angles_deg":[[-45,0],[0,0],[45,0]],"max_edge":512}
+```
+
+Supply 1 to 16 angle pairs in yaw, pitch order, each between -45 and 45 degrees. The optional `region` uses canvas pixel coordinates with `x`, `y`, `width`, and `height`. Each angle produces an indexed lit PNG and a reflection-only PNG. The images use canvas coordinates and the requested angle changes the lighting and reflections while keeping the image aligned across views.
+
+The response includes the source bounds, revision, angle, PNG paths, and mean and peak reflection sRGB luma (0–255). Measurements use the original region before PNG resizing and include every pixel in that region. Crop to the same painted area for a direct comparison. The sweep enables lighting for the captures and uses the session's other lighting settings. It restores the session view and leaves paint, revision, and undo history intact. Use a fresh output directory to keep prior sweeps.
+
+The standalone Codex painting adapter exposes this as `compare_canvas_reflections`. The live desktop attachment continues to support regular canvas capture.
