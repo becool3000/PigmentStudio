@@ -5,13 +5,25 @@ use std::path::Path;
 pub struct Appearance {
     lighting: Lighting,
     layers: Layers,
+    canvas_tilt: egui::Vec2,
+    neural_gloss: bool,
 }
 
 impl Appearance {
-    pub fn new(lighting: Lighting, mut layers: Layers) -> Self {
+    pub fn new(
+        lighting: Lighting,
+        mut layers: Layers,
+        canvas_tilt: egui::Vec2,
+        neural_gloss: bool,
+    ) -> Self {
         // Switching the active tool layer alone does not change the picture.
         layers.active = ActiveLayer::Paint;
-        Self { lighting, layers }
+        Self {
+            lighting,
+            layers,
+            canvas_tilt,
+            neural_gloss,
+        }
     }
 }
 
@@ -76,9 +88,19 @@ mod tests {
                 ..Lighting::default()
             },
             Layers::default(),
+            egui::Vec2::ZERO,
+            false,
         );
         assert!(document.is_dirty(changed_light));
         document.mark_saved(document.stamp(changed_light));
         assert!(!document.is_dirty(changed_light));
+        assert!(document.is_dirty(Appearance {
+            neural_gloss: true,
+            ..changed_light
+        }));
+        assert!(document.is_dirty(Appearance {
+            canvas_tilt: egui::vec2(5.0, 0.0),
+            ..changed_light
+        }));
     }
 }

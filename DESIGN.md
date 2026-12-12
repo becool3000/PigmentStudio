@@ -64,3 +64,5 @@ The renderer and material maps use the visible finish of the wet film over the c
 HTML exports bundle the visible canvas's albedo, OpenGL normal, roughness and specular maps with the offline browser renderer. The export snapshots the starting tilt and light direction. Browser reflections use a procedural studio environment and material maps, so the viewer can relight the panel independently of the Studio session.
 
 Animated GIF export uses the same surface shading as the canvas and fits the projected painting across the whole loop. The GPU samples at export size and restores the displayed output within the same submission. Projection, shared palette generation, and GIF encoding run on a worker after readback.
+
+Native project metadata stores the canvas tilt and Neural Gloss choice together with the lighting. Projects saved before those values were recorded open flat and use the desktop launch default for Neural Gloss.

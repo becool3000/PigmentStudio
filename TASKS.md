@@ -366,3 +366,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Route painting replacement and exit through a shared Save / Discard / Cancel prompt. Defer the action until a requested save succeeds.
 - [x] Display the project filename and unsaved marker in the title bar. Verify that an older completed save cannot clear later edits.
 - DX12 native project round trip passed. The 120 Hz benchmark measured 6.66 ms p95 with 1060 frames from 1200 samples. Windows dialog, tablet, and display scaling click-through checks remain pending.
+
+## Project view persistence
+
+- [x] Store tilt and Neural Gloss in native project lighting metadata, restore both on open, and mark view changes as unsaved.
+- [x] Verify pixel-identical DX12 native project round trips with Neural Gloss enabled and disabled. Older project metadata opens flat with the desktop launch default for Neural Gloss.
+- Headless lighting replay and unsaved marker tests passed. The 120 Hz benchmark measured 8.42 ms p95 with 1165 frames from 1200 samples. Hands-on tablet and display scaling checks remain pending.

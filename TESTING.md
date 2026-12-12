@@ -115,3 +115,7 @@ Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=
 ## Unsaved painting protection
 
 Check that opening a saved project shows its filename in the title bar. After painting, the title gains an asterisk. Try New Canvas, Apply & New Canvas, Open Project, Open Recent, a demo, File → Exit, and the window close button. Each should offer **Save**, **Discard**, and **Cancel**. Cancel keeps the title and painting. Canceling Save As or receiving a save error also keeps the painting. A completed save clears the asterisk for its saved revision and resumes the requested action. Save an untitled painting and verify its name changes only after a successful save.
+
+## Saved project view
+
+Run `cargo test --locked dx12_native_project_restores_tilt_and_neural_gloss -- --test-threads=1` to check pixel-identical native save and reopen with both Neural Gloss settings and nonzero tilt. In Studio, toggle Neural Gloss or tilt a saved project and verify the title gains an unsaved marker. Save, change the view again, then reopen through **File → Open Recent** and confirm the saved view returns.

@@ -532,7 +532,9 @@ impl ApplicationHandler for App {
             });
         match result {
             Ok(mut studio) => {
+                studio.default_neural_gloss = self.neural_gloss;
                 studio.paint.neural_gloss = self.neural_gloss;
+                studio.mark_document_clean();
                 match self.open.take() {
                     Some(StartupFile::Project(path, meta, bytes)) => {
                         let status = format!("Opened {}", path.display());
@@ -1167,6 +1169,7 @@ struct Studio {
     current_project: Option<PathBuf>,
     recent_paintings: recent_paintings::RecentPaintings,
     document: document::DocumentState,
+    default_neural_gloss: bool,
     title_dirty: Option<bool>,
     document_action: Option<DocumentAction>,
     action_after_save: Option<DocumentAction>,
@@ -1379,6 +1382,7 @@ impl Studio {
             current_project: None,
             recent_paintings: recent_paintings::RecentPaintings::load(),
             document: document::DocumentState::default(),
+            default_neural_gloss: true,
             title_dirty: None,
             document_action: None,
             action_after_save: None,
@@ -2493,8 +2497,9 @@ impl Studio {
         self.ink_selected = meta.ink_selected;
         self.charcoal_erase = meta.charcoal_erase;
         self.charcoal_size = meta.charcoal_size;
-        self.workbench.lighting = meta.lighting.into();
-        self.paint.lighting = self.workbench.lighting;
+        meta.lighting
+            .apply_to(&mut self.paint, self.default_neural_gloss);
+        self.workbench.lighting = self.paint.lighting;
         self.paint.layers = meta.layers.into();
         self.paint.tile = meta.tile;
         self.recording = meta.recording;
@@ -2565,7 +2570,12 @@ impl Studio {
     }
 
     fn document_appearance(&self) -> document::Appearance {
-        document::Appearance::new(self.workbench.lighting, self.paint.layers)
+        document::Appearance::new(
+            self.workbench.lighting,
+            self.paint.layers,
+            self.paint.canvas_tilt,
+            self.paint.neural_gloss,
+        )
     }
 
     fn document_is_dirty(&self) -> bool {
@@ -2711,7 +2721,8 @@ impl Studio {
             ink_selected: self.ink_selected,
             charcoal_erase: self.charcoal_erase,
             charcoal_size: self.charcoal_size,
-            lighting: self.workbench.lighting.into(),
+            lighting: recording::LightingConfig::from(self.workbench.lighting)
+                .with_render_state(&self.paint),
             layers: self.paint.layers.into(),
             tile: self.paint.tile,
             recording: self.recording.clone(),

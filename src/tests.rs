@@ -6971,3 +6971,54 @@ fn dx12_animated_gif_export() {
         assert!(differs, "the GIF should contain actual motion");
     }
 }
+
+#[test]
+fn dx12_native_project_restores_tilt_and_neural_gloss() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    rig.canvas(&[
+        Command::Initialize,
+        Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), [1.0, 0.16]),
+        mark(64., 64., Surface::Canvas, Brush::Round),
+    ]);
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    let folder = tempfile::tempdir().unwrap();
+    for (neural_gloss, tilt) in [
+        (true, egui::vec2(30., -18.)),
+        (false, egui::vec2(-25., 12.)),
+    ] {
+        rig.paint.neural_gloss = neural_gloss;
+        rig.paint.canvas_tilt = tilt;
+        let before = rig.canvas(std::slice::from_ref(&shade));
+        let path = folder.path().join("view.pigment");
+        recording::save_live_project(
+            &rig.device,
+            &rig.queue,
+            &rig.paint,
+            &Recording::default(),
+            &path,
+        )
+        .unwrap();
+        let (meta, paint) = project::read_project(&path).unwrap();
+        assert_eq!(meta.lighting.neural_gloss, Some(neural_gloss));
+        assert_eq!(meta.lighting.canvas_tilt_deg, Some([tilt.x, tilt.y]));
+
+        // Open while arbitrary view settings are active. Explicit saves override those settings and the default.
+        rig.paint.neural_gloss = !neural_gloss;
+        rig.paint.canvas_tilt = egui::Vec2::ZERO;
+        let changed = rig.canvas(std::slice::from_ref(&shade));
+        assert_ne!(changed, before);
+        meta.lighting.apply_to(&mut rig.paint, !neural_gloss);
+        assert_eq!(rig.paint.neural_gloss, neural_gloss);
+        assert_eq!(rig.paint.canvas_tilt, tilt);
+        assert_eq!(rig.canvas(&[Command::LoadProject(paint)]), before);
+    }
+
+    let legacy = recording::LightingConfig::from(gpu::Lighting::default());
+    legacy.apply_to(&mut rig.paint, true);
+    assert!(rig.paint.neural_gloss);
+    assert_eq!(rig.paint.canvas_tilt, egui::Vec2::ZERO);
+    legacy.apply_to(&mut rig.paint, false);
+    assert!(!rig.paint.neural_gloss);
+}
