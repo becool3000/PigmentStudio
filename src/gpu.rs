@@ -983,7 +983,7 @@ impl PaintGpu {
             .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
         let uniforms = buffer(
             "Dab commands",
-            (stride * (MAX_COMMANDS + 5 + crate::gif_export::FRAME_COUNT)) as u64,
+            (stride * (MAX_COMMANDS + 5 + crate::gif_export::ORBIT_FRAMES)) as u64,
             BufferUsage::UNIFORM | BufferUsage::COPY_DST,
         );
         let output = device.create_texture(&wgpu::TextureDescriptor {
@@ -2500,6 +2500,7 @@ impl PaintGpu {
                 self.canvas_tilt = tilt;
                 if let Some(angles) = &settings.light_angles {
                     self.lighting.light_angle_deg = angles[index];
+                    self.lighting.light_elevation_deg = settings.light_elevation;
                 }
                 let mut dab = Dab::operation(bounds, 1);
                 self.configure_display_dab(&mut dab, true, 0);

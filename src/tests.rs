@@ -6902,13 +6902,16 @@ fn dx12_animated_gif_export() {
     let tilt = egui::vec2(0.0, 16.0);
     rig.paint.canvas_tilt = tilt;
     let mut first = Vec::new();
-    for (move_light, reflection_only, filename) in [
-        (false, false, "target/After the Rain tilt.gif"),
-        (false, true, "target/After the Rain reflections.gif"),
-        (true, false, "target/After the Rain light.gif"),
-        (true, true, "target/After the Rain light reflections.gif"),
+    use crate::gif_export::Motion::*;
+    for (motion, reflection_only, filename) in [
+        (Tilt, false, "target/After the Rain tilt.gif"),
+        (Tilt, true, "target/After the Rain reflections.gif"),
+        (Sweep, false, "target/After the Rain light.gif"),
+        (Sweep, true, "target/After the Rain light reflections.gif"),
+        (Orbit, false, "target/After the Rain orbit.gif"),
+        (Orbit, true, "target/After the Rain orbit reflections.gif"),
     ] {
-        if move_light {
+        if motion != Tilt {
             rig.paint.canvas_tilt = egui::Vec2::ZERO;
             // Aim southwest at the glossy puddles with a stationary, flat canvas.
             rig.paint.lighting.light_angle_deg = 225.0;
@@ -6919,16 +6922,24 @@ fn dx12_animated_gif_export() {
         let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
         let before = rig.canvas(&[shade]);
         let options = crate::gif_export::Options {
-            move_light,
+            motion,
             max_edge: 480,
             reflection_only,
         };
         let settings = crate::gif_export::Settings::new(&rig.paint, options);
-        if move_light {
+        if motion != Tilt {
             assert!(settings.angles.iter().all(|&angle| angle == tilt));
-            let angles = settings.light_angles.unwrap();
-            assert_eq!(angles[0], lighting.light_angle_deg - 30.0);
-            assert_eq!(angles[24], (lighting.light_angle_deg + 30.0) % 360.0);
+            let angles = settings.light_angles.as_ref().unwrap();
+            if motion == Orbit {
+                assert_eq!(settings.light_elevation, 72.0);
+                assert_eq!(angles.len(), 80);
+                for (i, angle) in angles.iter().enumerate() {
+                    assert_eq!(*angle, (lighting.light_angle_deg + 4.5 * i as f32) % 360.0);
+                }
+            } else {
+                assert_eq!(angles[0], lighting.light_angle_deg - 30.0);
+                assert_eq!(angles[24], (lighting.light_angle_deg + 30.0) % 360.0);
+            }
         } else {
             assert_eq!(settings.angles[0], tilt - egui::Vec2::splat(4.5));
             assert_eq!(
@@ -6992,7 +7003,7 @@ fn dx12_animated_gif_export() {
             }
             count += 1;
         }
-        assert_eq!(count, crate::gif_export::FRAME_COUNT);
+        assert_eq!(count, if motion == Orbit { 80 } else { 48 });
         assert!(differs, "the GIF should contain actual motion");
     }
 }

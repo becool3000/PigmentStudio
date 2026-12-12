@@ -110,7 +110,7 @@ Run `cargo test --locked dx12_interactive_html_export -- --nocapture --test-thre
 
 ## Animated GIF export
 
-Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. It also writes `target/After the Rain light.gif` and `target/After the Rain light reflections.gif` with fixed tilt and a ±30° light sweep. Check the Light pad against the azimuth and elevation sliders and confirm Reset light restores 315° and 45°. The regression verifies 48 frames and the subtle 9° sweep around the chosen view, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.
+Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. It also writes `target/After the Rain light.gif` and `target/After the Rain light reflections.gif` with fixed tilt and a ±30° light sweep. Check the Light pad against the azimuth and elevation sliders and confirm Reset light restores 315° and 45°. The orbit and orbit reflections GIFs use 80 frames at 200 ms each. Check the enlarged preview moves clockwise while idle and stops when the dialog closes. The regression verifies a 4.5° clockwise step at 72° elevation, 48 frames for the original modes, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.
 
 ## Unsaved painting protection
 

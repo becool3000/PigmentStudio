@@ -12,7 +12,7 @@ Use **File → Share Painting → Interactive Painting (HTML)** to share a paint
 
 Drag the **Light** pad below **Canvas tilt** to position the studio light. Move toward the center for higher light or the rim for lower light.
 
-Use **File → Share Painting → Animated GIF**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Both modes loop in 9.6 seconds. **Tilt canvas** sweeps 9° diagonally around the current view. **Move light** keeps that view fixed and swings the directional light 30° each way at the chosen elevation. Aim at glossy paint first. Room reflections stay fixed. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
+Use **File → Share Painting → Animated GIF**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Choose **Orbit light** for a stationary canvas and a 16-second clockwise turn at 72° elevation. The Light pad shows an enlarged preview of the path. Drag to set the starting direction. The other two modes loop in 9.6 seconds. **Tilt canvas** sweeps 9° diagonally around the current view. **Sweep light** keeps that view fixed and swings the directional light 30° each way at the chosen elevation. Aim at glossy paint first. Room reflections stay fixed. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
 
 Use **File → Export Assets** for height and normal maps, game engine texture sets, or custom jar palettes. Studio suggests export filenames based on the saved project name.
 

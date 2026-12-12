@@ -8,12 +8,23 @@ use std::{
 };
 
 pub const FRAME_COUNT: usize = 48;
+pub const ORBIT_FRAMES: usize = 80;
+pub const ORBIT_ELEVATION: f32 = 72.0;
+pub const ORBIT_SECONDS: f64 = ORBIT_FRAMES as f64 * FRAME_DELAY_CS as f64 / 100.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Motion {
+    Tilt,
+    Sweep,
+    Orbit,
+}
+
 const FRAME_DELAY_CS: u16 = 20;
 const HALF_SWEEP_DEG: f32 = 4.5;
 
 #[derive(Clone, Copy)]
 pub struct Options {
-    pub move_light: bool,
+    pub motion: Motion,
     pub max_edge: u32,
     pub reflection_only: bool,
 }
@@ -21,7 +32,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            move_light: false,
+            motion: Motion::Tilt,
             max_edge: 480,
             reflection_only: false,
         }
@@ -30,8 +41,9 @@ impl Default for Options {
 
 pub struct Settings {
     pub source: CanvasDims,
-    pub light_angles: Option<[f32; FRAME_COUNT]>,
-    pub angles: [egui::Vec2; FRAME_COUNT],
+    pub light_angles: Option<Vec<f32>>,
+    pub light_elevation: f32,
+    pub angles: Vec<egui::Vec2>,
     pub reflection_only: bool,
 }
 
@@ -46,23 +58,38 @@ impl Settings {
         let center = paint.canvas_tilt.clamp(-center_limit, center_limit);
         let sweep =
             |index: usize| (std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32).cos();
+        let start = paint.lighting.light_angle_deg;
+        let light_angles = match options.motion {
+            Motion::Tilt => None,
+            Motion::Sweep => Some(
+                (0..FRAME_COUNT)
+                    .map(|i| (start - 30.0 * sweep(i)).rem_euclid(360.0))
+                    .collect::<Vec<_>>(),
+            ),
+            Motion::Orbit => Some(
+                (0..ORBIT_FRAMES)
+                    .map(|i| (start + 360.0 * i as f32 / ORBIT_FRAMES as f32).rem_euclid(360.0))
+                    .collect(),
+            ),
+        };
+        let angles = match &light_angles {
+            Some(path) => vec![paint.canvas_tilt; path.len()],
+            None => (0..FRAME_COUNT)
+                .map(|i| center - egui::Vec2::splat(HALF_SWEEP_DEG * sweep(i)))
+                .collect(),
+        };
         Self {
-            light_angles: options.move_light.then(|| {
-                std::array::from_fn(|i| {
-                    (paint.lighting.light_angle_deg - 30.0 * sweep(i)).rem_euclid(360.0)
-                })
-            }),
+            angles,
+            light_angles,
+            light_elevation: if options.motion == Motion::Orbit {
+                ORBIT_ELEVATION
+            } else {
+                paint.lighting.light_elevation_deg
+            },
             source: CanvasDims {
                 width: scale(dims.width),
                 height: scale(dims.height),
             },
-            angles: std::array::from_fn(|index| {
-                if options.move_light {
-                    paint.canvas_tilt
-                } else {
-                    center - egui::Vec2::splat(HALF_SWEEP_DEG * sweep(index))
-                }
-            }),
             reflection_only: options.reflection_only,
         }
     }
@@ -144,10 +171,14 @@ fn write_gif(
         })
         .fold(1.0_f32, f32::max);
     let fitted = egui::Rect::from_center_size(center, size * (0.92 / extent));
-    let mut frames = Vec::with_capacity(FRAME_COUNT);
+    let mut frames = Vec::with_capacity(settings.angles.len());
     let mut samples = Vec::new();
     let stride = ((dims.width * dims.height) as usize / 4096).max(1);
-    for (index, (readback, angle)) in readbacks.into_iter().zip(settings.angles).enumerate() {
+    for (index, (readback, angle)) in readbacks
+        .into_iter()
+        .zip(settings.angles.iter().copied())
+        .enumerate()
+    {
         let bytes = readback.recv().map_err(|err| err.to_string())??;
         let frame = project_frame(&gpu::unpad_rgba(&bytes, dims), dims, fitted, angle);
         for px in frame.chunks_exact(4).skip(index % stride).step_by(stride) {

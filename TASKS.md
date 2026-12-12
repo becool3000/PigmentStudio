@@ -400,3 +400,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Add a Light pad below Canvas tilt and a fixed-view Move light GIF option with a ±30° directional sweep.
 - DX12 passed for both motions in lit and reflection-only views. The 120 Hz benchmark measured 2.46 ms p95. Interactive pad, tablet and display scaling checks remain pending.
+
+## Orbit light
+
+- [x] Add a clockwise 16-second orbit at 72° elevation, with a fixed canvas and enlarged animated Light pad preview.
+- DX12 GIF regression passed for all three motions and both views. The 120 Hz benchmark measured 1.84 ms p95. Interactive preview, tablet and display scaling checks remain pending.
