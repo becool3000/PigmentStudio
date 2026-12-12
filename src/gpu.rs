@@ -629,6 +629,22 @@ pub enum Command {
     LoadProject(std::sync::Arc<Vec<u8>>),
 }
 
+impl Command {
+    pub fn changes_document(&self) -> bool {
+        match self {
+            Self::Dab(dab) => dab.mode[0] != 1,
+            Self::Snapshot
+            | Self::Initialize
+            | Self::LoadProject(_)
+            | Self::CheckTubes(_)
+            | Self::SeedBenchmark
+            | Self::EquipRack(..)
+            | Self::EquipRackMaterial(..) => false,
+            _ => true,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ActiveLayer {
     Paint,

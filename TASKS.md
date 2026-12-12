@@ -360,3 +360,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Remember successfully opened and saved native projects in the File menu, up to ten unique paths per Windows user.
 - [x] Verify ordering, deduplication, persistence, clearing, and recovery from invalid preference data.
 - DX12 project replay and export regression passed. The 120 Hz benchmark missed on the first run (25.40 ms p95) and passed on the same build on rerun (3.64 ms p95, 1188 frames). Hands-on menu, tablet and display scaling checks remain pending.
+
+## Unsaved painting protection
+
+- [x] Route painting replacement and exit through a shared Save / Discard / Cancel prompt. Defer the action until a requested save succeeds.
+- [x] Display the project filename and unsaved marker in the title bar. Verify that an older completed save cannot clear later edits.
+- DX12 native project round trip passed. The 120 Hz benchmark measured 6.66 ms p95 with 1060 frames from 1200 samples. Windows dialog, tablet, and display scaling click-through checks remain pending.

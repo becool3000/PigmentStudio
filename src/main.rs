@@ -6,6 +6,7 @@ mod benchmark;
 mod brush_compare;
 mod cabinet;
 mod codex_chat;
+mod document;
 mod gif_export;
 mod gpu;
 mod html_viewer;
@@ -61,7 +62,16 @@ enum PendingExport {
     Html(PathBuf),
     Gif(PathBuf, gif_export::Options),
     Palette(PathBuf),
-    Project(PathBuf, project::ProjectMeta),
+    Project(PathBuf),
+}
+
+enum DocumentAction {
+    New(gpu::CanvasDims),
+    OpenDialog,
+    Open(PathBuf),
+    Demo,
+    UhdDemo,
+    Exit,
 }
 
 enum PendingReadback {
@@ -525,22 +535,10 @@ impl ApplicationHandler for App {
                 studio.paint.neural_gloss = self.neural_gloss;
                 match self.open.take() {
                     Some(StartupFile::Project(path, meta, bytes)) => {
-                        studio.window.set_title(&format!(
-                            "Pigment Studio — {}",
-                            path.file_name()
-                                .unwrap_or(path.as_os_str())
-                                .to_string_lossy()
-                        ));
                         let status = format!("Opened {}", path.display());
                         studio.apply_loaded_project(*meta, bytes, Some(path), status);
                     }
                     Some(StartupFile::Reference(path, pixels)) => {
-                        studio.window.set_title(&format!(
-                            "Pigment Studio — Reference: {}",
-                            path.file_name()
-                                .unwrap_or(path.as_os_str())
-                                .to_string_lossy()
-                        ));
                         studio.paint.layers.reference_visible = true;
                         studio.paint.layers.reference_opacity = 0.55;
                         studio.commands.push(Command::ImportReference(pixels));
@@ -640,25 +638,7 @@ impl ApplicationHandler for App {
             studio.pen_waits_for_ui = true;
         }
         match event {
-            WindowEvent::CloseRequested => {
-                if studio.exporting.is_none()
-                    && studio.export_path.is_none()
-                    && studio.pending_agent.is_none()
-                    && studio.pending_note.is_none()
-                    && studio.saving_note.is_none()
-                {
-                    if self.benchmark.is_none() {
-                        if let Some(placement) =
-                            WindowPlacement::capture(&studio.window).or(self.normal_placement)
-                        {
-                            if let Err(error) = placement.save() {
-                                eprintln!("Could not save window placement: {error}");
-                            }
-                        }
-                    }
-                    event_loop.exit();
-                }
-            }
+            WindowEvent::CloseRequested => studio.request_document_action(DocumentAction::Exit),
             WindowEvent::Resized(size) => {
                 // The old physical hit region is invalid until layout runs again.
                 studio.canvas = None;
@@ -859,9 +839,17 @@ impl ApplicationHandler for App {
                     })
             {
                 studio.exporting = None;
-                let was_project = std::mem::take(&mut studio.exporting_project);
-                if let (true, Ok(path)) = (was_project, &result) {
-                    studio.recent_paintings.remember(path);
+                if let Some(stamp) = studio.exporting_project.take() {
+                    let action = studio.action_after_save.take();
+                    if let Ok(path) = &result {
+                        studio.document.mark_saved(stamp);
+                        studio.current_project = Some(path.clone());
+                        studio.recent_paintings.remember(path);
+                        studio.title_dirty = None;
+                        if action.is_some() {
+                            studio.document_action = action;
+                        }
+                    }
                 }
                 studio.status = match result {
                     Ok(path) => format!("Exported {}", path.display()),
@@ -872,6 +860,22 @@ impl ApplicationHandler for App {
                 studio.window.request_redraw();
             }
         }
+        if studio.document_action.is_some() && !studio.document_action_busy() {
+            if studio.run_document_action() {
+                if self.benchmark.is_none() {
+                    if let Some(placement) =
+                        WindowPlacement::capture(&studio.window).or(self.normal_placement)
+                    {
+                        if let Err(error) = placement.save() {
+                            eprintln!("Could not save window placement: {error}");
+                        }
+                    }
+                }
+                event_loop.exit();
+                return;
+            }
+        }
+        studio.refresh_document_title();
         if studio.placement_result.is_some() {
             let _ = studio.device.poll(wgpu::Maintain::Poll);
             if let Some(result) = studio
@@ -946,8 +950,11 @@ impl ApplicationHandler for App {
         }
         let ink_held = studio.stroke.as_ref().is_some_and(Stroke::ink_is_held);
         let ink_wet = studio.paint.ink_is_wet();
-        let ink_animating = studio.drawable && (ink_held || ink_wet);
-        let gravity_animating = studio.drawable && studio.gravity.enabled;
+        let can_animate = studio.drawable
+            && studio.action_after_save.is_none()
+            && studio.document_action.is_none();
+        let ink_animating = can_animate && (ink_held || ink_wet);
+        let gravity_animating = can_animate && studio.gravity.enabled;
         let now = Instant::now();
         if ink_animating && now >= studio.next_ink_step {
             studio.next_ink_step = now + Duration::from_millis(16);
@@ -1159,7 +1166,11 @@ struct Studio {
     restoring_undo: bool,
     current_project: Option<PathBuf>,
     recent_paintings: recent_paintings::RecentPaintings,
-    exporting_project: bool,
+    document: document::DocumentState,
+    title_dirty: Option<bool>,
+    document_action: Option<DocumentAction>,
+    action_after_save: Option<DocumentAction>,
+    exporting_project: Option<document::SaveStamp>,
     export_path: Option<PendingExport>,
     exporting: Option<ExportResult>,
     status: String,
@@ -1367,7 +1378,11 @@ impl Studio {
             restoring_undo: false,
             current_project: None,
             recent_paintings: recent_paintings::RecentPaintings::load(),
-            exporting_project: false,
+            document: document::DocumentState::default(),
+            title_dirty: None,
+            document_action: None,
+            action_after_save: None,
+            exporting_project: None,
             export_path: None,
             exporting: None,
             status: String::new(),
@@ -2267,6 +2282,7 @@ impl Studio {
         self.current_project = None;
         self.workbench.session = workbench::Session::default();
         self.paint.resize_canvas(dims);
+        self.mark_document_clean();
         let view = self.paint.display_view();
         self.renderer.update_egui_texture_from_wgpu_texture(
             &self.device,
@@ -2447,7 +2463,7 @@ impl Studio {
             });
         self.show_canvas_size = open;
         if let Some(dims) = apply {
-            self.set_canvas_dims(dims);
+            self.request_document_action(DocumentAction::New(dims));
             self.show_canvas_size = false;
         }
     }
@@ -2486,6 +2502,7 @@ impl Studio {
             self.recent_paintings.remember(path);
         }
         self.current_project = current_project;
+        self.mark_document_clean();
         self.commands.push(Command::LoadProject(bytes));
         self.status = status;
         audio::play(audio::Sound::BrassClick);
@@ -2547,6 +2564,92 @@ impl Studio {
         }
     }
 
+    fn document_appearance(&self) -> document::Appearance {
+        document::Appearance::new(self.workbench.lighting, self.paint.layers)
+    }
+
+    fn document_is_dirty(&self) -> bool {
+        self.document.is_dirty(self.document_appearance())
+            || self.commands.iter().any(Command::changes_document)
+    }
+
+    fn mark_document_clean(&mut self) {
+        self.document
+            .mark_saved(self.document.stamp(self.document_appearance()));
+        self.title_dirty = None;
+    }
+
+    fn refresh_document_title(&mut self) {
+        let dirty = self.document_is_dirty();
+        if self.title_dirty != Some(dirty) {
+            let name = document::name(self.current_project.as_deref());
+            let marker = if dirty { " *" } else { "" };
+            self.window
+                .set_title(&format!("{name}{marker} — Pigment Studio"));
+            self.title_dirty = Some(dirty);
+        }
+    }
+
+    fn request_document_action(&mut self, action: DocumentAction) {
+        if self.document_action.is_none() && self.action_after_save.is_none() {
+            self.document_action = Some(action);
+            self.window.request_redraw();
+        }
+    }
+
+    fn document_action_busy(&self) -> bool {
+        self.exporting.is_some()
+            || self.export_path.is_some()
+            || self.pending_texture_set.is_some()
+            || self.pending_agent.is_some()
+            || self.placement_pending
+            || self.pending_note.is_some()
+            || self.saving_note.is_some()
+    }
+
+    // Returns true when the event loop may close the window.
+    fn run_document_action(&mut self) -> bool {
+        let Some(action) = self.document_action.take() else {
+            return false;
+        };
+        self.end_stroke();
+        if self.document_is_dirty() {
+            let name = document::name(self.current_project.as_deref());
+            let answer = rfd::MessageDialog::new()
+                .set_parent(&*self.window)
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title("Unsaved painting")
+                .set_description(format!("Save changes to {name}?"))
+                .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
+                    "Save".into(),
+                    "Discard".into(),
+                    "Cancel".into(),
+                ))
+                .show();
+            match answer {
+                rfd::MessageDialogResult::Custom(button) if button == "Save" => {
+                    self.save_project_dialog(false);
+                    if matches!(self.export_path, Some(PendingExport::Project(_))) {
+                        self.action_after_save = Some(action);
+                    }
+                    return false;
+                }
+                rfd::MessageDialogResult::Custom(button) if button == "Discard" => {}
+                _ => return false,
+            }
+        }
+        match action {
+            DocumentAction::New(dims) => self.set_canvas_dims(dims),
+            DocumentAction::OpenDialog => self.open_project_dialog(),
+            DocumentAction::Open(path) => self.open_project_path(path),
+            DocumentAction::Demo => self.load_mixing_matrix_demo(),
+            DocumentAction::UhdDemo => self.load_uhd_mixing_matrix_demo(),
+            DocumentAction::Exit => return true,
+        }
+        self.window.request_redraw();
+        false
+    }
+
     fn open_project_dialog(&mut self) {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
@@ -2589,26 +2692,29 @@ impl Studio {
                 .add_filter("Pigment Studio project", &["pigment"])
                 .save_file()
         };
-        if let Some(p) = target {
-            let meta = project::ProjectMeta {
-                calibration_version: project::CURRENT_CALIBRATION_VERSION,
-                canvas_width: self.paint.dims.width,
-                canvas_height: self.paint.dims.height,
-                loads: self.workbench.session.loads,
-                jars: self.workbench.session.jars.to_vec(),
-                sizes: self.workbench.sizes,
-                angle: self.workbench.angle,
-                brush: self.brush.into(),
-                ink_selected: self.ink_selected,
-                charcoal_erase: self.charcoal_erase,
-                charcoal_size: self.charcoal_size,
-                lighting: self.workbench.lighting.into(),
-                layers: self.paint.layers.into(),
-                tile: self.paint.tile,
-                recording: self.recording.clone(),
-            };
-            self.current_project = Some(p.clone());
-            self.export_path = Some(PendingExport::Project(p, meta));
+        if let Some(path) = target {
+            self.export_path = Some(PendingExport::Project(path));
+            self.window.request_redraw();
+        }
+    }
+
+    fn project_meta(&self) -> project::ProjectMeta {
+        project::ProjectMeta {
+            calibration_version: project::CURRENT_CALIBRATION_VERSION,
+            canvas_width: self.paint.dims.width,
+            canvas_height: self.paint.dims.height,
+            loads: self.workbench.session.loads,
+            jars: self.workbench.session.jars.to_vec(),
+            sizes: self.workbench.sizes,
+            angle: self.workbench.angle,
+            brush: self.brush.into(),
+            ink_selected: self.ink_selected,
+            charcoal_erase: self.charcoal_erase,
+            charcoal_size: self.charcoal_size,
+            lighting: self.workbench.lighting.into(),
+            layers: self.paint.layers.into(),
+            tile: self.paint.tile,
+            recording: self.recording.clone(),
         }
     }
 
@@ -3008,7 +3114,11 @@ impl Studio {
             }
             return;
         }
-        if self.pending_agent.is_some() || !self.commands.is_empty() {
+        if self.pending_agent.is_some()
+            || !self.commands.is_empty()
+            || self.document_action.is_some()
+            || self.action_after_save.is_some()
+        {
             return;
         }
         if let Some(capture) = self
@@ -3152,7 +3262,7 @@ impl Studio {
                 self.toggle_reference();
             }
             if can_export && open_shortcut {
-                self.open_project_dialog();
+                self.request_document_action(DocumentAction::OpenDialog);
             }
             if can_export && save_as_shortcut {
                 self.save_project_dialog(true);
@@ -3215,8 +3325,8 @@ impl Studio {
                 workbench_art::wordmark(ui);
                 ui.separator();
                 ui.menu_button("File", |ui| {
-                    if ui.button("New Canvas").clicked() {
-                        self.set_canvas_dims(self.paint.dims);
+                    if ui.add_enabled(can_export, egui::Button::new("New Canvas")).clicked() {
+                        self.request_document_action(DocumentAction::New(self.paint.dims));
                         ui.close_menu();
                     }
                     ui.separator();
@@ -3224,7 +3334,7 @@ impl Studio {
                         .add_enabled(can_export, egui::Button::new("Open Project…\tCtrl+O"))
                         .clicked()
                     {
-                        self.open_project_dialog();
+                        self.request_document_action(DocumentAction::OpenDialog);
                         ui.close_menu();
                     }
                     ui.add_enabled_ui(can_export, |ui| {
@@ -3236,7 +3346,7 @@ impl Studio {
                                 for path in recent {
                                     let label = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
                                     if ui.button(label).on_hover_text(path.display().to_string()).clicked() {
-                                        self.open_project_path(path);
+                                        self.request_document_action(DocumentAction::Open(path));
                                         ui.close_menu();
                                         return;
                                     }
@@ -3257,7 +3367,7 @@ impl Studio {
                             )
                             .clicked()
                         {
-                            self.load_mixing_matrix_demo();
+                            self.request_document_action(DocumentAction::Demo);
                             ui.close_menu();
                         }
                         if ui
@@ -3267,7 +3377,7 @@ impl Studio {
                             )
                             .clicked()
                         {
-                            self.load_uhd_mixing_matrix_demo();
+                            self.request_document_action(DocumentAction::UhdDemo);
                             ui.close_menu();
                         }
                     });
@@ -3289,7 +3399,7 @@ impl Studio {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Canvas Size…").clicked() {
+                    if ui.add_enabled(can_export, egui::Button::new("Canvas Size…")).clicked() {
                         self.pending_canvas_w = self.paint.dims.width;
                         self.pending_canvas_h = self.paint.dims.height;
                         self.show_canvas_size = true;
@@ -3391,7 +3501,7 @@ impl Studio {
                     });
                     ui.separator();
                     if ui.button("Exit").clicked() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        self.request_document_action(DocumentAction::Exit);
                         ui.close_menu();
                     }
                 });
@@ -6077,6 +6187,9 @@ impl Studio {
             && self.load_readback.is_none()
             && self.last_load_readback.elapsed() >= Duration::from_millis(100))
         .then(|| self.paint.readback_brush_state(&self.device, &mut encoder));
+        if self.commands[..count].iter().any(Command::changes_document) {
+            self.document.changed();
+        }
         self.commands.drain(..count);
         let agent_readback = (self.pending_agent.is_some()
             && self.agent_readback.is_none()
@@ -6089,7 +6202,7 @@ impl Studio {
         }
         let placement =
             checked_palette.then(|| self.paint.placement_readback(&self.device, &mut encoder));
-        let export = if self.commands.is_empty() {
+        let export = if self.commands.is_empty() && self.replay_queue.is_empty() {
             self.export_path.take().map(|pending| match pending {
                 PendingExport::Image(path, kind) => {
                     let buffer =
@@ -6118,7 +6231,8 @@ impl Studio {
                     let buffer = self.paint.readback_custom_jars(&self.device, &mut encoder);
                     PendingReadback::Palette(path, buffer, self.workbench.session.jars)
                 }
-                PendingExport::Project(path, meta) => {
+                PendingExport::Project(path) => {
+                    let meta = self.project_meta();
                     let buffer = self.paint.readback_project(&self.device, &mut encoder);
                     PendingReadback::Project(path, meta, buffer)
                 }
@@ -6198,7 +6312,8 @@ impl Studio {
             self.placement_result = Some(gpu::placement_result(buffer));
         }
         if let Some(readback) = export {
-            self.exporting_project = matches!(&readback, PendingReadback::Project(..));
+            self.exporting_project = matches!(&readback, PendingReadback::Project(..))
+                .then(|| self.document.stamp(self.document_appearance()));
             self.exporting = Some(match readback {
                 PendingReadback::Image(path, buffer, is_srgb) => {
                     gpu::export_sized(buffer, self.paint.dims, path, is_srgb)

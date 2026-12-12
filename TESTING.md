@@ -111,3 +111,7 @@ Run `cargo test --locked dx12_interactive_html_export -- --nocapture --test-thre
 ## Animated GIF export
 
 Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. The regression verifies 48 frames and the diagonal corner-to-corner path, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.
+
+## Unsaved painting protection
+
+Check that opening a saved project shows its filename in the title bar. After painting, the title gains an asterisk. Try New Canvas, Apply & New Canvas, Open Project, Open Recent, a demo, File → Exit, and the window close button. Each should offer **Save**, **Discard**, and **Cancel**. Cancel keeps the title and painting. Canceling Save As or receiving a save error also keeps the painting. A completed save clears the asterisk for its saved revision and resumes the requested action. Save an untitled painting and verify its name changes only after a successful save.
