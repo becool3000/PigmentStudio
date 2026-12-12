@@ -2288,7 +2288,7 @@ impl Studio {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("A looping tilt under the studio light.");
+                ui.label("A slow corner-to-corner tilt under the studio light.");
                 ui.horizontal(|ui| {
                     ui.label("Longest edge");
                     for size in [320, 480, 640] {

@@ -6910,6 +6910,12 @@ fn dx12_animated_gif_export() {
             reflection_only,
         };
         let settings = crate::gif_export::Settings::new(&rig.paint, options);
+        assert_eq!(settings.angles[0], egui::Vec2::splat(-45.0));
+        assert_eq!(
+            settings.angles[crate::gif_export::FRAME_COUNT / 2],
+            egui::Vec2::splat(45.0)
+        );
+        assert!(settings.angles.iter().all(|angle| angle.x == angle.y));
         let mut encoder = rig.device.create_command_encoder(&Default::default());
         let frames =
             rig.paint
@@ -6936,7 +6942,7 @@ fn dx12_animated_gif_export() {
                 frame.palette.is_none(),
                 "frames should use the global palette"
             );
-            assert_eq!(frame.delay, 10);
+            assert_eq!(frame.delay, 20);
             let edge = frame.buffer[0];
             let rows = frame.buffer.chunks_exact(480);
             assert!(rows.clone().all(|row| row[0] == edge && row[479] == edge));

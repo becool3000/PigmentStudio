@@ -352,3 +352,5 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Add a 24-frame loop with size and reflection-only controls. Use one palette per animation to stabilize colors across frames.
 - [x] Verify both After the Rain loops on DX12, including frame count and timing, unchanged Studio output, and visible changes between angles.
 - Release 120 Hz neural-gloss benchmark for the display shader change measured 1.90 ms p95 with 1198 presented frames from 1200 samples. Hands-on tablet and Windows scaling checks remain pending.
+
+- [x] Replace the fast GIF motion with a single eased corner-to-corner path. The 48-frame loop takes 9.6 seconds and reverses only at the two opposite tilt corners.

@@ -7,7 +7,8 @@ use std::{
     sync::mpsc::{self, Receiver},
 };
 
-pub const FRAME_COUNT: usize = 24;
+pub const FRAME_COUNT: usize = 48;
+const FRAME_DELAY_CS: u16 = 20;
 
 #[derive(Clone, Copy)]
 pub struct Options {
@@ -43,8 +44,8 @@ impl Settings {
             },
             angles: std::array::from_fn(|index| {
                 let phase = std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32;
-                let swing = egui::vec2(36.0 * phase.sin(), -20.0 * (2.0 * phase).sin());
-                (paint.canvas_tilt + swing).clamp(-egui::Vec2::splat(45.0), egui::Vec2::splat(45.0))
+                // One diagonal sweep, eased at both corners, with a seamless return.
+                egui::Vec2::splat(-45.0 * phase.cos())
             }),
             reflection_only: options.reflection_only,
         }
@@ -158,7 +159,7 @@ fn write_gif(
             .collect();
         let mut indexed =
             gif::Frame::from_indexed_pixels(dims.width as u16, dims.height as u16, indices, None);
-        indexed.delay = 10;
+        indexed.delay = FRAME_DELAY_CS;
         encoder
             .write_frame(&indexed)
             .map_err(|err| err.to_string())?;
