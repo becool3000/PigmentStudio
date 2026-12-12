@@ -410,3 +410,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Preview the rendered painting before palette reduction. Add play, pause, frame scrubbing, timing, direction, motion range and reset controls. Tighten the default orbit from 18° to 8° off vertical.
 - DX12 passed all three modes and a custom orbit frame comparison. The preview matched the unquantized export pixels. The 120 Hz benchmark varied from 5.31 to 16.09 ms p95 across two runs, both inside the 16.7 ms target. Hands-on slider, tablet and scaling checks remain pending.
+
+## Floating controls and paint input
+
+- [x] Exclude visible windows and dropdowns from mouse and pen painting. Reserve outside presses for dismissing open menus.
+- 12 targeted tests passed including scaled hit regions, pen routing, tilted coordinates and DX12 GIF preview. The 120 Hz benchmark measured 3.37 ms p95. Hands-on mouse, tablet and mixed-DPI checks remain pending.

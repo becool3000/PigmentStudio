@@ -1426,6 +1426,7 @@ impl Studio {
     fn over_viewport(&self, point: Pos2) -> bool {
         self.confirm_document_action.is_none()
             && self.viewport.is_some_and(|rect| rect.contains(point))
+            && !self.pen.over_window(point)
             && !self.overlay.is_some_and(|rect| rect.contains(point))
     }
 
@@ -1470,7 +1471,9 @@ impl Studio {
     }
 
     fn to_surface(&self, surface: Surface, physical: Pos2) -> Option<Pos2> {
-        if self.overlay.is_some_and(|rect| rect.contains(physical)) {
+        if self.pen.over_window(physical)
+            || self.overlay.is_some_and(|rect| rect.contains(physical))
+        {
             return None;
         }
         let rect = match surface {
@@ -1756,6 +1759,11 @@ impl Studio {
     }
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
+        if self.pen.over_window(position)
+            || self.overlay.is_some_and(|rect| rect.contains(position))
+        {
+            return;
+        }
         if self.agent_attachment.is_some() || self.confirm_document_action.is_some() {
             return;
         }
@@ -3258,6 +3266,7 @@ impl Studio {
     }
 
     fn layout(&mut self, ctx: &egui::Context) {
+        let mut menu_open = false;
         let showing_unsaved_prompt = self.confirm_document_action.is_some();
         if showing_unsaved_prompt {
             self.unsaved_prompt_ui(ctx);
@@ -3413,6 +3422,7 @@ impl Studio {
                 workbench_art::wordmark(ui);
                 ui.separator();
                 ui.menu_button("File", |ui| {
+                    menu_open = true;
                     if ui.add_enabled(can_export, egui::Button::new("New Painting…")).clicked() {
                         self.pending_canvas_w = self.paint.dims.width;
                         self.pending_canvas_h = self.paint.dims.height;
@@ -3597,6 +3607,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Edit", |ui| {
+                    menu_open = true;
                     let undo_label = format!("{}\tCtrl+Z", self.undo_label());
                     if ui
                         .add_enabled(can_undo, egui::Button::new(undo_label))
@@ -3640,6 +3651,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Canvas", |ui| {
+                    menu_open = true;
                     if ui.button("Dry Canvas\tCtrl+D").clicked() {
                         self.dry_canvas();
                         ui.close_menu();
@@ -3673,6 +3685,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Layer", |ui| {
+                    menu_open = true;
                     if ui
                         .radio(
                             self.paint.layers.active == gpu::ActiveLayer::Paint,
@@ -3723,6 +3736,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Tools", |ui| {
+                    menu_open = true;
                     let on_paint = self.paint.layers.active == gpu::ActiveLayer::Paint;
                     for (b, label) in [
                         (Brush::Round, "Round Brush"),
@@ -3806,6 +3820,7 @@ impl Studio {
                 });
 
                 ui.menu_button("View", |ui| {
+                    menu_open = true;
                     if ui.button("Fit Canvas\tCtrl+0").clicked() {
                         self.end_stroke();
                         self.view = CanvasView::default();
@@ -3839,6 +3854,7 @@ impl Studio {
                 });
 
                 ui.menu_button("Help", |ui| {
+                    menu_open = true;
                     if ui.button("Keyboard Shortcuts…").clicked() {
                         self.show_shortcuts = true;
                         ui.close_menu();
@@ -4300,6 +4316,10 @@ impl Studio {
                 1,
             )));
             self.window.request_redraw();
+        }
+        // The first outside press dismisses the menu, even over the palette.
+        if menu_open {
+            self.overlay = Some(Rect::EVERYTHING);
         }
         self.update_pen_regions();
     }
@@ -6213,6 +6233,7 @@ impl Studio {
         let ctx = self.egui_state.egui_ctx().clone();
         let input = self.egui_state.take_egui_input(&self.window);
         let output = ctx.run(input, |ctx| self.layout(ctx));
+        self.pen.update_windows(&ctx);
         if std::mem::take(&mut self.pen_waits_for_ui) && self.drain_pen() {
             self.window.request_redraw();
         }

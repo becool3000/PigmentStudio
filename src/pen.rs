@@ -44,6 +44,7 @@ struct Input {
     track_hover: Cell<bool>,
     surfaces: Cell<[Option<egui::Rect>; 3]>,
     overlay: Cell<Option<egui::Rect>>,
+    windows: RefCell<Vec<egui::Rect>>,
     active: Cell<Option<u32>>,
     pressed: Cell<bool>,
     ui_contact: Cell<bool>,
@@ -98,6 +99,14 @@ impl PenInput {
     pub fn surfaces(&self, surfaces: [Option<egui::Rect>; 3], overlay: Option<egui::Rect>) {
         self.input.surfaces.set(surfaces);
         self.input.overlay.set(overlay);
+    }
+
+    pub fn update_windows(&self, ctx: &egui::Context) {
+        self.input.windows.replace(window_regions(ctx));
+    }
+
+    pub fn over_window(&self, point: egui::Pos2) -> bool {
+        over_window(&self.input, point)
     }
 
     pub fn drain(&self) -> Vec<PenSample> {
@@ -243,8 +252,41 @@ unsafe extern "system" fn window_proc(
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
+// Snapshot after egui finishes layout. Native pointer callbacks must not lock egui.
+fn window_regions(ctx: &egui::Context) -> Vec<egui::Rect> {
+    let scale = ctx.pixels_per_point();
+    ctx.memory(|mem| {
+        if mem.any_popup_open() {
+            return vec![egui::Rect::EVERYTHING];
+        }
+        mem.layer_ids()
+            .filter(|layer| {
+                matches!(layer.order, egui::Order::Middle | egui::Order::Foreground)
+                    && mem.areas().visible_last_frame(layer)
+            })
+            .filter_map(|layer| mem.area_rect(layer.id))
+            .map(|rect| {
+                let rect = rect.expand(5.);
+                egui::Rect::from_min_max(
+                    (rect.min.to_vec2() * scale).to_pos2(),
+                    (rect.max.to_vec2() * scale).to_pos2(),
+                )
+            })
+            .collect()
+    })
+}
+
+fn over_window(input: &Input, point: egui::Pos2) -> bool {
+    input
+        .windows
+        .borrow()
+        .iter()
+        .any(|rect| rect.contains(point))
+}
+
 fn hit_surface(input: &Input, point: egui::Pos2) -> bool {
-    !input.overlay.get().is_some_and(|rect| rect.contains(point))
+    !over_window(input, point)
+        && !input.overlay.get().is_some_and(|rect| rect.contains(point))
         && input
             .surfaces
             .get()
@@ -644,5 +686,36 @@ mod tests {
             ui_phase(contact_phase(&input, 8.0 / 1024.0).unwrap(), true),
             Phase::UiCancel
         );
+    }
+}
+
+#[test]
+fn floating_controls_own_presses_only_while_visible() {
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(2.);
+    let input = Input::default();
+    input
+        .surfaces
+        .set([Some(egui::Rect::EVERYTHING), None, None]);
+    for show in [true, true, false] {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            if show {
+                for (order, x) in [(egui::Order::Middle, 100.), (egui::Order::Foreground, 400.)] {
+                    egui::Area::new(egui::Id::new(order))
+                        .order(order)
+                        .fixed_pos(egui::pos2(x, 100.))
+                        .show(ctx, |ui| {
+                            ui.allocate_space(egui::vec2(100., 100.));
+                        });
+                }
+            }
+        });
+        input.windows.replace(window_regions(&ctx));
+        for x in [300., 900.] {
+            let pos = egui::pos2(x, 300.);
+            assert_eq!(over_window(&input, pos), show);
+            assert_eq!(hit_surface(&input, pos), !show);
+        }
+        assert!(hit_surface(&input, egui::pos2(600., 300.)));
     }
 }
