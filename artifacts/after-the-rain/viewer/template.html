@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>After the Rain · Pigment Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f0e8db;background:#10151c}
+*{box-sizing:border-box}body{min-height:100svh;margin:0;display:grid;place-items:center;padding:clamp(12px,3vw,40px)}
+main{width:min(1050px,100%)}header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:0 0 15px}
+h1{font:clamp(30px,6vw,54px)/1 Georgia,serif;letter-spacing:-.035em;margin:0}header p{margin:0;color:#a9b7c4;font-size:.85rem}
+#stage{height:clamp(290px,62svh,690px);position:relative;border:1px solid #35404b;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#39444e,#141a22 77%)}
+canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:2px solid #e0a978;outline-offset:-4px}
+#status{position:absolute;top:14px;left:14px;right:14px;margin:0;background:#171d26;padding:12px;border-radius:6px}
+fieldset{border:0;padding:14px 0 0;margin:0;display:grid;grid-template-columns:1fr 1fr auto auto;align-items:center;gap:12px 20px}
+.axis{display:grid;grid-template-columns:auto 1fr 3ch;gap:8px;align-items:center;font-size:.88rem}
+output{font-variant-numeric:tabular-nums;text-align:right}input[type=range]{min-width:0;width:100%;margin:0}
+input{accent-color:#e0a978}.switch{white-space:nowrap;font-size:.88rem}
+button{font:inherit;color:inherit;background:#232d38;border:1px solid #48576a;border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{background:#303f4e}.hint{margin:12px 0 0;color:#a9b7c4;font-size:.83rem}
+@media(max-width:700px){fieldset{grid-template-columns:1fr 1fr}header{align-items:start;flex-direction:column}.switch{grid-row:2}button{justify-self:end}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>After the Rain</h1><p>Pigment Studio</p></header>
+<div id="stage"><canvas tabindex="0" aria-label="Interactive painting" aria-describedby="hint"></canvas><p id="status" role="status">Loading painting…</p></div>
+<fieldset aria-label="Painting view" disabled>
+<label class="axis">Yaw <input id="yaw" type="range" min="-45" max="45" value="0"><output for="yaw">0°</output></label>
+<label class="axis">Pitch <input id="pitch" type="range" min="-45" max="45" value="0"><output for="pitch">0°</output></label>
+<label class="switch"><input id="reflections" type="checkbox"> Reflection only</label>
+<button id="reset" type="button">Reset tilt</button>
+</fieldset>
+<p class="hint" id="hint">Drag the painting to tilt it, or focus it and use the arrow keys.</p>
+</main>
+<script>/* BUNDLE */</script>
+</body>
+</html>
