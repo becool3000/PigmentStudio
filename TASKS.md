@@ -377,3 +377,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Put presets and custom dimensions under **File → New Painting…**. Choosing a size is reversible until **Create Blank Painting**, which uses the shared unsaved-work prompt.
 - DX12 project round trip passed. The 120 Hz benchmark measured 6.46 ms p95 with 1143 frames from 1200 samples. Hands-on menu, tablet, and display scaling checks remain pending.
+
+## File export groups
+
+- [x] Group artwork formats under **Share Painting** and maps, texture sets, and custom jar palettes under **Export Assets**.
+- [x] Suggest project-based names in desktop export dialogs. Texture set stems use underscores for characters outside the engine-safe filename set.
+- DX12 HTML and texture-set exports passed. The 120 Hz benchmark measured 15.31 ms p95. Hands-on menu and filename dialog checks remain pending.

@@ -8,9 +8,11 @@ Get the Windows x64 ZIP from [GitHub Releases](https://github.com/becool3000/Pig
 
 Use **File → Open Recent** to reopen one of the last ten paintings you opened or saved. Studio remembers the list between launches.
 
-Use **File → Export → Interactive Painting (HTML)** to share a painting as one offline file. Recipients can open it in a WebGL 2 browser, tilt it under the light, and switch to a reflection-only view.
+Use **File → Share Painting → Interactive Painting (HTML)** to share a painting as one offline file. Recipients can open it in a WebGL 2 browser, tilt it under the light, and switch to a reflection-only view.
 
-Use **File → Export → Animated Tilt (GIF)**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Studio makes a 9.6-second diagonal loop from one tilt corner to the opposite corner and back, with the same paint and lighting as the canvas. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
+Use **File → Share Painting → Animated Tilt (GIF)**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Studio makes a 9.6-second diagonal loop from one tilt corner to the opposite corner and back, with the same paint and lighting as the canvas. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
+
+Use **File → Export Assets** for height and normal maps, game engine texture sets, or custom jar palettes. Studio suggests export filenames based on the saved project name.
 
 - **20-Pigment Atelier Rack & Custom Jars:** Tap a jar tile in the two-column Atelier Rack to load a brush, mix directly on the palette, and use **Fill Jar** to save palette or canvas mixtures into up to 64 custom jars.
 - **All 6 Swept Brushes at 280–450 FPS in 4K UHD:** Paint with **Round, Flat, Filbert, Fan, Palette Knife, and Soft Mop** (up to `300 px` diameter), plus **Ink Pen** and **Charcoal** on the Sketch layer. Resize on the fly with `[` and `]` and a live zoom-scaled cursor ring.

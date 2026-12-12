@@ -10,7 +10,7 @@ Run `python artifacts/after-the-rain/paint.py` with a current release build and 
 
 Open [After the Rain.html](After%20the%20Rain.html) directly in a WebGL 2 browser. Drag or use the yaw and pitch sliders. The reflection toggle shows the same physically shaded surface with the paint's diffuse color removed. The room lighting is generated in the browser, so its highlights approximate Studio's lighting.
 
-Studio can export the same kind of file using **File → Export → Interactive Painting (HTML)**. The generated file includes Three.js and its license, four texture maps, the starting tilt, and the lighting settings used by the browser viewer.
+Studio can export the same kind of file using **File → Share Painting → Interactive Painting (HTML)**. The generated file includes Three.js and its license, four texture maps, the starting tilt, and the lighting settings used by the browser viewer.
 
 To update the embedded viewer runtime after editing its source, run:
 

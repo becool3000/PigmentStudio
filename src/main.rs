@@ -1354,7 +1354,7 @@ impl Studio {
             gif_options: gif_export::Options::default(),
             texture_set_options: texture_set::TextureSetOptions {
                 profile: texture_set::Profile::Unreal,
-                name: Some("painting".to_string()),
+                name: None,
                 alpha: false,
                 smooth_height: false,
             },
@@ -2337,7 +2337,7 @@ impl Studio {
             if let Some(path) = rfd::FileDialog::new()
                 .set_parent(&*self.window)
                 .add_filter("Animated GIF", &["gif"])
-                .set_file_name("painting.gif")
+                .set_file_name(self.export_name(".gif"))
                 .save_file()
             {
                 self.export_path = Some(PendingExport::Gif(path, self.gif_options));
@@ -2730,11 +2730,24 @@ impl Studio {
         }
     }
 
-    fn export_png_dialog(&mut self, kind: gpu::ExportKind, default_name: &str) {
+    fn export_stem(&self) -> &str {
+        self.current_project
+            .as_deref()
+            .and_then(std::path::Path::file_stem)
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or("painting")
+    }
+
+    fn export_name(&self, suffix: &str) -> String {
+        format!("{}{suffix}", self.export_stem())
+    }
+
+    fn export_png_dialog(&mut self, kind: gpu::ExportKind, suffix: &str) {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
             .set_parent(&*self.window)
-            .set_file_name(default_name)
+            .set_file_name(self.export_name(suffix))
             .add_filter("PNG image", &["png"])
             .save_file()
         {
@@ -2746,7 +2759,7 @@ impl Studio {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
             .set_parent(&*self.window)
-            .set_file_name("palette.json")
+            .set_file_name(self.export_name("-palette.json"))
             .add_filter("JSON palette", &["json"])
             .add_filter("GIMP palette", &["gpl"])
             .save_file()
@@ -2759,7 +2772,7 @@ impl Studio {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
             .set_parent(&*self.window)
-            .set_file_name("strokes.json")
+            .set_file_name(self.export_name("-strokes.json"))
             .add_filter("JSON recording", &["json"])
             .save_file()
         {
@@ -3423,12 +3436,12 @@ impl Studio {
                     }
                     ui.separator();
                     ui.add_enabled_ui(can_export, |ui| {
-                        ui.menu_button("Export", |ui| {
+                        ui.menu_button("Share Painting", |ui| {
                             if ui.button("Interactive Painting (HTML)…").clicked() {
                                 self.end_stroke();
                                 if let Some(path) = rfd::FileDialog::new()
                                     .set_parent(&*self.window)
-                                    .set_file_name("painting.html")
+                                    .set_file_name(self.export_name(".html"))
                                     .add_filter("Interactive painting", &["html"])
                                     .save_file()
                                 {
@@ -3442,7 +3455,7 @@ impl Studio {
                                 ui.close_menu();
                             }
                             if ui.button("PNG (Canvas)…").clicked() {
-                                self.export_png_dialog(gpu::ExportKind::Color, "painting.png");
+                                self.export_png_dialog(gpu::ExportKind::Color, ".png");
                                 ui.close_menu();
                             }
                             if ui
@@ -3452,21 +3465,23 @@ impl Studio {
                             {
                                 self.export_png_dialog(
                                     gpu::ExportKind::Transparent,
-                                    "painting-transparent.png",
+                                    "-transparent.png",
                                 );
                                 ui.close_menu();
                             }
+                        });
+                        ui.menu_button("Export Assets", |ui| {
                             if ui.button("Height Map (PNG)…").clicked() {
                                 self.export_png_dialog(
                                     gpu::ExportKind::Height,
-                                    "painting-height.png",
+                                    "-height.png",
                                 );
                                 ui.close_menu();
                             }
                             if ui.button("Normal Map (PNG)…").clicked() {
                                 self.export_png_dialog(
                                     gpu::ExportKind::Normal,
-                                    "painting-normal.png",
+                                    "-normal.png",
                                 );
                                 ui.close_menu();
                             }
@@ -3475,6 +3490,10 @@ impl Studio {
                                 .on_hover_text("Albedo, normal, height, specular and packed roughness maps for Unreal, Unity, Godot, Blender or three.js.")
                                 .clicked()
                             {
+                                let stem: String = self.export_stem().chars().map(|c| {
+                                    if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' }
+                                }).collect();
+                                self.texture_set_options.name = Some(stem);
                                 self.show_texture_set = true;
                                 ui.close_menu();
                             }
