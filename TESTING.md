@@ -114,7 +114,7 @@ Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=
 
 ## Unsaved painting protection
 
-Check that opening a saved project shows its filename in the title bar. After painting, the title gains an asterisk. Try New Canvas, Apply & New Canvas, Open Project, Open Recent, a demo, File → Exit, and the window close button. Each should offer **Save**, **Discard**, and **Cancel**. Cancel keeps the title and painting. Canceling Save As or receiving a save error also keeps the painting. A completed save clears the asterisk for its saved revision and resumes the requested action. Save an untitled painting and verify its name changes only after a successful save.
+Check that opening a saved project shows its filename in the title bar. After painting, the title gains an asterisk. Try File → New Painting… → Create Blank Painting, Open Project, Open Recent, a demo, File → Exit, and the window close button. Each should offer **Save**, **Discard**, and **Cancel**. Cancel keeps the title and painting. Canceling Save As or receiving a save error also keeps the painting. A completed save clears the asterisk for its saved revision and resumes the requested action. Save an untitled painting and verify its name changes only after a successful save.
 
 ## Saved project view
 

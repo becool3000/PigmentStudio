@@ -372,3 +372,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Store tilt and Neural Gloss in native project lighting metadata, restore both on open, and mark view changes as unsaved.
 - [x] Verify pixel-identical DX12 native project round trips with Neural Gloss enabled and disabled. Older project metadata opens flat with the desktop launch default for Neural Gloss.
 - Headless lighting replay and unsaved marker tests passed. The 120 Hz benchmark measured 8.42 ms p95 with 1165 frames from 1200 samples. Hands-on tablet and display scaling checks remain pending.
+
+## New Painting menu
+
+- [x] Put presets and custom dimensions under **File → New Painting…**. Choosing a size is reversible until **Create Blank Painting**, which uses the shared unsaved-work prompt.
+- DX12 project round trip passed. The 120 Hz benchmark measured 6.46 ms p95 with 1143 frames from 1200 samples. Hands-on menu, tablet, and display scaling checks remain pending.

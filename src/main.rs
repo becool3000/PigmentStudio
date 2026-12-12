@@ -1139,7 +1139,7 @@ struct Studio {
     notes_manager_open: bool,
     show_shortcuts: bool,
     show_about: bool,
-    show_canvas_size: bool,
+    show_new_painting: bool,
     show_texture_set: bool,
     show_gif_export: bool,
     gif_options: gif_export::Options,
@@ -1348,7 +1348,7 @@ impl Studio {
             notes_manager_open: false,
             show_shortcuts: false,
             show_about: false,
-            show_canvas_size: false,
+            show_new_painting: false,
             show_texture_set: false,
             show_gif_export: false,
             gif_options: gif_export::Options::default(),
@@ -2408,18 +2408,19 @@ impl Studio {
         }
     }
 
-    fn canvas_size_ui(&mut self, ctx: &egui::Context) {
-        if !self.show_canvas_size {
+    fn new_painting_ui(&mut self, ctx: &egui::Context) {
+        if !self.show_new_painting {
             return;
         }
-        let mut open = self.show_canvas_size;
-        let mut apply = None;
-        egui::Window::new("Canvas Size")
+        let mut open = self.show_new_painting;
+        let mut create = None;
+        let mut cancel = false;
+        egui::Window::new("New Painting")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("Presets (replaces current canvas):");
+                ui.label("Choose a size for the blank painting.");
                 ui.horizontal_wrapped(|ui| {
                     for (label, w, h) in [
                         ("1024×1024 (1:1)", 1024, 1024),
@@ -2454,21 +2455,21 @@ impl Studio {
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Apply & New Canvas").clicked() {
-                        apply = Some(gpu::CanvasDims::new(
+                    if ui.button("Create Blank Painting").clicked() {
+                        create = Some(gpu::CanvasDims::new(
                             self.pending_canvas_w,
                             self.pending_canvas_h,
                         ));
                     }
                     if ui.button("Cancel").clicked() {
-                        self.show_canvas_size = false;
+                        cancel = true;
                     }
                 });
             });
-        self.show_canvas_size = open;
-        if let Some(dims) = apply {
+        self.show_new_painting = open && !cancel;
+        if let Some(dims) = create {
             self.request_document_action(DocumentAction::New(dims));
-            self.show_canvas_size = false;
+            self.show_new_painting = false;
         }
     }
 
@@ -2959,7 +2960,7 @@ impl Studio {
             && self.export_path.is_none()
             && !self.paint.ink_is_wet()
             && !self.gravity.enabled
-            && !self.show_canvas_size
+            && !self.show_new_painting
             && !self.show_texture_set
             && !self.show_gif_export
             && self.active_note_at.is_none()
@@ -3336,8 +3337,10 @@ impl Studio {
                 workbench_art::wordmark(ui);
                 ui.separator();
                 ui.menu_button("File", |ui| {
-                    if ui.add_enabled(can_export, egui::Button::new("New Canvas")).clicked() {
-                        self.request_document_action(DocumentAction::New(self.paint.dims));
+                    if ui.add_enabled(can_export, egui::Button::new("New Painting…")).clicked() {
+                        self.pending_canvas_w = self.paint.dims.width;
+                        self.pending_canvas_h = self.paint.dims.height;
+                        self.show_new_painting = true;
                         ui.close_menu();
                     }
                     ui.separator();
@@ -3407,13 +3410,6 @@ impl Studio {
                         .clicked()
                     {
                         self.save_project_dialog(true);
-                        ui.close_menu();
-                    }
-                    ui.separator();
-                    if ui.add_enabled(can_export, egui::Button::new("Canvas Size…")).clicked() {
-                        self.pending_canvas_w = self.paint.dims.width;
-                        self.pending_canvas_h = self.paint.dims.height;
-                        self.show_canvas_size = true;
                         ui.close_menu();
                     }
                     ui.separator();
@@ -4202,7 +4198,7 @@ impl Studio {
             self.sheen_menu_ui(ctx);
             self.guide_ui(ctx);
             self.notes_manager_ui(ctx);
-            self.canvas_size_ui(ctx);
+            self.new_painting_ui(ctx);
             self.texture_set_ui(ctx);
             self.gif_export_ui(ctx);
         }

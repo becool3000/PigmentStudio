@@ -17,7 +17,7 @@ Pigment Studio is a standalone Windows desktop workbench for wet oil painting wi
 Pigment Studio opens a draggable Windows splash on a separate message loop while the main workbench initializes. The splash uses native drawing, then dismisses when the workbench window is shown.
 The native title bar uses Pigment Studio's two-stroke mark.
 
-- **Menu bar & Top toolbar:** `File` (including `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (`Canvas Size…`, Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
+- **Menu bar & Top toolbar:** `File` (including `New Painting…` for presets and custom blank canvas sizes, `.pigment` save/load, `Open Demo`, Reference/Underlayer import, PNG/Palette export), `Edit` (64-step Undo), `Canvas` (Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).
 - **Left canvas viewport:** Pan with Shift and pen hover, Shift and mouse drag, or right-drag. Scroll to zoom at the cursor. The FPS overlay starts off and can be enabled from the toolbar or View menu.
 - **Canvas tilt experiment:** The directional pad beside the canvas tilts the preview up to 45° on each axis under the fixed studio light. Drag the pad or focus it and use the arrow keys. Pen and mouse strokes follow the projected canvas while tilted.
 - **Diagnostic notes:** Select **Note**, click the canvas, enter a description, and choose **Pin & capture**. The note saves a screenshot of the canvas viewport at its current tilt. **Copy note** copies the report as text for chat. **Open evidence folder** opens its shareable `note.json` and `canvas.png`.
