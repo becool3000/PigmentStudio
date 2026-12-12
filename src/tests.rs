@@ -6898,8 +6898,11 @@ fn dx12_animated_gif_export() {
         None,
     )
     .unwrap();
-    let before = rig.canvas(&[]);
-    let tilt = rig.paint.canvas_tilt;
+    // Near the edge of a studio reflection on the blue puddle.
+    let tilt = egui::vec2(0.0, 16.0);
+    rig.paint.canvas_tilt = tilt;
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    let before = rig.canvas(&[shade]);
     let mut first = Vec::new();
     for (reflection_only, filename) in [
         (false, "target/After the Rain tilt.gif"),
@@ -6910,12 +6913,15 @@ fn dx12_animated_gif_export() {
             reflection_only,
         };
         let settings = crate::gif_export::Settings::new(&rig.paint, options);
-        assert_eq!(settings.angles[0], egui::Vec2::splat(-45.0));
+        assert_eq!(settings.angles[0], tilt - egui::Vec2::splat(4.5));
         assert_eq!(
             settings.angles[crate::gif_export::FRAME_COUNT / 2],
-            egui::Vec2::splat(45.0)
+            tilt + egui::Vec2::splat(4.5)
         );
-        assert!(settings.angles.iter().all(|angle| angle.x == angle.y));
+        assert!(settings
+            .angles
+            .iter()
+            .all(|angle| (angle.x - (angle.y - tilt.y)).abs() < 0.00001));
         let mut encoder = rig.device.create_command_encoder(&Default::default());
         let frames =
             rig.paint

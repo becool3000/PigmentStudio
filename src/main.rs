@@ -2328,7 +2328,8 @@ impl Studio {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("A slow corner-to-corner tilt under the studio light.");
+                ui.label("A subtle tilt around the current view.");
+                ui.label("For visible gloss, start where a highlight is just catching the light.");
                 ui.horizontal(|ui| {
                     ui.label("Longest edge");
                     for size in [320, 480, 640] {

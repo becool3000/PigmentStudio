@@ -110,7 +110,7 @@ Run `cargo test --locked dx12_interactive_html_export -- --nocapture --test-thre
 
 ## Animated GIF export
 
-Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. The regression verifies 48 frames and the diagonal corner-to-corner path, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.
+Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. The regression verifies 48 frames and the subtle 9° sweep around the chosen view, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.
 
 ## Unsaved painting protection
 

@@ -390,3 +390,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Bundle the original 4K matrix recording and regenerate a compatible PIGMENT3 copy. Keep the legacy local copy as a backup.
 - [x] Replace the native unsaved confirmation with an in-window dialog so it does not depend on a separate Windows dialog.
 - Bundled replay compilation and DX12 demo regression passed. The regenerated 4K file passed native header and payload validation. The 120 Hz benchmark measured 5.23 ms p95. The Windows UI verifier could not initialize, so the new modal click-through, tablet, and scaling checks remain pending.
+
+## Subtle GIF motion
+
+- [x] Reduce diagonal travel from 90 to 9 degrees per axis around the current view, keeping the full sweep inside the tilt limits. Preserve the painting's lighting and 9.6-second loop.
+- DX12 GIF regression passed. Both After the Rain exports contain 48 frames. The 120 Hz neural gloss benchmark measured 2.06 ms p95. Hands-on tablet and display scaling checks remain pending.

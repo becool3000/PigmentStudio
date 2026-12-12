@@ -9,6 +9,7 @@ use std::{
 
 pub const FRAME_COUNT: usize = 48;
 const FRAME_DELAY_CS: u16 = 20;
+const HALF_SWEEP_DEG: f32 = 4.5;
 
 #[derive(Clone, Copy)]
 pub struct Options {
@@ -37,6 +38,9 @@ impl Settings {
         let longest = dims.width.max(dims.height);
         let edge = longest.min(options.max_edge.clamp(1, 640));
         let scale = |v: u32| ((v * edge + longest / 2) / longest).max(1);
+        // Shift the center inward near a tilt limit so the sweep stays smooth.
+        let center_limit = egui::Vec2::splat(45.0 - HALF_SWEEP_DEG);
+        let center = paint.canvas_tilt.clamp(-center_limit, center_limit);
         Self {
             source: CanvasDims {
                 width: scale(dims.width),
@@ -44,8 +48,7 @@ impl Settings {
             },
             angles: std::array::from_fn(|index| {
                 let phase = std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32;
-                // One diagonal sweep, eased at both corners, with a seamless return.
-                egui::Vec2::splat(-45.0 * phase.cos())
+                center - egui::Vec2::splat(HALF_SWEEP_DEG * phase.cos())
             }),
             reflection_only: options.reflection_only,
         }
