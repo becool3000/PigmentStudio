@@ -1,0 +1,1570 @@
+{
+  "wet": {
+    "blue wall": {
+      "dry_channels": [
+        0.1183856725692749,
+        0.0,
+        0.0,
+        0.11838412284851074,
+        0.8838679790496826,
+        0.30795103311538696,
+        0.0,
+        0.9397315979003906
+      ],
+      "dry_material": {
+        "reflection_strength": 0.12000000476837158,
+        "roughness": 0.7799999713897705
+      },
+      "dry_total": 2.3683204650878906,
+      "hiding_ratio_pct": null,
+      "srgb": [
+        70,
+        83,
+        83
+      ],
+      "surface_material": {
+        "reflection_strength": 0.12000000476837158,
+        "roughness": 0.7799999713897705
+      },
+      "wet_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wet_material": null,
+      "wet_total": 0.0,
+      "x": 181,
+      "y": 202
+    },
+    "blue puddle": {
+      "dry_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.08069004863500595,
+        0.29048600792884827,
+        0.03227602317929268,
+        0.0,
+        0.40345072746276855
+      ],
+      "dry_material": {
+        "reflection_strength": 0.11999959498643875,
+        "roughness": 0.7800037860870361
+      },
+      "dry_total": 0.8069028258323669,
+      "hiding_ratio_pct": 85.41329193115234,
+      "srgb": [
+        124,
+        132,
+        133
+      ],
+      "surface_material": {
+        "reflection_strength": 0.9890654683113098,
+        "roughness": 0.1677040457725525
+      },
+      "wet_channels": [
+        0.11779092252254486,
+        0.0,
+        0.0,
+        0.0,
+        0.5025742650032043,
+        0.16490723192691803,
+        0.0,
+        0.0
+      ],
+      "wet_material": {
+        "reflection_strength": 1.0,
+        "roughness": 0.15999996662139893
+      },
+      "wet_total": 0.7852724194526672,
+      "x": 177,
+      "y": 442
+    },
+    "wet blend": {
+      "dry_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.08219889551401138,
+        0.2959178686141968,
+        0.0328795462846756,
+        0.0,
+        0.41099491715431213
+      ],
+      "dry_material": {
+        "reflection_strength": 0.11999956518411636,
+        "roughness": 0.7800045013427734
+      },
+      "dry_total": 0.8219912052154541,
+      "hiding_ratio_pct": 99.5384521484375,
+      "srgb": [
+        210,
+        176,
+        166
+      ],
+      "surface_material": {
+        "reflection_strength": 0.4699992537498474,
+        "roughness": 0.5200008153915405
+      },
+      "wet_channels": [
+        0.17367513477802277,
+        0.0,
+        0.04631337895989418,
+        0.3743664026260376,
+        0.0656106173992157,
+        0.11192396283149719,
+        0.0,
+        0.0
+      ],
+      "wet_material": {
+        "reflection_strength": 0.47000011801719666,
+        "roughness": 0.520000159740448
+      },
+      "wet_total": 0.7718894481658936,
+      "x": 518,
+      "y": 449
+    },
+    "amber": {
+      "dry_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.07888421416282654,
+        0.283984899520874,
+        0.03155367076396942,
+        0.0,
+        0.3944215178489685
+      ],
+      "dry_material": {
+        "reflection_strength": 0.11999956518411636,
+        "roughness": 0.7800037860870361
+      },
+      "dry_total": 0.7888442873954773,
+      "hiding_ratio_pct": 65.29196166992188,
+      "srgb": [
+        197,
+        103,
+        95
+      ],
+      "surface_material": {
+        "reflection_strength": 0.8200013637542725,
+        "roughness": 0.2600008249282837
+      },
+      "wet_channels": [
+        0.22145810723304749,
+        0.0,
+        0.06327371299266815,
+        0.02372759021818638,
+        0.0,
+        0.0,
+        0.4824616014957428,
+        0.0
+      ],
+      "wet_material": {
+        "reflection_strength": 0.8200013637542725,
+        "roughness": 0.2600008249282837
+      },
+      "wet_total": 0.7909209728240967,
+      "x": 408,
+      "y": 434
+    }
+  },
+  "dried": {
+    "blue wall": {
+      "dry_channels": [
+        0.1183856725692749,
+        0.0,
+        0.0,
+        0.11838412284851074,
+        0.8838679790496826,
+        0.30795103311538696,
+        0.0,
+        0.9397315979003906
+      ],
+      "dry_material": {
+        "reflection_strength": 0.12000000476837158,
+        "roughness": 0.7799999713897705
+      },
+      "dry_total": 2.3683204650878906,
+      "hiding_ratio_pct": null,
+      "srgb": [
+        70,
+        83,
+        83
+      ],
+      "surface_material": {
+        "reflection_strength": 0.12000000476837158,
+        "roughness": 0.7799999713897705
+      },
+      "wet_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wet_material": null,
+      "wet_total": 0.0,
+      "x": 181,
+      "y": 202
+    },
+    "blue puddle": {
+      "dry_channels": [
+        0.11779092252254486,
+        0.0,
+        0.0,
+        0.08069004863500595,
+        0.793060302734375,
+        0.1971832513809204,
+        0.0,
+        0.40345072746276855
+      ],
+      "dry_material": {
+        "reflection_strength": 0.9890652894973755,
+        "roughness": 0.16770398616790771
+      },
+      "dry_total": 1.5921752452850342,
+      "hiding_ratio_pct": null,
+      "srgb": [
+        124,
+        132,
+        133
+      ],
+      "surface_material": {
+        "reflection_strength": 0.9890652894973755,
+        "roughness": 0.16770398616790771
+      },
+      "wet_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wet_material": null,
+      "wet_total": 0.0,
+      "x": 177,
+      "y": 442
+    },
+    "wet blend": {
+      "dry_channels": [
+        0.17367513477802277,
+        0.0,
+        0.04631337895989418,
+        0.4565652906894684,
+        0.3615284860134125,
+        0.1448035091161728,
+        0.0,
+        0.41099491715431213
+      ],
+      "dry_material": {
+        "reflection_strength": 0.469999223947525,
+        "roughness": 0.520000696182251
+      },
+      "dry_total": 1.5938806533813477,
+      "hiding_ratio_pct": null,
+      "srgb": [
+        210,
+        176,
+        166
+      ],
+      "surface_material": {
+        "reflection_strength": 0.469999223947525,
+        "roughness": 0.520000696182251
+      },
+      "wet_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wet_material": null,
+      "wet_total": 0.0,
+      "x": 518,
+      "y": 449
+    },
+    "amber": {
+      "dry_channels": [
+        0.22145810723304749,
+        0.0,
+        0.06327371299266815,
+        0.10261180251836777,
+        0.283984899520874,
+        0.03155367076396942,
+        0.4824616014957428,
+        0.3944215178489685
+      ],
+      "dry_material": {
+        "reflection_strength": 0.8200013041496277,
+        "roughness": 0.26000094413757324
+      },
+      "dry_total": 1.5797653198242188,
+      "hiding_ratio_pct": null,
+      "srgb": [
+        197,
+        103,
+        95
+      ],
+      "surface_material": {
+        "reflection_strength": 0.8200013041496277,
+        "roughness": 0.26000094413757324
+      },
+      "wet_channels": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wet_material": null,
+      "wet_total": 0.0,
+      "x": 408,
+      "y": 434
+    }
+  },
+  "brushes": {
+    "brushes": [
+      {
+        "auto_flow": false,
+        "brush": "Round",
+        "channels": [
+          136074.171875,
+          9.099124908447266,
+          3.6912386417388916,
+          3709.703857421875,
+          48.32268524169922,
+          20.452356338500977,
+          44134.56640625,
+          0.0
+        ],
+        "feed_material": {
+          "reflection_strength": 0.6200000047683716,
+          "roughness": 0.38999998569488525
+        },
+        "feed_recipe": [
+          0.7399999499320984,
+          0.0,
+          0.0,
+          0.019999997690320015,
+          0.0,
+          0.0,
+          0.23999999463558197,
+          0.0
+        ],
+        "lanes": [
+          {
+            "lane": "single",
+            "load": 184000.0,
+            "material": {
+              "reflection_strength": 0.6201358437538147,
+              "roughness": 0.3899267613887787
+            }
+          }
+        ],
+        "load": 184000.0,
+        "srgb": [
+          231,
+          68,
+          3
+        ]
+      },
+      {
+        "auto_flow": false,
+        "brush": "Flat",
+        "channels": [
+          0.0,
+          14852.076171875,
+          14847.2314453125,
+          14795.193359375,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "feed_material": {
+          "reflection_strength": 0.12000000476837158,
+          "roughness": 0.7799999713897705
+        },
+        "feed_recipe": [
+          0.0,
+          0.0,
+          0.9999999403953552,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lanes": [
+          {
+            "lane": "left",
+            "load": 14852.078125,
+            "material": {
+              "reflection_strength": 0.9999655485153198,
+              "roughness": 0.16002203524112701
+            }
+          },
+          {
+            "lane": "middle",
+            "load": 14795.189453125,
+            "material": {
+              "reflection_strength": 0.42001110315322876,
+              "roughness": 0.529996931552887
+            }
+          },
+          {
+            "lane": "right",
+            "load": 14847.2333984375,
+            "material": {
+              "reflection_strength": 0.12002329528331757,
+              "roughness": 0.7799816727638245
+            }
+          }
+        ],
+        "load": 44494.5,
+        "srgb": [
+          95,
+          99,
+          170
+        ]
+      },
+      {
+        "auto_flow": false,
+        "brush": "Filbert",
+        "channels": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "feed_material": null,
+        "feed_recipe": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lanes": [
+          {
+            "lane": "left",
+            "load": 0.0,
+            "material": null
+          },
+          {
+            "lane": "middle",
+            "load": 0.0,
+            "material": null
+          },
+          {
+            "lane": "right",
+            "load": 0.0,
+            "material": null
+          }
+        ],
+        "load": 0.0,
+        "srgb": [
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "auto_flow": false,
+        "brush": "Fan",
+        "channels": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "feed_material": null,
+        "feed_recipe": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lanes": [
+          {
+            "lane": "left",
+            "load": 0.0,
+            "material": null
+          },
+          {
+            "lane": "middle",
+            "load": 0.0,
+            "material": null
+          },
+          {
+            "lane": "right",
+            "load": 0.0,
+            "material": null
+          }
+        ],
+        "load": 0.0,
+        "srgb": [
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "auto_flow": false,
+        "brush": "Palette knife",
+        "channels": [
+          4962.1025390625,
+          0.0,
+          1323.51806640625,
+          13042.8125,
+          10429.412109375,
+          4139.1533203125,
+          33.187095642089844,
+          11889.65234375
+        ],
+        "feed_material": {
+          "reflection_strength": 0.28814268112182617,
+          "roughness": 0.6550962924957275
+        },
+        "feed_recipe": [
+          0.10809183120727539,
+          0.0,
+          0.028824495151638985,
+          0.2849569618701935,
+          0.22788840532302856,
+          0.09044279158115387,
+          0.0,
+          0.25979551672935486
+        ],
+        "lanes": [
+          {
+            "lane": "left",
+            "load": 15260.3212890625,
+            "material": {
+              "reflection_strength": 0.2882557511329651,
+              "roughness": 0.655012845993042
+            }
+          },
+          {
+            "lane": "middle",
+            "load": 15265.8232421875,
+            "material": {
+              "reflection_strength": 0.28865116834640503,
+              "roughness": 0.6547192931175232
+            }
+          },
+          {
+            "lane": "right",
+            "load": 15293.6953125,
+            "material": {
+              "reflection_strength": 0.28941428661346436,
+              "roughness": 0.6541516780853271
+            }
+          }
+        ],
+        "load": 45819.83984375,
+        "srgb": [
+          127,
+          130,
+          129
+        ]
+      },
+      {
+        "auto_flow": false,
+        "brush": "Soft mop",
+        "channels": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "feed_material": null,
+        "feed_recipe": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lanes": [
+          {
+            "lane": "single",
+            "load": 0.0,
+            "material": null
+          }
+        ],
+        "load": 0.0,
+        "srgb": [
+          255,
+          255,
+          255
+        ]
+      }
+    ]
+  },
+  "jars": {
+    "jars": [
+      {
+        "mass": 1.5821187496185303,
+        "material": {
+          "reflection_strength": 0.28814268112182617,
+          "roughness": 0.6550962924957275
+        },
+        "slot": 0
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 1
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 2
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 3
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 4
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 5
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 6
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 7
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 8
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 9
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 10
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 11
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 12
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 13
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 14
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 15
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 16
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 17
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 18
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 19
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 20
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 21
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 22
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 23
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 24
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 25
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 26
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 27
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 28
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 29
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 30
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 31
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 32
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 33
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 34
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 35
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 36
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 37
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 38
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 39
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 40
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 41
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 42
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 43
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 44
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 45
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 46
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 47
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 48
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 49
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 50
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 51
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 52
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 53
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 54
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 55
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 56
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 57
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 58
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 59
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 60
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 61
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 62
+      },
+      {
+        "mass": 0.0,
+        "material": null,
+        "slot": 63
+      }
+    ]
+  },
+  "wet_sweep": {
+    "bounds": [
+      0,
+      0,
+      768,
+      640
+    ],
+    "revision": 15,
+    "views": [
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-00-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.73973637202966,
+        "peak_reflection_srgb_luma": 134.0682,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-00-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-01-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 47.307213954966876,
+        "peak_reflection_srgb_luma": 120.2086,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-01-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-02-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.678888533080176,
+        "peak_reflection_srgb_luma": 135.2808,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-02-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-03-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.32544920174823,
+        "peak_reflection_srgb_luma": 145.5788,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-03-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-04-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 38.951814785174,
+        "peak_reflection_srgb_luma": 112.8596,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-04-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-05-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 47.764824701017545,
+        "peak_reflection_srgb_luma": 142.651,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-05-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-06-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 29.62404081302696,
+        "peak_reflection_srgb_luma": 111.64699999999999,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-06-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-07-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 15.932532632238859,
+        "peak_reflection_srgb_luma": 34.212599999999995,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-07-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-08-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 29.882386220331522,
+        "peak_reflection_srgb_luma": 97.0722,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\before-dry\\view-08-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          45.0
+        ]
+      }
+    ]
+  },
+  "dry_sweep": {
+    "bounds": [
+      0,
+      0,
+      768,
+      640
+    ],
+    "revision": 16,
+    "views": [
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-00-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.73973680456547,
+        "peak_reflection_srgb_luma": 134.0682,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-00-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-01-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 47.307213954966876,
+        "peak_reflection_srgb_luma": 120.2086,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-01-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-02-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.678888533080176,
+        "peak_reflection_srgb_luma": 135.2808,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-02-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          -45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-03-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 48.32544920174823,
+        "peak_reflection_srgb_luma": 145.5788,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-03-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-04-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 38.951814785174,
+        "peak_reflection_srgb_luma": 112.8596,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-04-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-05-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 47.764824701017545,
+        "peak_reflection_srgb_luma": 142.651,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-05-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          0.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-06-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 29.62404081302696,
+        "peak_reflection_srgb_luma": 111.64699999999999,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-06-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          -45.0,
+          45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-07-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 15.932532632238859,
+        "peak_reflection_srgb_luma": 34.212599999999995,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-07-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          0.0,
+          45.0
+        ]
+      },
+      {
+        "lit": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-08-lit.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "mean_reflection_srgb_luma": 29.8823863672228,
+        "peak_reflection_srgb_luma": 97.0722,
+        "reflection": {
+          "bounds": [
+            0,
+            0,
+            768,
+            640
+          ],
+          "height": 480,
+          "out": "D:\\PolyBird\\pigment-prototype\\artifacts\\after-the-rain\\after-dry\\view-08-reflection.png",
+          "surface": "canvas",
+          "width": 576
+        },
+        "tilt_deg": [
+          45.0,
+          45.0
+        ]
+      }
+    ]
+  }
+}

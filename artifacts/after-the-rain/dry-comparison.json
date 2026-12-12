@@ -1,0 +1,74 @@
+[
+  {
+    "angle": [
+      -45,
+      -45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      0,
+      -45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      45,
+      -45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      -45,
+      0
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      0,
+      0
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      45,
+      0
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      -45,
+      45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      0,
+      45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 0
+  },
+  {
+    "angle": [
+      45,
+      45
+    ],
+    "lit_max_delta": 1,
+    "reflection_max_delta": 1
+  }
+]

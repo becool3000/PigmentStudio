@@ -1,0 +1,6 @@
+*.pigment
+before-dry/
+after-dry/
+replay.png
+studio-stderr.txt
+__pycache__/
