@@ -97,3 +97,9 @@ Enable **Reflection only** under **3D Impasto & Studio Light** to inspect reflec
 ## Explicit agent materials
 
 Run `cargo test --locked material -- --nocapture --test-threads=1` for preset validation and DX12 loading, mixing, lane, custom-jar, Auto Flow and recording replay coverage. A quarter-load of matte followed by a quarter-load of high gloss with `clean:false` should retain the same pigment recipe and mix to reflection strength 0.56 and roughness 0.47. Public CLI validation should save resolved numeric materials, reject invalid requests without advancing revision, and reproduce identical pixels in a fresh replay.
+
+## Layered finish tilt sweep
+
+Run `cargo test --locked dx12_layered_finish_tilt_sweep -- --nocapture --test-threads=1`. The fixed black pigment patches compare gloss over matte, an equal-mass wet blend, and matte over gloss at all nine combinations of -45, 0 and +45 degrees of yaw and pitch.
+
+The CSV at `target/layered-finish-tilt.csv` records the same surface material and paint masses returned by agent pixel inspection alongside the rendered red-channel samples. The reflection-only contact sheet at `target/layered-finish-tilt.png` shows top to bottom: gloss over matte, blend, matte over gloss, with wet and dry rows for each. Columns vary yaw fastest, then pitch. The test compares complete lit and reflection frames before and after Dry within one 8-bit code value and checks that wet paint mass moved into the dry layer.

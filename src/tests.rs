@@ -6646,3 +6646,133 @@ fn dx12_layered_finish_survives_drying() {
         assert_eq!(pixel(&rig.export(gpu::ExportKind::Specular), 64, 64), map);
     }
 }
+
+#[test]
+fn dx12_layered_finish_tilt_sweep() {
+    const CENTER: usize = (64 * 128 + 64) * 4;
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    rig.paint.neural_gloss = true;
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    let matte = [0.12, 0.78];
+    let gloss = [1.0, 0.16];
+    // Equal masses of the same pigment, with matte and gloss material moments.
+    let blend = std::array::from_fn(|i| (matte[i] + gloss[i]) * 0.5);
+    let angles = [-45., 0., 45.];
+    let mut csv = String::from(
+        "finish,phase,yaw,pitch,strength,roughness,wet_mass,dry_mass,lit_r,reflection_r\n",
+    );
+    let mut sheet = vec![0; 576 * 384 * 4];
+    let mut reflection_means = Vec::new();
+    for (case, (name, ground, top)) in [
+        ("gloss-over-matte", Some(matte), gloss),
+        ("wet-blend", None, blend),
+        ("matte-over-gloss", Some(gloss), matte),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rig.canvas(&[Command::Initialize]);
+        let write_patch = |rig: &Rig, finish: [f32; 2], mass| {
+            let mut atlas = vec![[0.0; 12]; 1024 * 128];
+            for y in 48..80 {
+                for x in 48..80 {
+                    atlas[y * 1024 + x][7] = mass;
+                    atlas[y * 1024 + x][8] = mass * finish[0];
+                    atlas[y * 1024 + x][9] = mass * finish[1];
+                }
+            }
+            rig.paint.reference_material(&rig.queue, &atlas);
+        };
+        if let Some(ground) = ground {
+            write_patch(&rig, ground, 1.0);
+            rig.canvas(&[Command::DryCanvas]);
+        }
+        write_patch(&rig, top, 2.0);
+        let mut wet_frames = Vec::new();
+        let mut response_sum = 0.;
+        for (phase, label) in ["wet", "dry"].into_iter().enumerate() {
+            if phase == 1 {
+                rig.canvas(&[Command::DryCanvas]);
+            }
+            for (index, (pitch, yaw)) in angles
+                .into_iter()
+                .flat_map(|pitch| angles.map(|yaw| (pitch, yaw)))
+                .enumerate()
+            {
+                rig.paint.canvas_tilt = egui::vec2(yaw, pitch);
+                rig.paint.reflection_only = false;
+                let lit = rig.canvas(std::slice::from_ref(&shade));
+                let d = rig
+                    .paint
+                    .sample_diagnostics(&rig.device, &rig.queue, 64, 64);
+                let info = crate::serve::pixel_inspection(64, 64, &d);
+                let strength = info["surface_material"]["reflection_strength"]
+                    .as_f64()
+                    .unwrap();
+                let roughness = info["surface_material"]["roughness"].as_f64().unwrap();
+                assert!((strength - f64::from(top[0])).abs() < 0.01);
+                assert!((roughness - f64::from(top[1])).abs() < 0.01);
+                assert_eq!(info["wet_total"], if phase == 0 { 2.0 } else { 0.0 });
+                assert_eq!(
+                    info["dry_total"],
+                    (if ground.is_some() { 1.0 } else { 0.0 }) + if phase == 1 { 2.0 } else { 0.0 }
+                );
+                assert_eq!(d.display_srgb, lit[CENTER..CENTER + 3]);
+                rig.paint.reflection_only = true;
+                let reflection = rig.canvas(std::slice::from_ref(&shade));
+                rig.paint.reflection_only = false;
+                let reflection_r = reflection[CENTER];
+                let lit_r = d.display_srgb[0];
+                csv.push_str(&format!("{name},{label},{yaw},{pitch},{strength},{roughness},{},{},{lit_r},{reflection_r}\n", d.wet_total, d.dry_total));
+                if phase == 0 {
+                    response_sum += f32::from(reflection_r);
+                    wet_frames.push((lit, reflection.clone()));
+                } else {
+                    for (before, after) in [
+                        (&wet_frames[index].0, &lit),
+                        (&wet_frames[index].1, &reflection),
+                    ] {
+                        let delta = before
+                            .iter()
+                            .zip(after)
+                            .map(|(a, b)| a.abs_diff(*b))
+                            .max()
+                            .unwrap();
+                        assert!(
+                            delta <= 1,
+                            "{name} ({yaw},{pitch}) changed by {delta} after drying"
+                        );
+                    }
+                }
+                for y in 0..64 {
+                    let src = ((y + 32) * 128 + 32) * 4;
+                    let dst = (((case * 2 + phase) * 64 + y) * 576 + index * 64) * 4;
+                    sheet[dst..dst + 256].copy_from_slice(&reflection[src..src + 256]);
+                }
+            }
+        }
+        reflection_means.push(response_sum / 9.);
+        let peak = wet_frames.iter().map(|(_, frame)| frame[CENTER]).max();
+        let low = wet_frames.iter().map(|(_, frame)| frame[CENTER]).min();
+        assert_ne!(peak, low, "{name} did not respond to tilt");
+    }
+    assert!(
+        reflection_means.windows(2).all(|pair| pair[0] > pair[1]),
+        "{reflection_means:?}"
+    );
+    eprintln!("Mean reflection red channel (gloss, blend, matte): {reflection_means:?}");
+    std::fs::write("target/layered-finish-tilt.csv", csv).unwrap();
+    let mut encoder = png::Encoder::new(
+        std::fs::File::create("target/layered-finish-tilt.png").unwrap(),
+        576,
+        384,
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&sheet)
+        .unwrap();
+}

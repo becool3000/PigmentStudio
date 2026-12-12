@@ -630,19 +630,11 @@ impl ServeSession {
                 let d = self
                     .paint
                     .sample_diagnostics(&self.device, &self.queue, x, y);
-                Ok(serde_json::json!({
-                    "x": x.min(self.paint.dims.width - 1),
-                    "y": y.min(self.paint.dims.height - 1),
-                    "srgb": d.display_srgb,
-                    "wet_channels": d.wet_channels,
-                    "dry_channels": d.dry_channels,
-                    "wet_total": d.wet_total,
-                    "dry_total": d.dry_total,
-                    "hiding_ratio_pct": d.optical.wet_layer_hiding_ratio_pct,
-                    "wet_material": material_values(d.wet_sheen),
-                    "dry_material": material_values(d.dry_sheen),
-                    "surface_material": material_values(d.surface_sheen),
-                }))
+                Ok(pixel_inspection(
+                    x.min(self.paint.dims.width - 1),
+                    y.min(self.paint.dims.height - 1),
+                    &d,
+                ))
             }
             ServeRequest::InspectRegion { x, y, w, h } => {
                 let x0 = x.min(self.paint.dims.width - 1);
@@ -1168,4 +1160,24 @@ fn material_values(profile: Option<[f32; 2]>) -> Option<crate::paint_material::P
             roughness: roughness.clamp(0.0, 1.0),
         },
     )
+}
+
+pub(crate) fn pixel_inspection(
+    x: u32,
+    y: u32,
+    d: &crate::notes::GpuDiagnostics,
+) -> serde_json::Value {
+    serde_json::json!({
+        "x": x,
+        "y": y,
+        "srgb": d.display_srgb,
+        "wet_channels": d.wet_channels,
+        "dry_channels": d.dry_channels,
+        "wet_total": d.wet_total,
+        "dry_total": d.dry_total,
+        "hiding_ratio_pct": d.optical.wet_layer_hiding_ratio_pct,
+        "wet_material": material_values(d.wet_sheen),
+        "dry_material": material_values(d.dry_sheen),
+        "surface_material": material_values(d.surface_sheen),
+    })
 }

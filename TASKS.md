@@ -333,3 +333,4 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Use wet film hiding to compose the finish over dried paint and preserve the resolved finish when drying.
 - [x] Verify opaque gloss over matte and matte over gloss, thin glazes, dry conservation, specular map stability, and existing material mixing/replay on DX12.
 - Release 120 Hz neural-gloss benchmark: 2.62 ms p95, 1198 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.
+- [x] Verify all three layered finishes across nine tilt angles using the agent inspection fields and rendered frames. Wet mass transferred into the dry layer, and drying changed no tested lit or reflection channel by more than one 8-bit code value.
