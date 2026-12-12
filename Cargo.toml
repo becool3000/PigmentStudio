@@ -29,6 +29,7 @@ tempfile = "3"
 wgpu = "24"
 winit = "0.30"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_Input_Pointer", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_System_Console", "Win32_System_LibraryLoader"] }
+base64 = "0.22.1"
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.4"

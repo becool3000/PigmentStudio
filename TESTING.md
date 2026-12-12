@@ -103,3 +103,7 @@ Run `cargo test --locked material -- --nocapture --test-threads=1` for preset va
 Run `cargo test --locked dx12_layered_finish_tilt_sweep -- --nocapture --test-threads=1`. The fixed black pigment patches compare gloss over matte, an equal-mass wet blend, and matte over gloss at all nine combinations of -45, 0 and +45 degrees of yaw and pitch.
 
 The CSV at `target/layered-finish-tilt.csv` records the same surface material and paint masses returned by agent pixel inspection alongside the rendered red-channel samples. The reflection-only contact sheet at `target/layered-finish-tilt.png` shows top to bottom: gloss over matte, blend, matte over gloss, with wet and dry rows for each. Columns vary yaw fastest, then pitch. The test compares complete lit and reflection frames before and after Dry within one 8-bit code value and checks that wet paint mass moved into the dry layer.
+
+## Interactive painting HTML
+
+Run `cargo test --locked dx12_interactive_html_export -- --nocapture --test-threads=1`. It writes `target/After the Rain.html` from a DX12 replay and verifies the map sizes, starting tilt, and unchanged Studio display. Open that file in a WebGL 2 browser with networking disabled, then drag the panel and toggle **Reflection only**. For desktop validation, use **File → Export → Interactive Painting (HTML)** on a project and reopen the selected file in the browser.

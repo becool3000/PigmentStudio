@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>After the Rain · Pigment Studio</title>
+<title>Pigment Studio painting</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f0e8db;background:#10151c}
 *{box-sizing:border-box}body{min-height:100svh;margin:0;display:grid;place-items:center;padding:clamp(12px,3vw,40px)}
@@ -24,7 +24,7 @@ button:hover{background:#303f4e}.hint{margin:12px 0 0;color:#a9b7c4;font-size:.8
 </head>
 <body>
 <main>
-<header><h1>After the Rain</h1><p>Pigment Studio</p></header>
+<header><h1>Painting</h1><p>Pigment Studio</p></header>
 <div id="stage"><canvas tabindex="0" aria-label="Interactive painting" aria-describedby="hint"></canvas><p id="status" role="status">Loading painting…</p></div>
 <fieldset aria-label="Painting view" disabled>
 <label class="axis">Yaw <input id="yaw" type="range" min="-45" max="45" value="0"><output for="yaw">0°</output></label>
@@ -34,6 +34,7 @@ button:hover{background:#303f4e}.hint{margin:12px 0 0;color:#a9b7c4;font-size:.8
 </fieldset>
 <p class="hint" id="hint">Drag the painting to tilt it, or focus it and use the arrow keys.</p>
 </main>
+<script type="application/json" id="painting-data">/* DATA */</script>
 <script>/* BUNDLE */</script>
 </body>
 </html>

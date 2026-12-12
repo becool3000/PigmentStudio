@@ -6826,3 +6826,60 @@ fn dx12_agent_tilt_sweep_restores_canvas_and_revision() {
     );
     assert_eq!(send(json!({"op":"ping"})).data.unwrap(), ping);
 }
+
+#[test]
+fn dx12_interactive_html_export() {
+    use base64::Engine as _;
+    let mut rig = Rig::new();
+    let source = std::path::Path::new("artifacts/after-the-rain/After the Rain.json");
+    let recording = Recording::parse(&std::fs::read_to_string(source).unwrap()).unwrap();
+    recording::replay_on_gpu(
+        &rig.device,
+        &rig.queue,
+        &mut rig.paint,
+        &recording,
+        source.parent(),
+        None,
+    )
+    .unwrap();
+    rig.paint.canvas_tilt = egui::vec2(12.0, -8.0);
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    let before = rig.canvas(&[shade]);
+    let path = std::path::PathBuf::from("target/After the Rain.html");
+    let view = crate::html_viewer::View::new(&path, &rig.paint);
+    let mut encoder = rig.device.create_command_encoder(&Default::default());
+    let buffers = rig
+        .paint
+        .readback_viewer_maps(&rig.device, &rig.queue, &mut encoder);
+    rig.queue.submit([encoder.finish()]);
+    let result = crate::html_viewer::save_async(path.clone(), view, buffers);
+    let _ = rig.device.poll(wgpu::Maintain::Wait);
+    assert_eq!(result.recv().unwrap().unwrap(), path);
+    assert_eq!(rig.canvas(&[]), before);
+    let html = std::fs::read_to_string(path).unwrap();
+    let payload = html
+        .split_once(r#"id="painting-data">"#)
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    let config: serde_json::Value = serde_json::from_str(payload).unwrap();
+    assert_eq!(config["title"], "After the Rain");
+    assert_eq!(config["tilt"], serde_json::json!([12.0, -8.0]));
+    assert_eq!(config["lighting"], true);
+    for role in ["albedo", "normal", "orm", "specular"] {
+        let encoded = config["maps"][role]
+            .as_str()
+            .unwrap()
+            .strip_prefix("data:image/png;base64,")
+            .unwrap();
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap();
+        let reader = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .unwrap();
+        assert_eq!((reader.info().width, reader.info().height), (768, 640));
+    }
+}

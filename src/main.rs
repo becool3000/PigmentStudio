@@ -7,6 +7,7 @@ mod brush_compare;
 mod cabinet;
 mod codex_chat;
 mod gpu;
+mod html_viewer;
 mod live_agent;
 mod notes;
 mod paint_material;
@@ -55,12 +56,14 @@ type ExportResult = Receiver<Result<PathBuf, String>>;
 #[allow(clippy::large_enum_variant)]
 enum PendingExport {
     Image(PathBuf, gpu::ExportKind),
+    Html(PathBuf),
     Palette(PathBuf),
     Project(PathBuf, project::ProjectMeta),
 }
 
 enum PendingReadback {
     Image(PathBuf, wgpu::Buffer, bool),
+    Html(PathBuf, html_viewer::View, [wgpu::Buffer; 4]),
     Palette(PathBuf, wgpu::Buffer, [bool; workbench::CUSTOM_JAR_COUNT]),
     Project(PathBuf, project::ProjectMeta, wgpu::Buffer),
 }
@@ -3215,6 +3218,18 @@ impl Studio {
                     ui.separator();
                     ui.add_enabled_ui(can_export, |ui| {
                         ui.menu_button("Export", |ui| {
+                            if ui.button("Interactive Painting (HTML)…").clicked() {
+                                self.end_stroke();
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .set_parent(&*self.window)
+                                    .set_file_name("painting.html")
+                                    .add_filter("Interactive painting", &["html"])
+                                    .save_file()
+                                {
+                                    self.export_path = Some(PendingExport::Html(path));
+                                }
+                                ui.close_menu();
+                            }
                             if ui.button("PNG (Canvas)…").clicked() {
                                 self.export_png_dialog(gpu::ExportKind::Color, "painting.png");
                                 ui.close_menu();
@@ -5987,6 +6002,13 @@ impl Studio {
                             .readback_kind(&self.device, &self.queue, &mut encoder, kind);
                     PendingReadback::Image(path, buffer, kind.is_srgb())
                 }
+                PendingExport::Html(path) => {
+                    let view = html_viewer::View::new(&path, &self.paint);
+                    let buffers =
+                        self.paint
+                            .readback_viewer_maps(&self.device, &self.queue, &mut encoder);
+                    PendingReadback::Html(path, view, buffers)
+                }
                 PendingExport::Palette(path) => {
                     let buffer = self.paint.readback_custom_jars(&self.device, &mut encoder);
                     PendingReadback::Palette(path, buffer, self.workbench.session.jars)
@@ -6074,6 +6096,9 @@ impl Studio {
             self.exporting = Some(match readback {
                 PendingReadback::Image(path, buffer, is_srgb) => {
                     gpu::export_sized(buffer, self.paint.dims, path, is_srgb)
+                }
+                PendingReadback::Html(path, view, buffers) => {
+                    html_viewer::save_async(path, view, buffers)
                 }
                 PendingReadback::Palette(path, buffer, jars) => {
                     gpu::export_palette(buffer, jars, path)

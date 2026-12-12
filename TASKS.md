@@ -340,3 +340,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Add a headless tilt sweep that exports aligned lit and reflection-only views and reports regional reflection luma for each angle.
 - [x] Verify on DX12 that repeated angles produce identical images, invalid angles create no output, and the sweep preserves the original canvas capture and session revision.
 - Release 120 Hz neural-gloss benchmark measured 9.59 ms p95 and presented 1180 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.
+
+## Interactive painting export
+
+- [x] Add **File → Export → Interactive Painting (HTML)** with embedded material maps, viewer runtime, saved tilt and light direction.
+- [x] Verify the DX12 export preserves the displayed canvas and packages all four maps. Open the generated HTML from disk in Edge with networking disabled and check tilt, reset, reflection-only mode, and the narrow viewport layout.
+- Release 120 Hz neural-gloss benchmark measured 1.58 ms p95 with 1198 presented frames from 1200 samples. Hands-on tablet and display scaling checks remain pending.

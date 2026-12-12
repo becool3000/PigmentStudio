@@ -967,7 +967,7 @@ impl PaintGpu {
             .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
         let uniforms = buffer(
             "Dab commands",
-            (stride * (MAX_COMMANDS + 4)) as u64,
+            (stride * (MAX_COMMANDS + 5)) as u64,
             BufferUsage::UNIFORM | BufferUsage::COPY_DST,
         );
         let output = device.create_texture(&wgpu::TextureDescriptor {
@@ -2152,6 +2152,39 @@ impl PaintGpu {
         let buffer = self.readback(device, encoder);
         self.dispatch(encoder, &self.display, offset1 as u32, groups);
         buffer
+    }
+
+    pub fn readback_viewer_maps(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> [wgpu::Buffer; 4] {
+        let bounds = self.dims.canvas_bounds();
+        let groups = [bounds[2].div_ceil(8), bounds[3].div_ceil(8)];
+        let mut passes = [
+            ExportKind::Albedo,
+            ExportKind::Normal,
+            ExportKind::Roughness,
+            ExportKind::Specular,
+        ]
+        .map(|kind| self.export_dab(kind));
+        // Albedo for sharing includes the visible reference layer. Normal maps use OpenGL Y-up.
+        passes[0].axis[3] = self.export_dab(ExportKind::Color).axis[3];
+        passes[1].mode[3] |= 8;
+        // A distinct uniform slot per pass keeps every dispatch valid in the same submission.
+        let mut readbacks = Vec::with_capacity(4);
+        for (index, dab) in passes.iter().enumerate() {
+            let offset = (self.stride * (MAX_COMMANDS + index)) as u64;
+            queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(dab));
+            self.dispatch(encoder, &self.display, offset as u32, groups);
+            readbacks.push(self.readback(device, encoder));
+        }
+        let restore = self.export_dab(ExportKind::Color);
+        let offset = (self.stride * (MAX_COMMANDS + 4)) as u64;
+        queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&restore));
+        self.dispatch(encoder, &self.display, offset as u32, groups);
+        readbacks.try_into().expect("four viewer maps")
     }
 
     pub fn readback_custom_jars(

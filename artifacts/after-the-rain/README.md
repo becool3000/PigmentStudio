@@ -10,12 +10,13 @@ Run `python artifacts/after-the-rain/paint.py` with a current release build and 
 
 Open [After the Rain.html](After%20the%20Rain.html) directly in a WebGL 2 browser. Drag or use the yaw and pitch sliders. The reflection toggle shows the same physically shaded surface with the paint's diffuse color removed. The room lighting is generated in the browser, so its highlights approximate Studio's lighting.
 
-To rebuild, export the recording with the Three.js texture profile, then bundle the viewer:
+Studio can export the same kind of file using **File → Export → Interactive Painting (HTML)**. The generated file includes Three.js and its license, four texture maps, the starting tilt, and the lighting settings used by the browser viewer.
+
+To update the embedded viewer runtime after editing its source, run:
 
 ```powershell
-target/release/pigment-studio-ink.exe --texture-set 'artifacts/after-the-rain/After the Rain.json' --out target/offline-viewer/maps --profile threejs --name rain
 npm install --prefix target/offline-viewer three@0.180.0 esbuild@0.25.12
 python artifacts/after-the-rain/viewer/build.py
 ```
 
-The build uses Pillow to prepare browser textures. The generated HTML includes Three.js and its license, the textures, and the controls. Verified in Edge from a local file with networking disabled, including drag, keyboard tilt, reset, reflection mode, and a narrow viewport.
+Studio uses the checked-in bundle. Node and Python are only needed to rebuild that bundle.

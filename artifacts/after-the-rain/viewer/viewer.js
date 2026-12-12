@@ -6,7 +6,13 @@ const yaw = document.querySelector('#yaw');
 const pitch = document.querySelector('#pitch');
 const reflections = document.querySelector('#reflections');
 const stage = document.querySelector('#stage');
-const { albedo, normal, orm, specular } = MAPS;
+const config = JSON.parse(document.querySelector('#painting-data').textContent);
+const { albedo, normal, orm, specular } = config.maps;
+document.querySelector('h1').textContent = config.title;
+document.title = config.title + ' · Pigment Studio';
+yaw.value = config.tilt[0];
+pitch.value = config.tilt[1];
+reflections.checked = config.reflection_only;
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -18,7 +24,7 @@ async function start() {
   const room = makeRoom();
   scene.environment = room;
   const fill = new THREE.DirectionalLight(0xe6edff, 1.0);
-  fill.position.set(-2, 3, 5);
+  fill.position.set(...config.light_direction);
   scene.add(fill);
 
   const loader = new THREE.TextureLoader();
@@ -29,15 +35,19 @@ async function start() {
   const material = new THREE.MeshPhysicalMaterial({
     map: color, normalMap: relief, normalScale: new THREE.Vector2(.7, .7),
     roughness: 1, roughnessMap: roughness, metalness: 0, specularIntensityMap: strength,
-    envMapIntensity: 1.35
+    envMapIntensity: 1.35, specularIntensity: config.sheen
   });
   const reflectionMaterial = material.clone();
   reflectionMaterial.map = null;
   reflectionMaterial.color.set(0x000000);
+  const unlitMaterial = new THREE.MeshBasicMaterial({ map: color });
+  const ratio = config.width / config.height;
+  const panelWidth = 2 * Math.min(1, ratio);
+  const panelHeight = panelWidth / ratio;
   const panel = new THREE.Group();
   scene.add(panel);
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(2, 5 / 3), material);
-  const backing = new THREE.Mesh(new THREE.BoxGeometry(2.026, 1.693, .062),
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(panelWidth, panelHeight), material);
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(panelWidth + .026, panelHeight + .026, .062),
     new THREE.MeshStandardMaterial({color: 0x322b26, roughness: .88}));
   backing.position.z = -.032;
   panel.add(front, backing);
@@ -48,11 +58,11 @@ async function start() {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.z = Math.max(3.65, 3.95 / camera.aspect);
+    camera.position.z = Math.max(3.65, (panelWidth * 1.975) / camera.aspect);
     camera.updateProjectionMatrix();
     panel.rotation.set(THREE.MathUtils.degToRad(Number(pitch.value)),
       THREE.MathUtils.degToRad(Number(yaw.value)), 0, 'YXZ');
-    front.material = reflections.checked ? reflectionMaterial : material;
+    front.material = reflections.checked ? reflectionMaterial : (config.lighting ? material : unlitMaterial);
     renderer.render(scene, camera);
     for (const input of [yaw, pitch]) {
       input.nextElementSibling.value = Number(input.value) + '°';

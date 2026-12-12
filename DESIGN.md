@@ -58,3 +58,7 @@ Agent mixing and dip/load events accept an explicit material preset or bounded r
 ### Finish of layered paint
 
 The renderer and material maps use the visible finish of the wet film over the cured surface. The wet film's coverage estimates how much it hides ideal black and white substrates using the middle Kubelka–Munk spectral band. Opaque paint supplies its own finish and glazes retain some of the underlying finish. Dry stores the composed finish in the dry pixel's two reserved floats while retaining the accumulated pigment and material totals. Existing PIGMENT3 files fall back to their stored dry mixture until new paint is dried. Wet paint and brush mixing continue to use mass-weighted material.
+
+### Shareable interactive paintings
+
+HTML exports bundle the visible canvas's albedo, OpenGL normal, roughness and specular maps with the offline browser renderer. The export snapshots the starting tilt and light direction. Browser reflections use a procedural studio environment and material maps, so the viewer can relight the panel independently of the Studio session.
