@@ -16,6 +16,7 @@ mod pen;
 mod pigment;
 mod pigment_sheen;
 mod project;
+mod recent_paintings;
 mod recording;
 mod serve;
 mod splatter;
@@ -858,6 +859,10 @@ impl ApplicationHandler for App {
                     })
             {
                 studio.exporting = None;
+                let was_project = std::mem::take(&mut studio.exporting_project);
+                if let (true, Ok(path)) = (was_project, &result) {
+                    studio.recent_paintings.remember(path);
+                }
                 studio.status = match result {
                     Ok(path) => format!("Exported {}", path.display()),
                     Err(error) => {
@@ -1153,6 +1158,8 @@ struct Studio {
     gpu_undo_depth: usize,
     restoring_undo: bool,
     current_project: Option<PathBuf>,
+    recent_paintings: recent_paintings::RecentPaintings,
+    exporting_project: bool,
     export_path: Option<PendingExport>,
     exporting: Option<ExportResult>,
     status: String,
@@ -1359,6 +1366,8 @@ impl Studio {
             gpu_undo_depth: 0,
             restoring_undo: false,
             current_project: None,
+            recent_paintings: recent_paintings::RecentPaintings::load(),
+            exporting_project: false,
             export_path: None,
             exporting: None,
             status: String::new(),
@@ -2473,6 +2482,9 @@ impl Studio {
         self.paint.layers = meta.layers.into();
         self.paint.tile = meta.tile;
         self.recording = meta.recording;
+        if let Some(path) = &current_project {
+            self.recent_paintings.remember(path);
+        }
         self.current_project = current_project;
         self.commands.push(Command::LoadProject(bytes));
         self.status = status;
@@ -2542,14 +2554,20 @@ impl Studio {
             .add_filter("Pigment Studio project", &["pigment"])
             .pick_file()
         {
-            match project::read_project(&p) {
-                Ok((meta, bytes)) => {
-                    let status = format!("Opened {}", p.display());
-                    self.apply_loaded_project(meta, bytes, Some(p), status);
-                }
-                Err(err) => {
-                    self.status = format!("Open failed: {err}");
-                }
+            self.open_project_path(p);
+        }
+    }
+
+    fn open_project_path(&mut self, path: PathBuf) {
+        self.end_stroke();
+        match project::read_project(&path) {
+            Ok((meta, bytes)) => {
+                let status = format!("Opened {}", path.display());
+                self.apply_loaded_project(meta, bytes, Some(path), status);
+            }
+            Err(error) => {
+                self.recent_paintings.remove_missing(&path);
+                self.status = format!("Open failed: {error}");
             }
         }
     }
@@ -3209,6 +3227,28 @@ impl Studio {
                         self.open_project_dialog();
                         ui.close_menu();
                     }
+                    ui.add_enabled_ui(can_export, |ui| {
+                        ui.menu_button("Open Recent", |ui| {
+                            let recent = self.recent_paintings.paths().to_vec();
+                            if recent.is_empty() {
+                                ui.label("No recent paintings");
+                            } else {
+                                for path in recent {
+                                    let label = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+                                    if ui.button(label).on_hover_text(path.display().to_string()).clicked() {
+                                        self.open_project_path(path);
+                                        ui.close_menu();
+                                        return;
+                                    }
+                                }
+                                ui.separator();
+                                if ui.button("Clear Recent List").clicked() {
+                                    self.recent_paintings.clear();
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    });
                     ui.menu_button("Open Demo", |ui| {
                         if ui
                             .add_enabled(
@@ -6158,6 +6198,7 @@ impl Studio {
             self.placement_result = Some(gpu::placement_result(buffer));
         }
         if let Some(readback) = export {
+            self.exporting_project = matches!(&readback, PendingReadback::Project(..));
             self.exporting = Some(match readback {
                 PendingReadback::Image(path, buffer, is_srgb) => {
                     gpu::export_sized(buffer, self.paint.dims, path, is_srgb)

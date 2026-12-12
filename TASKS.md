@@ -354,3 +354,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - Release 120 Hz neural-gloss benchmark for the display shader change measured 1.90 ms p95 with 1198 presented frames from 1200 samples. Hands-on tablet and Windows scaling checks remain pending.
 
 - [x] Replace the fast GIF motion with a single eased corner-to-corner path. The 48-frame loop takes 9.6 seconds and reverses only at the two opposite tilt corners.
+
+## Recent paintings
+
+- [x] Remember successfully opened and saved native projects in the File menu, up to ten unique paths per Windows user.
+- [x] Verify ordering, deduplication, persistence, clearing, and recovery from invalid preference data.
+- DX12 project replay and export regression passed. The 120 Hz benchmark missed on the first run (25.40 ms p95) and passed on the same build on rerun (3.64 ms p95, 1188 frames). Hands-on menu, tablet and display scaling checks remain pending.
