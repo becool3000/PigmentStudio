@@ -2489,19 +2489,18 @@ impl PaintGpu {
         let groups = [dims.width.div_ceil(8), dims.height.div_ceil(8)];
         let mut restore = Dab::operation(bounds, 1);
         self.configure_display_dab(&mut restore, true, 0);
-        let saved = (
-            self.canvas_tilt,
-            self.reflection_only,
-            self.lighting.enabled,
-        );
+        let saved = (self.canvas_tilt, self.reflection_only, self.lighting);
         self.reflection_only = settings.reflection_only;
-        self.lighting.enabled |= settings.reflection_only;
+        self.lighting.enabled |= settings.reflection_only || settings.light_angles.is_some();
         let frames = settings
             .angles
             .iter()
             .enumerate()
             .map(|(index, &tilt)| {
                 self.canvas_tilt = tilt;
+                if let Some(angles) = &settings.light_angles {
+                    self.lighting.light_angle_deg = angles[index];
+                }
                 let mut dab = Dab::operation(bounds, 1);
                 self.configure_display_dab(&mut dab, true, 0);
                 dab.mode[3] |= 64;
@@ -2511,11 +2510,7 @@ impl PaintGpu {
                 self.readback_region(device, encoder, 0, 0, dims)
             })
             .collect();
-        (
-            self.canvas_tilt,
-            self.reflection_only,
-            self.lighting.enabled,
-        ) = saved;
+        (self.canvas_tilt, self.reflection_only, self.lighting) = saved;
         let offset = (self.stride * (MAX_COMMANDS + 4)) as u64;
         queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&restore));
         self.dispatch(encoder, &self.display, offset as u32, groups);

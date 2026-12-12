@@ -2328,7 +2328,21 @@ impl Studio {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("A subtle tilt around the current view.");
+                ui.horizontal(|ui| {
+                    ui.label("Motion");
+                    ui.selectable_value(&mut self.gif_options.move_light, false, "Tilt canvas");
+                    ui.selectable_value(&mut self.gif_options.move_light, true, "Move light");
+                });
+                if self.gif_options.move_light {
+                    ui.label(
+                        "Fixed canvas. The light swings 30° each way at the current elevation.",
+                    );
+                    if !self.workbench.lighting.enabled {
+                        ui.label("Lighting will be enabled for this export only.");
+                    }
+                } else {
+                    ui.label("A subtle tilt around the current view.");
+                }
                 ui.label("For visible gloss, start where a highlight is just catching the light.");
                 ui.horizontal(|ui| {
                     ui.label("Longest edge");
@@ -3503,7 +3517,7 @@ impl Studio {
                                 }
                                 ui.close_menu();
                             }
-                            if ui.button("Animated Tilt (GIF)…").clicked() {
+                            if ui.button("Animated GIF…").clicked() {
                                 self.gif_options.reflection_only = self.paint.reflection_only;
                                 self.show_gif_export = true;
                                 ui.close_menu();
@@ -4015,6 +4029,8 @@ impl Studio {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rail), |ui| {
                     ui.add_enabled_ui(self.stroke.is_none(), |ui| {
                         canvas_tilt_control(ui, &mut self.paint.canvas_tilt);
+                        ui.add_space(8.0);
+                        light_pad(ui, &mut self.workbench.lighting);
                     });
                 });
                 let viewport = physical_rect(ctx, room);
@@ -6444,6 +6460,53 @@ impl Studio {
             gpu_and_submit: (present_started - encoded) + presented.elapsed(),
         }))
     }
+}
+
+fn light_pad(ui: &mut egui::Ui, light: &mut gpu::Lighting) {
+    const RADIUS: f32 = 30.0;
+    ui.label("Light");
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(72.0), egui::Sense::click_and_drag());
+    let center = rect.center();
+    if response.clicked() || response.dragged() {
+        response.request_focus();
+        if let Some(pos) = response.interact_pointer_pos() {
+            let delta = pos - center;
+            if delta.length() > 0.5 {
+                light.light_angle_deg = delta.x.atan2(-delta.y).to_degrees().rem_euclid(360.0);
+            }
+            light.light_elevation_deg = 75.0 - 60.0 * (delta.length() / RADIUS).min(1.0);
+            light.enabled = true;
+        }
+    }
+    let painter = ui.painter();
+    let stroke = egui::Stroke::new(1.0, studio_style::BRONZE);
+    painter.circle_stroke(center, RADIUS, stroke);
+    painter.circle_stroke(center, RADIUS * 0.5, stroke);
+    let (sin, cos) = light.light_angle_deg.to_radians().sin_cos();
+    let point =
+        center + egui::vec2(sin, -cos) * RADIUS * ((75.0 - light.light_elevation_deg) / 60.0);
+    painter.line_segment([center, point], stroke);
+    painter.circle_filled(
+        point,
+        5.0,
+        if light.enabled {
+            Color32::from_rgb(255, 211, 117)
+        } else {
+            Color32::GRAY
+        },
+    );
+    response.on_hover_text("Drag around to aim the light. Center raises it, rim lowers it. Dragging turns lighting on.");
+    if ui.button("Reset light").clicked() {
+        let default = gpu::Lighting::default();
+        light.light_angle_deg = default.light_angle_deg;
+        light.light_elevation_deg = default.light_elevation_deg;
+        light.enabled = true;
+    }
+    ui.label(format!(
+        "{:.0}° / {:.0}°",
+        light.light_angle_deg, light.light_elevation_deg
+    ));
 }
 
 fn canvas_tilt_control(ui: &mut egui::Ui, tilt: &mut egui::Vec2) {

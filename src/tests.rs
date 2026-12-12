@@ -6901,27 +6901,45 @@ fn dx12_animated_gif_export() {
     // Near the edge of a studio reflection on the blue puddle.
     let tilt = egui::vec2(0.0, 16.0);
     rig.paint.canvas_tilt = tilt;
-    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
-    let before = rig.canvas(&[shade]);
     let mut first = Vec::new();
-    for (reflection_only, filename) in [
-        (false, "target/After the Rain tilt.gif"),
-        (true, "target/After the Rain reflections.gif"),
+    for (move_light, reflection_only, filename) in [
+        (false, false, "target/After the Rain tilt.gif"),
+        (false, true, "target/After the Rain reflections.gif"),
+        (true, false, "target/After the Rain light.gif"),
+        (true, true, "target/After the Rain light reflections.gif"),
     ] {
+        if move_light {
+            rig.paint.canvas_tilt = egui::Vec2::ZERO;
+            // Aim southwest at the glossy puddles with a stationary, flat canvas.
+            rig.paint.lighting.light_angle_deg = 225.0;
+            rig.paint.lighting.light_elevation_deg = 74.0;
+        }
+        let lighting = rig.paint.lighting;
+        let tilt = rig.paint.canvas_tilt;
+        let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+        let before = rig.canvas(&[shade]);
         let options = crate::gif_export::Options {
+            move_light,
             max_edge: 480,
             reflection_only,
         };
         let settings = crate::gif_export::Settings::new(&rig.paint, options);
-        assert_eq!(settings.angles[0], tilt - egui::Vec2::splat(4.5));
-        assert_eq!(
-            settings.angles[crate::gif_export::FRAME_COUNT / 2],
-            tilt + egui::Vec2::splat(4.5)
-        );
-        assert!(settings
-            .angles
-            .iter()
-            .all(|angle| (angle.x - (angle.y - tilt.y)).abs() < 0.00001));
+        if move_light {
+            assert!(settings.angles.iter().all(|&angle| angle == tilt));
+            let angles = settings.light_angles.unwrap();
+            assert_eq!(angles[0], lighting.light_angle_deg - 30.0);
+            assert_eq!(angles[24], (lighting.light_angle_deg + 30.0) % 360.0);
+        } else {
+            assert_eq!(settings.angles[0], tilt - egui::Vec2::splat(4.5));
+            assert_eq!(
+                settings.angles[crate::gif_export::FRAME_COUNT / 2],
+                tilt + egui::Vec2::splat(4.5)
+            );
+            assert!(settings
+                .angles
+                .iter()
+                .all(|angle| (angle.x - (angle.y - tilt.y)).abs() < 0.00001));
+        }
         let mut encoder = rig.device.create_command_encoder(&Default::default());
         let frames =
             rig.paint
@@ -6932,6 +6950,7 @@ fn dx12_animated_gif_export() {
         let _ = rig.device.poll(wgpu::Maintain::Wait);
         assert_eq!(result.recv().unwrap().unwrap(), path);
         assert_eq!(rig.paint.canvas_tilt, tilt);
+        assert_eq!(rig.paint.lighting, lighting);
         assert_eq!(rig.canvas(&[]), before);
 
         let mut decoder = gif::DecodeOptions::new()

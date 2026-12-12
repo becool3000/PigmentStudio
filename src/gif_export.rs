@@ -13,6 +13,7 @@ const HALF_SWEEP_DEG: f32 = 4.5;
 
 #[derive(Clone, Copy)]
 pub struct Options {
+    pub move_light: bool,
     pub max_edge: u32,
     pub reflection_only: bool,
 }
@@ -20,6 +21,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            move_light: false,
             max_edge: 480,
             reflection_only: false,
         }
@@ -28,6 +30,7 @@ impl Default for Options {
 
 pub struct Settings {
     pub source: CanvasDims,
+    pub light_angles: Option<[f32; FRAME_COUNT]>,
     pub angles: [egui::Vec2; FRAME_COUNT],
     pub reflection_only: bool,
 }
@@ -41,14 +44,24 @@ impl Settings {
         // Shift the center inward near a tilt limit so the sweep stays smooth.
         let center_limit = egui::Vec2::splat(45.0 - HALF_SWEEP_DEG);
         let center = paint.canvas_tilt.clamp(-center_limit, center_limit);
+        let sweep =
+            |index: usize| (std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32).cos();
         Self {
+            light_angles: options.move_light.then(|| {
+                std::array::from_fn(|i| {
+                    (paint.lighting.light_angle_deg - 30.0 * sweep(i)).rem_euclid(360.0)
+                })
+            }),
             source: CanvasDims {
                 width: scale(dims.width),
                 height: scale(dims.height),
             },
             angles: std::array::from_fn(|index| {
-                let phase = std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32;
-                center - egui::Vec2::splat(HALF_SWEEP_DEG * phase.cos())
+                if options.move_light {
+                    paint.canvas_tilt
+                } else {
+                    center - egui::Vec2::splat(HALF_SWEEP_DEG * sweep(index))
+                }
             }),
             reflection_only: options.reflection_only,
         }

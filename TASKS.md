@@ -395,3 +395,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Reduce diagonal travel from 90 to 9 degrees per axis around the current view, keeping the full sweep inside the tilt limits. Preserve the painting's lighting and 9.6-second loop.
 - DX12 GIF regression passed. Both After the Rain exports contain 48 frames. The 120 Hz neural gloss benchmark measured 2.06 ms p95. Hands-on tablet and display scaling checks remain pending.
+
+## Moving light
+
+- [x] Add a Light pad below Canvas tilt and a fixed-view Move light GIF option with a ±30° directional sweep.
+- DX12 passed for both motions in lit and reflection-only views. The 120 Hz benchmark measured 2.46 ms p95. Interactive pad, tablet and display scaling checks remain pending.

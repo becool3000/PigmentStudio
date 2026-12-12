@@ -10,7 +10,9 @@ Use **File → Open Recent** to reopen one of the last ten paintings you opened 
 
 Use **File → Share Painting → Interactive Painting (HTML)** to share a painting as one offline file. Recipients can open it in a WebGL 2 browser, tilt it under the light, and switch to a reflection-only view.
 
-Use **File → Share Painting → Animated Tilt (GIF)**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Studio makes a 9.6-second loop with a 9° diagonal sweep around the current view, with the same paint and lighting as the canvas. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
+Drag the **Light** pad below **Canvas tilt** to position the studio light. Move toward the center for higher light or the rim for lower light.
+
+Use **File → Share Painting → Animated GIF**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Both modes loop in 9.6 seconds. **Tilt canvas** sweeps 9° diagonally around the current view. **Move light** keeps that view fixed and swings the directional light 30° each way at the chosen elevation. Aim at glossy paint first. Room reflections stay fixed. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
 
 Use **File → Export Assets** for height and normal maps, game engine texture sets, or custom jar palettes. Studio suggests export filenames based on the saved project name.
 
