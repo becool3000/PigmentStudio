@@ -405,3 +405,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Add a clockwise 16-second orbit at 72° elevation, with a fixed canvas and enlarged animated Light pad preview.
 - DX12 GIF regression passed for all three motions and both views. The 120 Hz benchmark measured 1.84 ms p95. Interactive preview, tablet and display scaling checks remain pending.
+
+## Adjustable GIF preview
+
+- [x] Preview the rendered painting before palette reduction. Add play, pause, frame scrubbing, timing, direction, motion range and reset controls. Tighten the default orbit from 18° to 8° off vertical.
+- DX12 passed all three modes and a custom orbit frame comparison. The preview matched the unquantized export pixels. The 120 Hz benchmark varied from 5.31 to 16.09 ms p95 across two runs, both inside the 16.7 ms target. Hands-on slider, tablet and scaling checks remain pending.

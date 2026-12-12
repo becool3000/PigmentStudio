@@ -1006,11 +1006,13 @@ impl ApplicationHandler for App {
             }
             studio.window.request_redraw();
         }
-        let orbit_preview = can_animate
-            && studio.show_gif_export
-            && studio.gif_options.motion == gif_export::Motion::Orbit;
-        if orbit_preview && now >= studio.next_orbit_preview {
-            studio.next_orbit_preview = now + Duration::from_millis(50);
+        let previewing = can_animate && studio.show_gif_export && studio.gif_preview.playing;
+        if previewing && now >= studio.gif_preview.next {
+            let preview = &mut studio.gif_preview;
+            let delay = Duration::from_millis(u64::from(studio.gif_options.delay_cs) * 10);
+            let steps = 1 + now.duration_since(preview.next).as_millis() / delay.as_millis();
+            preview.frame = (preview.frame + steps as usize) % studio.gif_options.frames();
+            preview.next += delay * steps.min(u32::MAX as u128) as u32;
             studio.window.request_redraw();
         }
         let polling = studio.exporting.is_some()
@@ -1035,7 +1037,7 @@ impl ApplicationHandler for App {
         } else if let Some(deadline) = studio
             .dry_notice_until
             .into_iter()
-            .chain(orbit_preview.then_some(studio.next_orbit_preview))
+            .chain(previewing.then_some(studio.gif_preview.next))
             .min()
         {
             ControlFlow::WaitUntil(deadline)
@@ -1144,7 +1146,7 @@ struct Studio {
     charcoal_size: f32,
     next_ink_step: Instant,
     gravity: GravitySettings,
-    next_orbit_preview: Instant,
+    gif_preview: gif_export::Preview,
     next_gravity_step: Instant,
 
     notes: Vec<notes::Note>,
@@ -1358,7 +1360,7 @@ impl Studio {
             charcoal_size: 14.0,
             next_ink_step: Instant::now(),
             gravity: GravitySettings::default(),
-            next_orbit_preview: Instant::now(),
+            gif_preview: gif_export::Preview::new(),
             next_gravity_step: Instant::now(),
             notes: notes::read(&notes::default_path()),
             pending_note: None,
@@ -2342,50 +2344,13 @@ impl Studio {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Motion");
-                    use gif_export::Motion::*;
-                    for (mode, label) in [
-                        (Tilt, "Tilt canvas"),
-                        (Sweep, "Sweep light"),
-                        (Orbit, "Orbit light"),
-                    ] {
-                        ui.selectable_value(&mut self.gif_options.motion, mode, label);
-                    }
-                });
-                match self.gif_options.motion {
-                    gif_export::Motion::Tilt => {
-                        ui.label("A subtle tilt around the current view.");
-                    }
-                    gif_export::Motion::Sweep => {
-                        ui.label(
-                            "Fixed canvas. The light swings 30° each way at the current elevation.",
-                        );
-                    }
-                    gif_export::Motion::Orbit => {
-                        ui.label(
-                            "Fixed canvas. One clockwise turn in 16 seconds at 72° elevation.",
-                        );
-                    }
-                }
-                if self.gif_options.motion != gif_export::Motion::Tilt
-                    && !self.workbench.lighting.enabled
-                {
-                    ui.label("Lighting will be enabled for this export only.");
-                }
-                ui.label("For visible gloss, start where a highlight is just catching the light.");
-                ui.horizontal(|ui| {
-                    ui.label("Longest edge");
-                    for size in [320, 480, 640] {
-                        ui.selectable_value(
-                            &mut self.gif_options.max_edge,
-                            size,
-                            format!("{size} px"),
-                        );
-                    }
-                });
-                ui.checkbox(&mut self.gif_options.reflection_only, "Reflection only");
-                save = ui.button("Save GIF…").clicked();
+                save = self.gif_preview.ui(
+                    ui,
+                    &mut self.gif_options,
+                    &self.paint,
+                    &self.device,
+                    &mut self.renderer,
+                );
             });
         self.show_gif_export = open;
         if save {
@@ -3549,6 +3514,7 @@ impl Studio {
                             }
                             if ui.button("Animated GIF…").clicked() {
                                 self.gif_options.reflection_only = self.paint.reflection_only;
+                                self.gif_preview.restart(self.gif_options.delay_cs);
                                 self.show_gif_export = true;
                                 ui.close_menu();
                             }
@@ -4060,12 +4026,7 @@ impl Studio {
                     ui.add_enabled_ui(self.stroke.is_none(), |ui| {
                         canvas_tilt_control(ui, &mut self.paint.canvas_tilt);
                         ui.add_space(8.0);
-                        light_pad(
-                            ui,
-                            &mut self.workbench.lighting,
-                            self.show_gif_export
-                                && self.gif_options.motion == gif_export::Motion::Orbit,
-                        );
+                        light_pad(ui, &mut self.workbench.lighting);
                     });
                 });
                 let viewport = physical_rect(ctx, room);
@@ -4086,6 +4047,7 @@ impl Studio {
                         self.texture_id,
                         uv,
                         projection,
+                        true,
                     );
                 } else {
                     ui.painter().with_clip_rect(room).image(
@@ -6314,6 +6276,10 @@ impl Studio {
             &mut encoder,
             &self.commands[..count],
         );
+        if self.show_gif_export {
+            self.gif_preview
+                .render(&mut self.paint, &self.queue, &mut encoder, self.gif_options);
+        }
         let load_readback = (count > 0
             && self.load_readback.is_none()
             && self.last_load_readback.elapsed() >= Duration::from_millis(100))
@@ -6497,7 +6463,7 @@ impl Studio {
     }
 }
 
-fn light_pad(ui: &mut egui::Ui, light: &mut gpu::Lighting, orbit: bool) {
+fn light_pad(ui: &mut egui::Ui, light: &mut gpu::Lighting) {
     const RADIUS: f32 = 30.0;
     ui.label("Light");
     let (rect, response) =
@@ -6518,37 +6484,19 @@ fn light_pad(ui: &mut egui::Ui, light: &mut gpu::Lighting, orbit: bool) {
     let stroke = egui::Stroke::new(1.0, studio_style::BRONZE);
     painter.circle_stroke(center, RADIUS, stroke);
     painter.circle_stroke(center, RADIUS * 0.5, stroke);
-    if orbit {
-        // Enlarge the 1.5-point orbit so its direction is legible on the pad.
-        let turns = ui.input(|i| (i.time / gif_export::ORBIT_SECONDS).fract()) as f32;
-        let (sin, cos) =
-            (light.light_angle_deg.to_radians() + turns * std::f32::consts::TAU).sin_cos();
-        painter.circle_stroke(center, 9.0, stroke);
-        painter.circle_filled(
-            center + egui::vec2(sin, -cos) * 9.0,
-            3.5,
-            Color32::from_rgb(255, 211, 117),
-        );
-    } else {
-        let (sin, cos) = light.light_angle_deg.to_radians().sin_cos();
-        let point =
-            center + egui::vec2(sin, -cos) * RADIUS * ((75.0 - light.light_elevation_deg) / 60.0);
-        painter.line_segment([center, point], stroke);
-        painter.circle_filled(
-            point,
-            5.0,
-            if light.enabled {
-                Color32::from_rgb(255, 211, 117)
-            } else {
-                Color32::GRAY
-            },
-        );
-    }
-    if orbit {
-        response.on_hover_text("Orbit preview (enlarged). Drag to set the starting direction.");
-        ui.label("Orbit · 72°");
-        return;
-    }
+    let (sin, cos) = light.light_angle_deg.to_radians().sin_cos();
+    let point =
+        center + egui::vec2(sin, -cos) * RADIUS * ((75.0 - light.light_elevation_deg) / 60.0);
+    painter.line_segment([center, point], stroke);
+    painter.circle_filled(
+        point,
+        5.0,
+        if light.enabled {
+            Color32::from_rgb(255, 211, 117)
+        } else {
+            Color32::GRAY
+        },
+    );
     response.on_hover_text("Drag around to aim the light. Center raises it, rim lowers it. Dragging turns lighting on.");
     if ui.button("Reset light").clicked() {
         let default = gpu::Lighting::default();
@@ -6675,6 +6623,7 @@ fn paint_tilted_canvas(
     texture: egui::TextureId,
     uv: Rect,
     projection: CanvasProjection,
+    border: bool,
 ) {
     const STEPS: u32 = 12;
     let mut mesh = egui::Mesh::with_texture(texture);
@@ -6695,6 +6644,9 @@ fn paint_tilted_canvas(
         }
     }
     painter.add(egui::Shape::mesh(mesh));
+    if !border {
+        return;
+    }
     painter.add(egui::Shape::closed_line(
         projection.corners().to_vec(),
         egui::Stroke::new(1.0, studio_style::BRONZE),

@@ -5,13 +5,11 @@ use crate::{
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver},
+    time::{Duration, Instant},
 };
 
 pub const FRAME_COUNT: usize = 48;
 pub const ORBIT_FRAMES: usize = 80;
-pub const ORBIT_ELEVATION: f32 = 72.0;
-pub const ORBIT_SECONDS: f64 = ORBIT_FRAMES as f64 * FRAME_DELAY_CS as f64 / 100.0;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
     Tilt,
@@ -20,11 +18,16 @@ pub enum Motion {
 }
 
 const FRAME_DELAY_CS: u16 = 20;
-const HALF_SWEEP_DEG: f32 = 4.5;
 
 #[derive(Clone, Copy)]
 pub struct Options {
     pub motion: Motion,
+    pub orbit_radius: f32,
+    pub reverse: bool,
+    pub angle_offset: f32,
+    pub sweep_span: f32,
+    pub tilt_span: f32,
+    pub delay_cs: u16,
     pub max_edge: u32,
     pub reflection_only: bool,
 }
@@ -33,6 +36,12 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             motion: Motion::Tilt,
+            orbit_radius: 8.0,
+            reverse: false,
+            angle_offset: 0.0,
+            sweep_span: 60.0,
+            tilt_span: 9.0,
+            delay_cs: FRAME_DELAY_CS,
             max_edge: 480,
             reflection_only: false,
         }
@@ -41,6 +50,7 @@ impl Default for Options {
 
 pub struct Settings {
     pub source: CanvasDims,
+    pub delay_cs: u16,
     pub light_angles: Option<Vec<f32>>,
     pub light_elevation: f32,
     pub angles: Vec<egui::Vec2>,
@@ -48,41 +58,60 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn fitted(&self, rect: egui::Rect) -> egui::Rect {
+        let size = rect.size();
+        let center = rect.center();
+        // Fit the widest projected corner across the loop without changing zoom per frame.
+        let extent = self
+            .angles
+            .iter()
+            .filter_map(|&angle| CanvasProjection::tilted(rect, angle))
+            .map(|projection| {
+                let bounds = projection.bounds();
+                ((bounds.max - center).max(center - bounds.min) * 2.0 / size).max_elem()
+            })
+            .fold(1.0_f32, f32::max);
+        egui::Rect::from_center_size(rect.center(), size * (0.92 / extent))
+    }
+
     pub fn new(paint: &PaintGpu, options: Options) -> Self {
         let dims = paint.dims;
         let longest = dims.width.max(dims.height);
         let edge = longest.min(options.max_edge.clamp(1, 640));
         let scale = |v: u32| ((v * edge + longest / 2) / longest).max(1);
         // Shift the center inward near a tilt limit so the sweep stays smooth.
-        let center_limit = egui::Vec2::splat(45.0 - HALF_SWEEP_DEG);
+        let half_span = options.tilt_span * 0.5;
+        let center_limit = egui::Vec2::splat(45.0 - half_span);
         let center = paint.canvas_tilt.clamp(-center_limit, center_limit);
         let sweep =
             |index: usize| (std::f32::consts::TAU * index as f32 / FRAME_COUNT as f32).cos();
-        let start = paint.lighting.light_angle_deg;
+        let start = paint.lighting.light_angle_deg + options.angle_offset;
+        let turn = if options.reverse { -360.0 } else { 360.0 };
         let light_angles = match options.motion {
             Motion::Tilt => None,
             Motion::Sweep => Some(
                 (0..FRAME_COUNT)
-                    .map(|i| (start - 30.0 * sweep(i)).rem_euclid(360.0))
+                    .map(|i| (start - 0.5 * options.sweep_span * sweep(i)).rem_euclid(360.0))
                     .collect::<Vec<_>>(),
             ),
             Motion::Orbit => Some(
                 (0..ORBIT_FRAMES)
-                    .map(|i| (start + 360.0 * i as f32 / ORBIT_FRAMES as f32).rem_euclid(360.0))
+                    .map(|i| (start + turn * i as f32 / ORBIT_FRAMES as f32).rem_euclid(360.0))
                     .collect(),
             ),
         };
         let angles = match &light_angles {
             Some(path) => vec![paint.canvas_tilt; path.len()],
             None => (0..FRAME_COUNT)
-                .map(|i| center - egui::Vec2::splat(HALF_SWEEP_DEG * sweep(i)))
+                .map(|i| center - egui::Vec2::splat(half_span * sweep(i)))
                 .collect(),
         };
         Self {
             angles,
             light_angles,
+            delay_cs: options.delay_cs,
             light_elevation: if options.motion == Motion::Orbit {
-                ORBIT_ELEVATION
+                90.0 - options.orbit_radius
             } else {
                 paint.lighting.light_elevation_deg
             },
@@ -158,19 +187,7 @@ fn write_gif(
         .unwrap_or(Path::new("."));
     let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(|err| err.to_string())?;
     let size = egui::vec2(dims.width as f32, dims.height as f32);
-    let center = egui::pos2(size.x * 0.5, size.y * 0.5);
-    let rect = egui::Rect::from_center_size(center, size);
-    // Fit the widest projected corner across the loop without changing zoom per frame.
-    let extent = settings
-        .angles
-        .iter()
-        .filter_map(|&angle| CanvasProjection::tilted(rect, angle))
-        .map(|projection| {
-            let bounds = projection.bounds();
-            ((bounds.max - center).max(center - bounds.min) * 2.0 / size).max_elem()
-        })
-        .fold(1.0_f32, f32::max);
-    let fitted = egui::Rect::from_center_size(center, size * (0.92 / extent));
+    let fitted = settings.fitted(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
     let mut frames = Vec::with_capacity(settings.angles.len());
     let mut samples = Vec::new();
     let stride = ((dims.width * dims.height) as usize / 4096).max(1);
@@ -206,7 +223,7 @@ fn write_gif(
             .collect();
         let mut indexed =
             gif::Frame::from_indexed_pixels(dims.width as u16, dims.height as u16, indices, None);
-        indexed.delay = FRAME_DELAY_CS;
+        indexed.delay = settings.delay_cs;
         encoder
             .write_frame(&indexed)
             .map_err(|err| err.to_string())?;
@@ -214,4 +231,250 @@ fn write_gif(
     encoder.into_inner().map_err(|err| err.to_string())?;
     temp.persist(path).map_err(|err| err.to_string())?;
     Ok(())
+}
+
+impl Options {
+    pub fn frames(self) -> usize {
+        if self.motion == Motion::Orbit {
+            ORBIT_FRAMES
+        } else {
+            FRAME_COUNT
+        }
+    }
+}
+
+pub struct Preview {
+    pub next: Instant,
+    pub playing: bool,
+    pub frame: usize,
+    texture: Option<(wgpu::Texture, egui::TextureId)>,
+}
+
+pub fn preview_texture(device: &wgpu::Device, dims: CanvasDims) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("GIF preview"),
+        size: wgpu::Extent3d {
+            width: dims.width,
+            height: dims.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
+}
+
+impl Preview {
+    pub fn new() -> Self {
+        Self {
+            next: Instant::now(),
+            playing: true,
+            frame: 0,
+            texture: None,
+        }
+    }
+    pub fn restart(&mut self, delay: u16) {
+        self.frame = 0;
+        self.playing = true;
+        self.next = Instant::now() + Duration::from_millis(delay as u64 * 10);
+    }
+    pub fn render(
+        &self,
+        paint: &mut PaintGpu,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        options: Options,
+    ) {
+        if let Some((texture, _)) = &self.texture {
+            let settings = Settings::new(paint, options);
+            if texture.width() == settings.source.width
+                && texture.height() == settings.source.height
+            {
+                paint.preview_gif_frame(queue, encoder, &settings, self.frame, texture);
+            }
+        }
+    }
+
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        o: &mut Options,
+        paint: &PaintGpu,
+        device: &wgpu::Device,
+        renderer: &mut egui_wgpu::Renderer,
+    ) -> bool {
+        use egui::{vec2, Color32, Rect, Slider};
+        let screen = ui.ctx().screen_rect();
+        let width = (screen.width() - 60.).clamp(320., 540.);
+        ui.set_width(width);
+        ui.horizontal(|ui| {
+            for (mode, label) in [
+                (Motion::Tilt, "Tilt canvas"),
+                (Motion::Sweep, "Sweep light"),
+                (Motion::Orbit, "Orbit light"),
+            ] {
+                if ui.selectable_value(&mut o.motion, mode, label).changed() {
+                    self.restart(o.delay_cs);
+                }
+            }
+            if ui.button("Reset motion").clicked() {
+                *o = Options {
+                    motion: o.motion,
+                    max_edge: o.max_edge,
+                    reflection_only: o.reflection_only,
+                    ..Default::default()
+                };
+                self.restart(o.delay_cs);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Longest edge");
+            for size in [320, 480, 640] {
+                ui.selectable_value(&mut o.max_edge, size, format!("{size} px"));
+            }
+            ui.checkbox(&mut o.reflection_only, "Reflection only");
+        });
+        let frames = o.frames();
+        ui.horizontal(|ui| {
+            if ui
+                .button(if self.playing { "Pause" } else { "Play" })
+                .clicked()
+            {
+                self.playing = !self.playing;
+                self.next = Instant::now() + Duration::from_millis(o.delay_cs as u64 * 10);
+            }
+            ui.spacing_mut().slider_width = width - 206.;
+            if ui
+                .add(Slider::new(&mut self.frame, 0..=frames - 1).show_value(false))
+                .changed()
+            {
+                self.playing = false;
+            }
+            ui.label(format!("Frame {} / {frames}", self.frame + 1));
+        });
+        ui.spacing_mut().slider_width = width - 216.;
+        let mut seconds = o.delay_cs as f32 * frames as f32 / 100.;
+        if ui
+            .add(
+                Slider::new(&mut seconds, frames as f32 * 0.08..=frames as f32 * 0.5)
+                    .step_by(frames as f64 / 100.)
+                    .suffix(" s")
+                    .text("Loop duration"),
+            )
+            .changed()
+        {
+            o.delay_cs = (seconds * 100. / frames as f32).round() as u16;
+            self.next = Instant::now() + Duration::from_millis(o.delay_cs as u64 * 10);
+        }
+        // Reserve the right of the motion controls for the light path.
+        let controls_top = ui.cursor().min.y;
+        if o.motion != Motion::Tilt {
+            ui.spacing_mut().slider_width = width - 264.;
+        }
+        match o.motion {
+            Motion::Tilt => {
+                ui.add(
+                    Slider::new(&mut o.tilt_span, 1.0..=90.0)
+                        .suffix("°")
+                        .text("Tilt travel"),
+                );
+            }
+            Motion::Sweep => {
+                ui.add(
+                    Slider::new(&mut o.sweep_span, 2.0..=180.0)
+                        .suffix("°")
+                        .text("Sweep travel"),
+                );
+            }
+            Motion::Orbit => {
+                ui.add(
+                    Slider::new(&mut o.orbit_radius, 1.0..=60.0)
+                        .suffix("°")
+                        .text("Orbit radius"),
+                )
+                .on_hover_text("Smaller angles place the light closer to directly overhead.");
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut o.reverse, "Counterclockwise");
+                    ui.label(format!("{:.1}° elevation", 90.0 - o.orbit_radius));
+                });
+            }
+        }
+        if o.motion != Motion::Tilt {
+            ui.add(
+                Slider::new(&mut o.angle_offset, -180.0..=180.0)
+                    .suffix("°")
+                    .text("Direction offset"),
+            );
+            if !paint.lighting.enabled {
+                ui.label("Lighting is enabled for this export only.");
+            }
+        }
+        let settings = Settings::new(paint, *o);
+        if let Some(angles) = &settings.light_angles {
+            let center = egui::pos2(ui.max_rect().right() - 24., controls_top + 23.);
+            let (sin, cos) = angles[self.frame].to_radians().sin_cos();
+            let radius = (90. - settings.light_elevation).to_radians().sin() * 21.;
+            let painter = ui.painter();
+            painter.circle_stroke(
+                center,
+                21.,
+                egui::Stroke::new(1., crate::studio_style::BRONZE),
+            );
+            if o.motion == Motion::Orbit {
+                painter.circle_stroke(center, radius, egui::Stroke::new(1., Color32::GRAY));
+            }
+            painter.circle_filled(
+                center + vec2(sin, -cos) * radius,
+                2.5,
+                Color32::from_rgb(255, 211, 117),
+            );
+        }
+        let dims = settings.source;
+        if self
+            .texture
+            .as_ref()
+            .is_none_or(|(t, _)| t.width() != dims.width || t.height() != dims.height)
+        {
+            let t = preview_texture(device, dims);
+            let view = t.create_view(&Default::default());
+            let id = if let Some((_, id)) = self.texture.take() {
+                renderer.update_egui_texture_from_wgpu_texture(
+                    device,
+                    &view,
+                    wgpu::FilterMode::Linear,
+                    id,
+                );
+                id
+            } else {
+                renderer.register_native_texture(device, &view, wgpu::FilterMode::Linear)
+            };
+            self.texture = Some((t, id));
+        }
+        let id = self.texture.as_ref().unwrap().1;
+        let size = vec2(dims.width as f32, dims.height as f32);
+        let height = (screen.height() - 338.).clamp(100., 540.);
+        let scale = (width / size.x).min(height / size.y);
+        let (stage, _) = ui.allocate_exact_size(vec2(width, size.y * scale), egui::Sense::hover());
+        let rect = Rect::from_center_size(stage.center(), size * scale);
+        let fitted = settings.fitted(rect);
+        let uv = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(rect, 0., Color32::from_rgb(16, 21, 28));
+        if let Some(projection) = CanvasProjection::tilted(fitted, settings.angles[self.frame]) {
+            crate::paint_tilted_canvas(&painter, id, uv, projection, false);
+        } else {
+            painter.image(id, fitted, uv, Color32::WHITE);
+        }
+        ui.horizontal(|ui| {
+            let save = ui.button("Save GIF…").clicked();
+            ui.weak("Live preview before GIF color reduction");
+            save
+        })
+        .inner
+    }
 }

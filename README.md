@@ -12,7 +12,13 @@ Use **File → Share Painting → Interactive Painting (HTML)** to share a paint
 
 Drag the **Light** pad below **Canvas tilt** to position the studio light. Move toward the center for higher light or the rim for lower light.
 
-Use **File → Share Painting → Animated GIF**, choose the longest edge, and select **Reflection only** if you want to isolate highlights. Choose **Orbit light** for a stationary canvas and a 16-second clockwise turn at 72° elevation. The Light pad shows an enlarged preview of the path. Drag to set the starting direction. The other two modes loop in 9.6 seconds. **Tilt canvas** sweeps 9° diagonally around the current view. **Sweep light** keeps that view fixed and swings the directional light 30° each way at the chosen elevation. Aim at glossy paint first. Room reflections stay fixed. The GIF uses one shared palette to limit color flicker. Smooth gradients can still show banding.
+Use **File → Share Painting → Animated GIF** to preview the painting at the selected export size. Pause and drag the frame slider to inspect highlights, adjust the loop duration, or switch to **Reflection only**. Studio renders the preview before reducing colors to a shared GIF palette, so gradients may show banding in the file.
+
+- **Orbit light** defaults to one clockwise turn in 16 seconds, 8° from overhead (82° elevation). Reduce **Orbit radius** for a tighter circle, or set it to 18° for the earlier orbit. Adjust the direction offset to choose where the light starts. Check **Counterclockwise** to reverse it.
+- **Sweep light** keeps the view fixed and moves the light across an adjustable arc at the current elevation. The default is 60° of travel in 9.6 seconds.
+- **Tilt canvas** moves the painting diagonally under fixed lighting. It defaults to 9° of travel per axis over 9.6 seconds.
+
+The two light modes keep room reflections fixed. The controls in the export dialog leave the project's lighting and tilt unchanged. **Reset motion** restores timing and motion settings while keeping the selected mode, resolution and reflection view.
 
 Use **File → Export Assets** for height and normal maps, game engine texture sets, or custom jar palettes. Studio suggests export filenames based on the saved project name.
 

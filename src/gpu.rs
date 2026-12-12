@@ -2484,6 +2484,51 @@ impl PaintGpu {
         encoder: &mut wgpu::CommandEncoder,
         settings: &crate::gif_export::Settings,
     ) -> Vec<wgpu::Buffer> {
+        let mut frames = Vec::with_capacity(settings.angles.len());
+        self.render_gif_frames(
+            queue,
+            encoder,
+            settings,
+            0..settings.angles.len(),
+            |paint, encoder| {
+                frames.push(paint.readback_region(device, encoder, 0, 0, settings.source));
+            },
+        );
+        frames
+    }
+
+    pub fn preview_gif_frame(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        settings: &crate::gif_export::Settings,
+        index: usize,
+        texture: &wgpu::Texture,
+    ) {
+        self.render_gif_frames(
+            queue,
+            encoder,
+            settings,
+            index..index + 1,
+            |paint, encoder| {
+                encoder.copy_texture_to_texture(
+                    paint.output.as_image_copy(),
+                    texture.as_image_copy(),
+                    texture.size(),
+                );
+            },
+        );
+    }
+
+    // Keep the live preview and final export on the same display shader and frame path.
+    fn render_gif_frames(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        settings: &crate::gif_export::Settings,
+        indices: std::ops::Range<usize>,
+        mut capture: impl FnMut(&Self, &mut wgpu::CommandEncoder),
+    ) {
         let dims = settings.source;
         let bounds = [0, 0, dims.width, dims.height];
         let groups = [dims.width.div_ceil(8), dims.height.div_ceil(8)];
@@ -2492,30 +2537,24 @@ impl PaintGpu {
         let saved = (self.canvas_tilt, self.reflection_only, self.lighting);
         self.reflection_only = settings.reflection_only;
         self.lighting.enabled |= settings.reflection_only || settings.light_angles.is_some();
-        let frames = settings
-            .angles
-            .iter()
-            .enumerate()
-            .map(|(index, &tilt)| {
-                self.canvas_tilt = tilt;
-                if let Some(angles) = &settings.light_angles {
-                    self.lighting.light_angle_deg = angles[index];
-                    self.lighting.light_elevation_deg = settings.light_elevation;
-                }
-                let mut dab = Dab::operation(bounds, 1);
-                self.configure_display_dab(&mut dab, true, 0);
-                dab.mode[3] |= 64;
-                let offset = (self.stride * (MAX_COMMANDS + 5 + index)) as u64;
-                queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&dab));
-                self.dispatch(encoder, &self.display, offset as u32, groups);
-                self.readback_region(device, encoder, 0, 0, dims)
-            })
-            .collect();
+        for index in indices {
+            self.canvas_tilt = settings.angles[index];
+            if let Some(angles) = &settings.light_angles {
+                self.lighting.light_angle_deg = angles[index];
+                self.lighting.light_elevation_deg = settings.light_elevation;
+            }
+            let mut dab = Dab::operation(bounds, 1);
+            self.configure_display_dab(&mut dab, true, 0);
+            dab.mode[3] |= 64;
+            let offset = (self.stride * (MAX_COMMANDS + 5 + index)) as u64;
+            queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&dab));
+            self.dispatch(encoder, &self.display, offset as u32, groups);
+            capture(self, encoder);
+        }
         (self.canvas_tilt, self.reflection_only, self.lighting) = saved;
         let offset = (self.stride * (MAX_COMMANDS + 4)) as u64;
         queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&restore));
         self.dispatch(encoder, &self.display, offset as u32, groups);
-        frames
     }
 
     pub fn readback_tilt_view(

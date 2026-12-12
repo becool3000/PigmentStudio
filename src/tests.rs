@@ -6925,13 +6925,14 @@ fn dx12_animated_gif_export() {
             motion,
             max_edge: 480,
             reflection_only,
+            ..Default::default()
         };
         let settings = crate::gif_export::Settings::new(&rig.paint, options);
         if motion != Tilt {
             assert!(settings.angles.iter().all(|&angle| angle == tilt));
             let angles = settings.light_angles.as_ref().unwrap();
             if motion == Orbit {
-                assert_eq!(settings.light_elevation, 72.0);
+                assert_eq!(settings.light_elevation, 82.0);
                 assert_eq!(angles.len(), 80);
                 for (i, angle) in angles.iter().enumerate() {
                     assert_eq!(*angle, (lighting.light_angle_deg + 4.5 * i as f32) % 360.0);
@@ -7006,6 +7007,78 @@ fn dx12_animated_gif_export() {
         assert_eq!(count, if motion == Orbit { 80 } else { 48 });
         assert!(differs, "the GIF should contain actual motion");
     }
+}
+
+#[test]
+fn dx12_gif_preview_matches_custom_orbit() {
+    use crate::gif_export::{Motion, Options, Settings};
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.canvas_tilt = egui::vec2(7., -12.);
+    rig.paint.lighting.enabled = false;
+    rig.paint.lighting.light_angle_deg = 10.;
+    let before = rig.canvas(&[
+        Command::Initialize,
+        Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), [1., 0.16]),
+        mark(64., 64., Surface::Canvas, Brush::Round),
+    ]);
+    let lighting = rig.paint.lighting;
+    let settings = Settings::new(
+        &rig.paint,
+        Options {
+            motion: Motion::Orbit,
+            orbit_radius: 4.,
+            reverse: true,
+            angle_offset: -25.,
+            delay_cs: 30,
+            reflection_only: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(settings.light_elevation, 86.);
+    assert_eq!(settings.light_angles.as_ref().unwrap()[20], 255.);
+    let dims = settings.source;
+    let tex = crate::gif_export::preview_texture(&rig.device, dims);
+    let buffer = rig.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: dims.readback_bytes(),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = rig.device.create_command_encoder(&Default::default());
+    rig.paint
+        .preview_gif_frame(&rig.queue, &mut encoder, &settings, 20, &tex);
+    encoder.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(dims.readback_padded_row()),
+                rows_per_image: Some(dims.height),
+            },
+        },
+        tex.size(),
+    );
+    rig.queue.submit([encoder.finish()]);
+    let preview = pixels(&buffer, &rig.device);
+    assert_eq!(rig.canvas(&[]), before);
+    assert_eq!(rig.paint.lighting, lighting);
+    let mut encoder = rig.device.create_command_encoder(&Default::default());
+    let frames = rig
+        .paint
+        .readback_gif_frames(&rig.device, &rig.queue, &mut encoder, &settings);
+    rig.queue.submit([encoder.finish()]);
+    assert_eq!(preview, pixels(&frames[20], &rig.device));
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("custom.gif");
+    let rx = crate::gif_export::save_async(path.clone(), settings, frames);
+    let _ = rig.device.poll(wgpu::Maintain::Wait);
+    rx.recv().unwrap().unwrap();
+    let mut decoder = gif::DecodeOptions::new()
+        .read_info(std::fs::File::open(path).unwrap())
+        .unwrap();
+    assert_eq!(decoder.read_next_frame().unwrap().unwrap().delay, 30);
 }
 
 #[test]
