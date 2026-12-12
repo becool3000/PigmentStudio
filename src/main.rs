@@ -54,6 +54,8 @@ use winit::{
     window::{Window, WindowId},
 };
 
+const UHD_MIXING_MATRIX: &str = include_str!("../demos/uhd-mixing-matrix.json");
+
 type ExportResult = Receiver<Result<PathBuf, String>>;
 
 #[allow(clippy::large_enum_variant)]
@@ -954,7 +956,8 @@ impl ApplicationHandler for App {
         let ink_wet = studio.paint.ink_is_wet();
         let can_animate = studio.drawable
             && studio.action_after_save.is_none()
-            && studio.document_action.is_none();
+            && studio.document_action.is_none()
+            && studio.confirm_document_action.is_none();
         let ink_animating = can_animate && (ink_held || ink_wet);
         let gravity_animating = can_animate && studio.gravity.enabled;
         let now = Instant::now();
@@ -1160,6 +1163,7 @@ struct Studio {
     pressure: f32,
     commands: Vec<Command>,
     replay_queue: VecDeque<Command>,
+    loading_uhd_demo: bool,
     recording: Recording,
     active_stroke_samples: Vec<RecordedSample>,
     undo_marks: Vec<UndoMark>,
@@ -1172,6 +1176,8 @@ struct Studio {
     default_neural_gloss: bool,
     title_dirty: Option<bool>,
     document_action: Option<DocumentAction>,
+    confirm_document_action: Option<DocumentAction>,
+    discard_confirmed: bool,
     action_after_save: Option<DocumentAction>,
     exporting_project: Option<document::SaveStamp>,
     export_path: Option<PendingExport>,
@@ -1373,6 +1379,7 @@ impl Studio {
             pressure: 0.,
             commands,
             replay_queue,
+            loading_uhd_demo: false,
             recording,
             active_stroke_samples: Vec::new(),
             undo_marks: Vec::new(),
@@ -1385,6 +1392,8 @@ impl Studio {
             default_neural_gloss: true,
             title_dirty: None,
             document_action: None,
+            confirm_document_action: None,
+            discard_confirmed: false,
             action_after_save: None,
             exporting_project: None,
             export_path: None,
@@ -1399,7 +1408,8 @@ impl Studio {
     }
 
     fn over_viewport(&self, point: Pos2) -> bool {
-        self.viewport.is_some_and(|rect| rect.contains(point))
+        self.confirm_document_action.is_none()
+            && self.viewport.is_some_and(|rect| rect.contains(point))
             && !self.overlay.is_some_and(|rect| rect.contains(point))
     }
 
@@ -1489,6 +1499,7 @@ impl Studio {
         self.rag_stain = None;
         self.reveal_jar = None;
         self.replay_queue.clear();
+        self.loading_uhd_demo = false;
         self.commands.clear();
         self.undo_marks.clear();
         self.dry_notice_until = None;
@@ -1729,7 +1740,7 @@ impl Studio {
     }
 
     fn start_stroke(&mut self, source: Source, position: Pos2, pressure: f32, timestamp_ms: u32) {
-        if self.agent_attachment.is_some() {
+        if self.agent_attachment.is_some() || self.confirm_document_action.is_some() {
             return;
         }
         self.pen.trace(format_args!(
@@ -2534,39 +2545,32 @@ impl Studio {
     }
 
     fn load_uhd_mixing_matrix_demo(&mut self) {
-        self.end_stroke();
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-        let mut candidates = Vec::new();
-        if let Some(dir) = exe_dir {
-            candidates.push(dir.join("demos/uhd_mixing_matrix_4k.pigment"));
-            candidates.push(dir.join("projects/uhd_mixing_matrix_4k.pigment"));
-            candidates.push(dir.join("../../projects/uhd_mixing_matrix_4k.pigment"));
-        }
-        candidates.push(std::path::PathBuf::from(
-            "demos/uhd_mixing_matrix_4k.pigment",
-        ));
-        candidates.push(std::path::PathBuf::from(
-            "projects/uhd_mixing_matrix_4k.pigment",
-        ));
-        let Some(found) = candidates.into_iter().find(|p| p.is_file()) else {
-            self.status = "4K UHD Mixing Matrix demo not found (expected demos/uhd_mixing_matrix_4k.pigment).".into();
-            return;
-        };
-        match project::read_project(&found) {
-            Ok((meta, bytes)) => {
-                self.apply_loaded_project(
-                    meta,
-                    bytes,
-                    None,
-                    "Loaded 4K UHD Mixing Matrix demo (3840×2160) — try Splatter → Matrix Plow!"
-                        .into(),
-                );
+        let result = Recording::parse(UHD_MIXING_MATRIX).and_then(|recording| {
+            let dims = gpu::CanvasDims::new(
+                recording.canvas_width.ok_or("4K demo width is missing.")?,
+                recording
+                    .canvas_height
+                    .ok_or("4K demo height is missing.")?,
+            );
+            let mut tile = recording.tile.unwrap_or(false);
+            let commands =
+                recording::compile_events_dims(&recording.events, &mut tile, None, dims)?;
+            Ok((recording, dims, tile, commands))
+        });
+        match result {
+            Ok((recording, dims, tile, commands)) => {
+                self.set_canvas_dims(dims);
+                recording::apply_recording_lighting(&mut self.paint, recording.lighting.as_ref());
+                self.workbench.lighting = self.paint.lighting;
+                self.paint.tile = tile;
+                self.gravity.enabled = false;
+                self.recording = recording;
+                self.replay_queue.extend(commands);
+                self.loading_uhd_demo = true;
+                self.status = "Building the 4K UHD Mixing Matrix…".into();
+                self.window.request_redraw();
             }
-            Err(err) => {
-                self.status = format!("4K demo load failed: {err}");
-            }
+            Err(error) => self.status = format!("4K demo load failed: {error}"),
         }
     }
 
@@ -2602,7 +2606,10 @@ impl Studio {
     }
 
     fn request_document_action(&mut self, action: DocumentAction) {
-        if self.document_action.is_none() && self.action_after_save.is_none() {
+        if self.document_action.is_none()
+            && self.action_after_save.is_none()
+            && self.confirm_document_action.is_none()
+        {
             self.document_action = Some(action);
             self.window.request_redraw();
         }
@@ -2614,6 +2621,7 @@ impl Studio {
             || self.pending_texture_set.is_some()
             || self.pending_agent.is_some()
             || self.placement_pending
+            || self.loading_uhd_demo
             || self.pending_note.is_some()
             || self.saving_note.is_some()
     }
@@ -2624,30 +2632,11 @@ impl Studio {
             return false;
         };
         self.end_stroke();
-        if self.document_is_dirty() {
-            let name = document::name(self.current_project.as_deref());
-            let answer = rfd::MessageDialog::new()
-                .set_parent(&*self.window)
-                .set_level(rfd::MessageLevel::Warning)
-                .set_title("Unsaved painting")
-                .set_description(format!("Save changes to {name}?"))
-                .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
-                    "Save".into(),
-                    "Discard".into(),
-                    "Cancel".into(),
-                ))
-                .show();
-            match answer {
-                rfd::MessageDialogResult::Custom(button) if button == "Save" => {
-                    self.save_project_dialog(false);
-                    if matches!(self.export_path, Some(PendingExport::Project(_))) {
-                        self.action_after_save = Some(action);
-                    }
-                    return false;
-                }
-                rfd::MessageDialogResult::Custom(button) if button == "Discard" => {}
-                _ => return false,
-            }
+        if !std::mem::take(&mut self.discard_confirmed) && self.document_is_dirty() {
+            self.confirm_document_action = Some(action);
+            self.window.set_minimized(false);
+            self.window.request_redraw();
+            return false;
         }
         match action {
             DocumentAction::New(dims) => self.set_canvas_dims(dims),
@@ -2659,6 +2648,57 @@ impl Studio {
         }
         self.window.request_redraw();
         false
+    }
+
+    fn unsaved_prompt_ui(&mut self, ctx: &egui::Context) {
+        if self.confirm_document_action.is_none() {
+            return;
+        }
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Save,
+            Discard,
+            Cancel,
+        }
+        let name = document::name(self.current_project.as_deref());
+        let modal = egui::Modal::new(egui::Id::new("unsaved_painting")).show(ctx, |ui| {
+            ui.heading("Unsaved painting");
+            ui.label(format!("Save changes to {name}?"));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Save").clicked() {
+                    Some(Choice::Save)
+                } else if ui.button("Discard").clicked() {
+                    Some(Choice::Discard)
+                } else if ui.button("Cancel").clicked() {
+                    Some(Choice::Cancel)
+                } else {
+                    None
+                }
+            })
+            .inner
+        });
+        let choice = modal
+            .inner
+            .or_else(|| modal.should_close().then_some(Choice::Cancel));
+        if let Some(choice) = choice {
+            self.reset_pen();
+            let action = self.confirm_document_action.take();
+            match choice {
+                Choice::Save => {
+                    self.save_project_dialog(false);
+                    if matches!(self.export_path, Some(PendingExport::Project(_))) {
+                        self.action_after_save = action;
+                    }
+                }
+                Choice::Discard => {
+                    self.discard_confirmed = true;
+                    self.document_action = action;
+                }
+                Choice::Cancel => {}
+            }
+            self.window.request_redraw();
+        }
     }
 
     fn open_project_dialog(&mut self) {
@@ -2796,7 +2836,7 @@ impl Studio {
         }
     }
 
-    fn replay_recording_dialog(&mut self) {
+    fn apply_recording_dialog(&mut self) {
         self.end_stroke();
         if let Some(p) = rfd::FileDialog::new()
             .set_parent(&*self.window)
@@ -2806,18 +2846,25 @@ impl Studio {
             match std::fs::read_to_string(&p)
                 .map_err(|e| e.to_string())
                 .and_then(|s| Recording::parse(&s))
-            {
-                Ok(rec) => {
+                .and_then(|rec| {
+                    let mut tile = rec.tile.unwrap_or(self.paint.tile);
+                    let cmds = recording::compile_events_dims(
+                        &rec.events,
+                        &mut tile,
+                        p.parent(),
+                        self.paint.dims,
+                    )?;
+                    Ok((rec, tile, cmds))
+                }) {
+                Ok((rec, tile, cmds)) => {
                     self.snapshot();
-                    let mut tile_state = rec.tile.unwrap_or(self.paint.tile);
-                    let cmds = recording::compile_events(&rec.events, &mut tile_state);
-                    self.paint.tile = tile_state;
+                    self.paint.tile = tile;
                     self.recording.events.extend(rec.events);
                     self.commands.extend(cmds);
-                    self.status = format!("Replayed {}", p.display());
+                    self.status = format!("Applied recording {}", p.display());
                 }
                 Err(err) => {
-                    self.status = format!("Replay failed: {err}");
+                    self.status = format!("Could not apply recording: {err}");
                 }
             }
         }
@@ -3142,6 +3189,7 @@ impl Studio {
         if self.pending_agent.is_some()
             || !self.commands.is_empty()
             || self.document_action.is_some()
+            || self.confirm_document_action.is_some()
             || self.action_after_save.is_some()
         {
             return;
@@ -3200,13 +3248,18 @@ impl Studio {
     }
 
     fn layout(&mut self, ctx: &egui::Context) {
+        let showing_unsaved_prompt = self.confirm_document_action.is_some();
+        if showing_unsaved_prompt {
+            self.unsaved_prompt_ui(ctx);
+        }
         if self.restoring_undo {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.centered_and_justified(|ui| ui.label("Restoring painting…"));
             });
             return;
         }
-        if !ctx.wants_keyboard_input()
+        if !showing_unsaved_prompt
+            && !ctx.wants_keyboard_input()
             && ctx.input_mut(|input| {
                 let mut toggle = false;
                 input.events.retain(|event| {
@@ -3239,9 +3292,9 @@ impl Studio {
                 self.agent_controls(ui);
                 return;
             }
-            let typing = ctx.wants_keyboard_input();
+            let typing = showing_unsaved_prompt || ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
-            let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none();
+            let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
             let undo_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
@@ -3520,8 +3573,8 @@ impl Studio {
                             self.save_recording_dialog();
                             ui.close_menu();
                         }
-                        if ui.button("Replay Stroke Recording (JSON)…").clicked() {
-                            self.replay_recording_dialog();
+                        if ui.add_enabled(can_export, egui::Button::new("Apply Recording to Current Painting…")).clicked() {
+                            self.apply_recording_dialog();
                             ui.close_menu();
                         }
                     });
@@ -6217,6 +6270,13 @@ impl Studio {
             self.document.changed();
         }
         self.commands.drain(..count);
+        if self.loading_uhd_demo && self.replay_queue.is_empty() && self.commands.is_empty() {
+            self.loading_uhd_demo = false;
+            self.mark_document_clean();
+            self.status =
+                "Loaded 4K UHD Mixing Matrix (3840×2160) — try Splatter → Matrix Plow!".into();
+            self.window.request_redraw();
+        }
         let agent_readback = (self.pending_agent.is_some()
             && self.agent_readback.is_none()
             && self.commands.is_empty())

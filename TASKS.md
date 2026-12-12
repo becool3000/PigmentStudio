@@ -383,3 +383,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Group artwork formats under **Share Painting** and maps, texture sets, and custom jar palettes under **Export Assets**.
 - [x] Suggest project-based names in desktop export dialogs. Texture set stems use underscores for characters outside the engine-safe filename set.
 - DX12 HTML and texture-set exports passed. The 120 Hz benchmark measured 15.31 ms p95. Hands-on menu and filename dialog checks remain pending.
+
+## Recording label and 4K demo
+
+- [x] Label the append action **Apply Recording to Current Painting…** and compile strokes for the current canvas dimensions.
+- [x] Bundle the original 4K matrix recording and regenerate a compatible PIGMENT3 copy. Keep the legacy local copy as a backup.
+- [x] Replace the native unsaved confirmation with an in-window dialog so it does not depend on a separate Windows dialog.
+- Bundled replay compilation and DX12 demo regression passed. The regenerated 4K file passed native header and payload validation. The 120 Hz benchmark measured 5.23 ms p95. The Windows UI verifier could not initialize, so the new modal click-through, tablet, and scaling checks remain pending.

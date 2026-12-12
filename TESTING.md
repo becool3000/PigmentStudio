@@ -119,3 +119,9 @@ Check that opening a saved project shows its filename in the title bar. After pa
 ## Saved project view
 
 Run `cargo test --locked dx12_native_project_restores_tilt_and_neural_gloss -- --test-threads=1` to check pixel-identical native save and reopen with both Neural Gloss settings and nonzero tilt. In Studio, toggle Neural Gloss or tilt a saved project and verify the title gains an unsaved marker. Save, change the view again, then reopen through **File → Open Recent** and confirm the saved view returns.
+
+## Recording label and 4K demo
+
+The 4K Mixing Matrix is bundled as `demos/uhd-mixing-matrix.json` and replayed at 3840 × 2160 by **File → Open Demo**. To generate a shareable native copy, run `pigment-studio-ink.exe --render demos/uhd-mixing-matrix.json --out target/uhd_mixing_matrix_4k.pigment`. **File → Recording → Apply Recording to Current Painting…** appends a recording instead of opening a new painting.
+
+The unsaved-changes check uses a Studio modal. Verify that the window close button displays **Save**, **Discard**, and **Cancel** inside the main window, and that Escape cancels.

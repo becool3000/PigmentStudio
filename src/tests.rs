@@ -7022,3 +7022,27 @@ fn dx12_native_project_restores_tilt_and_neural_gloss() {
     legacy.apply_to(&mut rig.paint, false);
     assert!(!rig.paint.neural_gloss);
 }
+
+#[test]
+fn bundled_uhd_mixing_matrix_compiles_at_native_size() {
+    let demo = Recording::parse(crate::UHD_MIXING_MATRIX).unwrap();
+    assert_eq!(
+        (demo.canvas_width, demo.canvas_height),
+        (Some(3840), Some(2160))
+    );
+    let mut tile = demo.tile.unwrap_or(false);
+    let commands = recording::compile_events_dims(
+        &demo.events,
+        &mut tile,
+        None,
+        gpu::CanvasDims::new(3840, 2160),
+    )
+    .unwrap();
+    assert!(
+        commands
+            .iter()
+            .filter(|command| matches!(command, Command::Dab(_)))
+            .count()
+            >= 336
+    );
+}
