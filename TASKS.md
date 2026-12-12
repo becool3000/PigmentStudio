@@ -327,3 +327,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Expose the wet, dry, and combined surface profiles, individual brush lanes, saved Auto Flow supply, and custom jar materials through the agent API.
 - [x] Verify DX12 material tests and public API inspection of wet and dried paint, split lanes, saved supply, custom jars, empty samples, and revision stability. The release neural-gloss 120 Hz benchmark measured 2.63 ms p95 with 1198 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.
+
+## Visible surface finish
+
+- [x] Use wet film hiding to compose the finish over dried paint and preserve the resolved finish when drying.
+- [x] Verify opaque gloss over matte and matte over gloss, thin glazes, dry conservation, specular map stability, and existing material mixing/replay on DX12.
+- Release 120 Hz neural-gloss benchmark: 2.62 ms p95, 1198 frames from 1200 samples. Interactive tablet and Windows scaling checks remain pending.

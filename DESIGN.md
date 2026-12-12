@@ -54,3 +54,7 @@ A complete fixed box-room radiance environment contains cool window light, warm 
 ## Agent material loading
 
 Agent mixing and dip/load events accept an explicit material preset or bounded reflection-strength/roughness values independently of pigment recipe. The material belongs to incoming paint; brush mixtures and Auto Flow keep the existing mass/transfer rules. Presets resolve to numeric values on input and serialize numerically for replay. Desktop rack dips also record resolved material values.
+
+### Finish of layered paint
+
+The renderer and material maps use the visible finish of the wet film over the cured surface. The wet film's coverage estimates how much it hides ideal black and white substrates using the middle Kubelka–Munk spectral band. Opaque paint supplies its own finish and glazes retain some of the underlying finish. Dry stores the composed finish in the dry pixel's two reserved floats while retaining the accumulated pigment and material totals. Existing PIGMENT3 files fall back to their stored dry mixture until new paint is dried. Wet paint and brush mixing continue to use mass-weighted material.

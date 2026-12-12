@@ -52,6 +52,32 @@ fn sheen_profile(paint: Pigments) -> vec2<f32> {
     if (mass <= 0.000001) { return vec2<f32>(0.42, 0.53); }
     return clamp(paint.material.xy / mass, vec2<f32>(0.0), vec2<f32>(1.0));
 }
+// Estimate how much the film hides its substrate at the middle spectral band.
+fn finish_coverage(wet: Pigments) -> f32 {
+    let band = bands[15];
+    let k = dot(wet.lo, band.k0) + dot(wet.hi, band.k1);
+    let s = dot(wet.lo, band.s0) + dot(wet.hi, band.s1);
+    let u = sqrt(k * (k + 2.0 * s));
+    // Kubelka–Munk reflectance difference over ideal white and black.
+    let t = tanh(u);
+    if (u < 0.00001) { return clamp(s / (1.0 + s), 0.0, 1.0); }
+    let black = s * t / (u + (k + s) * t);
+    let white = (u - k * t) / (u + k * t);
+    return clamp(1.0 - (white - black), 0.0, 1.0);
+}
+
+fn dry_finish(dry: Pigments) -> vec2<f32> {
+    // Older saves have zero in both spare floats. Offset roughness marks a resolved finish.
+    if (dry.material.w >= 1.0) { return vec2<f32>(dry.material.z, dry.material.w - 1.0); }
+    return sheen_profile(dry);
+}
+
+fn visible_finish(wet: Pigments, dry: Pigments) -> vec2<f32> {
+    if (amount(dry) <= 0.000001) { return sheen_profile(wet); }
+    if (amount(wet) <= 0.000001) { return dry_finish(dry); }
+    return mix(dry_finish(dry), sheen_profile(wet), finish_coverage(wet));
+}
+
 fn pure(id: u32, mass: f32) -> Pigments {
     let ids = vec4<u32>(id);
     return Pigments(
@@ -563,6 +589,7 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             paint = canvas[index(dab.mode.zw)];
             if (dab.mode.w < ch() && dab.mode.z < cw()) {
                 paint = add(paint, dry_canvas[cindex(dab.mode.zw)]);
+                paint.material = vec4<f32>(paint.material.xy, 0.0, 0.0);
             }
             canvas[at] = paint;
         } else if (dab.mode.x == 4u || dab.mode.x == 1u) {
@@ -629,7 +656,13 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
                         vec4<u32>(new_words[12], new_words[13], new_words[14], new_words[15])
                     );
                 }
-                dry_canvas[cindex(pixel)] = add(dry_canvas[cindex(pixel)], canvas[at]);
+                let dry = dry_canvas[cat];
+                var combined = add(dry, wet);
+                if (wet_total > 0.000001) {
+                    let finish = visible_finish(wet, dry);
+                    combined.material = vec4<f32>(combined.material.xy, finish.x, 1.0 + finish.y);
+                }
+                dry_canvas[cat] = combined;
                 canvas[at] = zero();
             }
         } else if (dab.mode.x == 13u) {
@@ -942,7 +975,7 @@ const GROUND_ROUGHNESS: f32 = 0.85;
 fn surface_material(pixel: vec2<u32>, wet_paint: Pigments, dry_paint: Pigments,
                     impasto_scale: f32, weave_scale: f32, wrap: bool, neural: bool) -> SurfaceMaterial {
     let total_amt = amount(wet_paint) + amount(dry_paint);
-    let material = sheen_profile(add(wet_paint, dry_paint));
+    let material = visible_finish(wet_paint, dry_paint);
     let reflection_N = compute_surface_normal(pixel, impasto_scale,
         weave_scale * (1.0 - smoothstep(0.025, 0.22, total_amt)), wrap, false);
     var roughness = clamp(material.y, 0.12, 1.0);

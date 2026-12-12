@@ -6594,3 +6594,55 @@ fn dx12_serve_texture_set_op_matches_the_profile_and_reports_errors() {
     assert!(!bad.ok);
     assert!(bad.error.unwrap().contains("Unknown profile"));
 }
+
+#[test]
+fn dx12_layered_finish_survives_drying() {
+    let mut rig = Rig::new();
+    let mark = || mark(64., 64., Surface::Canvas, Brush::Round);
+    let paint = |material| {
+        [
+            Command::Service(Brush::Round, BrushService::Wipe(0.)),
+            Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), material),
+            mark(),
+        ]
+    };
+    let matte = [0.12, 0.78];
+    let gloss = [1.0, 0.16];
+    for (ground, coat) in [(matte, gloss), (gloss, matte)] {
+        rig.canvas(&[Command::Initialize]);
+        rig.canvas(&paint(ground));
+        rig.canvas(&[Command::DryCanvas]);
+        rig.canvas(&paint(coat));
+        let sample = |rig: &Rig| {
+            rig.paint
+                .sample_diagnostics(&rig.device, &rig.queue, 64, 64)
+        };
+        // A thin film of the same pigment and finish must let the ground show through.
+        let opaque = sample(&rig);
+        let mut glaze = [0.0; 12];
+        glaze[7] = opaque.wet_total * 0.01;
+        glaze[8] = coat[0] * glaze[7];
+        glaze[9] = coat[1] * glaze[7];
+        rig.paint.write_test_wet_pixel(&rig.queue, 64, 64, glaze);
+        let thin = sample(&rig).surface_sheen.unwrap();
+        assert!((thin[0] - ground[0]).abs() < 0.3, "{thin:?}");
+        assert!((thin[0] - ground[0]).abs() > 0.001, "{thin:?}");
+        glaze[7] = opaque.wet_total * 2.0;
+        glaze[8] = coat[0] * glaze[7];
+        glaze[9] = coat[1] * glaze[7];
+        rig.paint.write_test_wet_pixel(&rig.queue, 64, 64, glaze);
+        rig.canvas(&[]);
+        let before = sample(&rig);
+        let finish = before.surface_sheen.unwrap();
+        assert!((finish[0] - coat[0]).abs() < 0.01, "{finish:?}");
+        let map = pixel(&rig.export(gpu::ExportKind::Specular), 64, 64);
+        rig.canvas(&[Command::DryCanvas]);
+        let after = sample(&rig);
+        assert_eq!(after.wet_total, 0.0);
+        assert!((after.dry_total - before.dry_total - before.wet_total).abs() < 0.0001);
+        for (a, b) in after.surface_sheen.unwrap().into_iter().zip(finish) {
+            assert!((a - b).abs() < 0.000001);
+        }
+        assert_eq!(pixel(&rig.export(gpu::ExportKind::Specular), 64, 64), map);
+    }
+}

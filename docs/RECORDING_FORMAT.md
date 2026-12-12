@@ -366,7 +366,7 @@ Presets are estimates shared with the catalog. Parsing resolves them immediately
 
 ### Sheen inspection
 
-- `inspect_pixel` reports `wet_material`, `dry_material`, and `surface_material`. The surface value is the combined wet and dry paint profile used as input to lighting, before neural adjustments and reflections.
+- `inspect_pixel` reports `wet_material`, `dry_material`, and `surface_material`. The surface value is the visible finish composed from the wet topcoat and dry ground, used as input to lighting, before neural adjustments and reflections.
 - `brush_state` reports the load and material in each lane. Directional brushes list left, middle, and right. `feed_material` describes the saved Auto Flow supply even while Auto Flow is off.
 - `{"op":"inspect_custom_jars"}` lists each zero-based custom jar slot, its paint mass, and its current material.
 

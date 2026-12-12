@@ -2554,6 +2554,12 @@ impl PaintGpu {
     }
 
     #[cfg(test)]
+    pub fn write_test_wet_pixel(&self, queue: &wgpu::Queue, x: u32, y: u32, paint: [f32; 12]) {
+        let offset = u64::from(y * self.dims.atlas_width() + x) * 48;
+        queue.write_buffer(&self.canvas, offset, bytemuck::bytes_of(&paint));
+    }
+
+    #[cfg(test)]
     pub fn reference_swatches(&self, queue: &wgpu::Queue, colors: &[[f32; 8]]) {
         let data: Vec<[f32; 12]> = colors
             .iter()
@@ -2619,7 +2625,7 @@ impl PaintGpu {
         });
 
         encoder.copy_buffer_to_buffer(&self.canvas, offset + 32, &staging, 1664, 8);
-        encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset + 32, &staging, 1672, 8);
+        encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset + 32, &staging, 1672, 16);
         encoder.copy_buffer_to_buffer(&self.canvas, offset, &staging, 0, 32);
         encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset, &staging, 32, 32);
         encoder.copy_buffer_to_buffer(&self.ink_canvas, ink_offset, &staging, 64, 8);
@@ -2734,18 +2740,39 @@ impl PaintGpu {
                 material(&paint[32..40], mass)
             })
             .collect();
+        let wet_sheen = material(&slice[1664..1672], wet_total);
+        let mut dry_sheen = material(&slice[1672..1680], dry_total);
+        let [strength, marker] = bytemuck::pod_read_unaligned::<[f32; 2]>(&slice[1680..1688]);
+        if dry_sheen.is_some() && marker >= 1.0 {
+            dry_sheen = Some([strength, marker - 1.0]);
+        }
+        let surface_sheen = match (wet_sheen, dry_sheen) {
+            (Some(wet), Some(dry)) => {
+                let band = crate::pigment::spectrum()[15];
+                let k: f32 = (0..8).map(|i| wet_channels[i] * band[i / 4][i % 4]).sum();
+                let s: f32 = (0..8)
+                    .map(|i| wet_channels[i] * band[2 + i / 4][i % 4])
+                    .sum();
+                let u = (k * (k + 2.0 * s)).sqrt();
+                let coverage = if u < 0.00001 {
+                    s / (1.0 + s)
+                } else {
+                    let t = u.tanh();
+                    let black = s * t / (u + (k + s) * t);
+                    let white = (u - k * t) / (u + k * t);
+                    1.0 - (white - black)
+                }
+                .clamp(0.0, 1.0);
+                Some(std::array::from_fn(|i| {
+                    dry[i] + (wet[i] - dry[i]) * coverage
+                }))
+            }
+            (wet, dry) => wet.or(dry),
+        };
         crate::notes::GpuDiagnostics {
-            surface_sheen: (wet_total + dry_total > 0.000001).then(|| {
-                std::array::from_fn(|i| {
-                    let offset = 1664 + i * 4;
-                    let wet = f32::from_le_bytes(slice[offset..offset + 4].try_into().unwrap());
-                    let dry =
-                        f32::from_le_bytes(slice[offset + 8..offset + 12].try_into().unwrap());
-                    (wet + dry) / (wet_total + dry_total)
-                })
-            }),
-            wet_sheen: material(&slice[1664..1672], wet_total),
-            dry_sheen: material(&slice[1672..1680], dry_total),
+            surface_sheen,
+            wet_sheen,
+            dry_sheen,
             brush_sheen,
             feed_sheen,
             wet_channels,

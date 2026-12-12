@@ -122,3 +122,5 @@ User approved a full studio reflection upgrade. Replaced procedural angular mask
 ## Explicit incoming paint materials
 
 The user requested material-aware agent mixing/loading. `material` on `set_mix` and loading/dipping `service` events accepts a category or numeric pair; `sheen` is an alias. Resolve presets on parsing and serialize the numeric pair. Apply the override only to the incoming supply, preserving pigment ratios, source jars and existing brush material. Reject overrides on cleaning and reject unknown event/action fields. Existing events without an override retain their source/default semantics. The Codex paint-pass adapter forwards material and clean controls.
+
+Drying stores the visible finish separately from the accumulated dry paint totals. The existing PIGMENT3 layout has room for that finish, with a marker to distinguish older pixels. Using a single middle spectral band makes the coverage estimate independent of the base color and avoids a second full spectral integration during lighting.
