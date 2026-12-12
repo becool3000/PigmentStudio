@@ -994,7 +994,12 @@ fn surface_material(pixel: vec2<u32>, wet_paint: Pigments, dry_paint: Pigments,
 @compute @workgroup_size(8, 8)
 fn display(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id.xy >= dab.bounds.zw)) { return; }
-    let pixel = dab.bounds.xy + id.xy;
+    let output_pixel = dab.bounds.xy + id.xy;
+    var pixel = output_pixel;
+    if ((dab.mode.w & 64u) != 0u) {
+        let canvas_size = vec2<u32>(cw(), ch());
+        pixel = min((id.xy * canvas_size + canvas_size / 2u) / dab.bounds.zw, canvas_size - 1u);
+    }
     let at = index(pixel);
     let wet_paint = canvas[at];
     let is_canvas = pixel.y < ch() && pixel.x < cw();
@@ -1007,13 +1012,13 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
     if (export_mode == 2u) {
         let h = sample_export_height(pixel, dab.brush.x, dab.brush.y, wrap, smooth_h);
         let h_norm = clamp((h + 0.15) / 1.15, 0.0, 1.0);
-        textureStore(output, vec2<i32>(pixel), vec4<f32>(vec3<f32>(h_norm), 1.0));
+        textureStore(output, vec2<i32>(output_pixel), vec4<f32>(vec3<f32>(h_norm), 1.0));
         return;
     }
     if (export_mode == 3u) {
         let N = compute_surface_normal(pixel, dab.brush.x, dab.brush.y, wrap, smooth_h);
         let n_out = select(N, vec3<f32>(N.x, -N.y, N.z), gl_normals);
-        textureStore(output, vec2<i32>(pixel), vec4<f32>(n_out * 0.5 + vec3<f32>(0.5), 1.0));
+        textureStore(output, vec2<i32>(output_pixel), vec4<f32>(n_out * 0.5 + vec3<f32>(0.5), 1.0));
         return;
     }
     if (export_mode == 4u || export_mode == 5u) {
@@ -1026,7 +1031,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
         let roughness_map = mix(GROUND_ROUGHNESS, surface.roughness, coverage);
         let specular_map = surface.strength * coverage;
         let value = clamp(select(specular_map, roughness_map, export_mode == 4u), 0.0, 1.0);
-        textureStore(output, vec2<i32>(pixel), vec4<f32>(vec3<f32>(value), 1.0));
+        textureStore(output, vec2<i32>(output_pixel), vec4<f32>(vec3<f32>(value), 1.0));
         return;
     }
 
@@ -1083,7 +1088,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             // Bound HDR reflection before the existing display conversion.
             sheen = sheen / (vec3<f32>(1.0) + sheen);
             if ((dab.mode.w & 32u) != 0u) {
-                textureStore(output, vec2<i32>(pixel), vec4<f32>(srgb(clamp(sheen, vec3<f32>(0.0), vec3<f32>(1.0))),1.0));
+                textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(clamp(sheen, vec3<f32>(0.0), vec3<f32>(1.0))),1.0));
                 return;
             }
 
@@ -1102,7 +1107,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let combined = add(wet_paint, dry_canvas[cat]);
             let has_paint = amount(combined) > 0.00001 || ink > 0.0001;
             if (export_mode == 1u && !has_paint) {
-                textureStore(output, vec2<i32>(pixel), vec4<f32>(0.0));
+                textureStore(output, vec2<i32>(output_pixel), vec4<f32>(0.0));
                 return;
             }
             // Keep the existing reference and charcoal opacity response. Once
@@ -1125,7 +1130,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                     let fg_unpremul = clamp((color - transmission) / max(alpha, 0.04), vec3<f32>(0.0), vec3<f32>(1.0));
                     let edge_t = smoothstep(0.02, 0.12, alpha);
                     let foreground = mix(over_black, fg_unpremul, edge_t);
-                    textureStore(output, vec2<i32>(pixel), vec4<f32>(srgb(foreground), alpha));
+                    textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(foreground), alpha));
                     return;
                 }
                 let backed = over_black + response * bg;
@@ -1133,7 +1138,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             }
         }
     }
-    textureStore(output, vec2<i32>(pixel), vec4<f32>(srgb(color), 1.0));
+    textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(color), 1.0));
 }
 
 fn incoming_service_paint(paint: Pigments) -> Pigments {

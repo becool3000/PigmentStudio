@@ -6883,3 +6883,85 @@ fn dx12_interactive_html_export() {
         assert_eq!((reader.info().width, reader.info().height), (768, 640));
     }
 }
+
+#[test]
+fn dx12_animated_gif_export() {
+    let mut rig = Rig::new();
+    let source = std::path::Path::new("artifacts/after-the-rain/After the Rain.json");
+    let recording = Recording::parse(&std::fs::read_to_string(source).unwrap()).unwrap();
+    recording::replay_on_gpu(
+        &rig.device,
+        &rig.queue,
+        &mut rig.paint,
+        &recording,
+        source.parent(),
+        None,
+    )
+    .unwrap();
+    let before = rig.canvas(&[]);
+    let tilt = rig.paint.canvas_tilt;
+    let mut first = Vec::new();
+    for (reflection_only, filename) in [
+        (false, "target/After the Rain tilt.gif"),
+        (true, "target/After the Rain reflections.gif"),
+    ] {
+        let options = crate::gif_export::Options {
+            max_edge: 480,
+            reflection_only,
+        };
+        let settings = crate::gif_export::Settings::new(&rig.paint, options);
+        let mut encoder = rig.device.create_command_encoder(&Default::default());
+        let frames =
+            rig.paint
+                .readback_gif_frames(&rig.device, &rig.queue, &mut encoder, &settings);
+        rig.queue.submit([encoder.finish()]);
+        let path = std::path::PathBuf::from(filename);
+        let result = crate::gif_export::save_async(path.clone(), settings, frames);
+        let _ = rig.device.poll(wgpu::Maintain::Wait);
+        assert_eq!(result.recv().unwrap().unwrap(), path);
+        assert_eq!(rig.paint.canvas_tilt, tilt);
+        assert_eq!(rig.canvas(&[]), before);
+
+        let mut decoder = gif::DecodeOptions::new()
+            .read_info(std::fs::File::open(path).unwrap())
+            .unwrap();
+        assert_eq!((decoder.width(), decoder.height()), (480, 400));
+        assert_eq!(decoder.repeat(), gif::Repeat::Infinite);
+        let palette = decoder.global_palette().unwrap().to_vec();
+        let mut baseline = Vec::new();
+        let mut differs = false;
+        let mut count = 0;
+        while let Some(frame) = decoder.read_next_frame().unwrap() {
+            assert!(
+                frame.palette.is_none(),
+                "frames should use the global palette"
+            );
+            assert_eq!(frame.delay, 10);
+            let edge = frame.buffer[0];
+            let rows = frame.buffer.chunks_exact(480);
+            assert!(rows.clone().all(|row| row[0] == edge && row[479] == edge));
+            assert!(frame.buffer[..480].iter().all(|&pixel| pixel == edge));
+            assert!(frame.buffer[frame.buffer.len() - 480..]
+                .iter()
+                .all(|&pixel| pixel == edge));
+            if count == 0 {
+                baseline.extend_from_slice(&frame.buffer);
+                let colors: Vec<_> = frame
+                    .buffer
+                    .iter()
+                    .map(|&index| palette[index as usize * 3])
+                    .collect();
+                if reflection_only {
+                    assert_ne!(colors, first);
+                } else {
+                    first = colors;
+                }
+            } else {
+                differs |= baseline.as_slice() != frame.buffer.as_ref();
+            }
+            count += 1;
+        }
+        assert_eq!(count, crate::gif_export::FRAME_COUNT);
+        assert!(differs, "the GIF should contain actual motion");
+    }
+}

@@ -6,6 +6,7 @@ mod benchmark;
 mod brush_compare;
 mod cabinet;
 mod codex_chat;
+mod gif_export;
 mod gpu;
 mod html_viewer;
 mod live_agent;
@@ -57,6 +58,7 @@ type ExportResult = Receiver<Result<PathBuf, String>>;
 enum PendingExport {
     Image(PathBuf, gpu::ExportKind),
     Html(PathBuf),
+    Gif(PathBuf, gif_export::Options),
     Palette(PathBuf),
     Project(PathBuf, project::ProjectMeta),
 }
@@ -64,6 +66,7 @@ enum PendingExport {
 enum PendingReadback {
     Image(PathBuf, wgpu::Buffer, bool),
     Html(PathBuf, html_viewer::View, [wgpu::Buffer; 4]),
+    Gif(PathBuf, gif_export::Settings, Vec<wgpu::Buffer>),
     Palette(PathBuf, wgpu::Buffer, [bool; workbench::CUSTOM_JAR_COUNT]),
     Project(PathBuf, project::ProjectMeta, wgpu::Buffer),
 }
@@ -1124,6 +1127,8 @@ struct Studio {
     show_about: bool,
     show_canvas_size: bool,
     show_texture_set: bool,
+    show_gif_export: bool,
+    gif_options: gif_export::Options,
     texture_set_options: texture_set::TextureSetOptions,
     pending_texture_set: Option<(PathBuf, texture_set::TextureSetOptions)>,
     show_fps_hud: bool,
@@ -1324,6 +1329,8 @@ impl Studio {
             show_about: false,
             show_canvas_size: false,
             show_texture_set: false,
+            show_gif_export: false,
+            gif_options: gif_export::Options::default(),
             texture_set_options: texture_set::TextureSetOptions {
                 profile: texture_set::Profile::Unreal,
                 name: Some("painting".to_string()),
@@ -2270,6 +2277,47 @@ impl Studio {
         self.status = format!("Canvas size: {} × {}", dims.width, dims.height);
     }
 
+    fn gif_export_ui(&mut self, ctx: &egui::Context) {
+        if !self.show_gif_export {
+            return;
+        }
+        let mut open = self.show_gif_export;
+        let mut save = false;
+        egui::Window::new("Export Animated GIF")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("A looping tilt under the studio light.");
+                ui.horizontal(|ui| {
+                    ui.label("Longest edge");
+                    for size in [320, 480, 640] {
+                        ui.selectable_value(
+                            &mut self.gif_options.max_edge,
+                            size,
+                            format!("{size} px"),
+                        );
+                    }
+                });
+                ui.checkbox(&mut self.gif_options.reflection_only, "Reflection only");
+                save = ui.button("Save GIF…").clicked();
+            });
+        self.show_gif_export = open;
+        if save {
+            self.end_stroke();
+            if let Some(path) = rfd::FileDialog::new()
+                .set_parent(&*self.window)
+                .add_filter("Animated GIF", &["gif"])
+                .set_file_name("painting.gif")
+                .save_file()
+            {
+                self.export_path = Some(PendingExport::Gif(path, self.gif_options));
+                self.show_gif_export = false;
+                self.window.request_redraw();
+            }
+        }
+    }
+
     fn texture_set_ui(&mut self, ctx: &egui::Context) {
         if !self.show_texture_set {
             return;
@@ -2778,6 +2826,7 @@ impl Studio {
             && !self.gravity.enabled
             && !self.show_canvas_size
             && !self.show_texture_set
+            && !self.show_gif_export
             && self.active_note_at.is_none()
     }
 
@@ -3228,6 +3277,11 @@ impl Studio {
                                 {
                                     self.export_path = Some(PendingExport::Html(path));
                                 }
+                                ui.close_menu();
+                            }
+                            if ui.button("Animated Tilt (GIF)…").clicked() {
+                                self.gif_options.reflection_only = self.paint.reflection_only;
+                                self.show_gif_export = true;
                                 ui.close_menu();
                             }
                             if ui.button("PNG (Canvas)…").clicked() {
@@ -3989,6 +4043,7 @@ impl Studio {
             self.notes_manager_ui(ctx);
             self.canvas_size_ui(ctx);
             self.texture_set_ui(ctx);
+            self.gif_export_ui(ctx);
         }
 
         if self.workbench.lighting != prev_lighting
@@ -6002,6 +6057,16 @@ impl Studio {
                             .readback_kind(&self.device, &self.queue, &mut encoder, kind);
                     PendingReadback::Image(path, buffer, kind.is_srgb())
                 }
+                PendingExport::Gif(path, options) => {
+                    let settings = gif_export::Settings::new(&self.paint, options);
+                    let buffers = self.paint.readback_gif_frames(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        &settings,
+                    );
+                    PendingReadback::Gif(path, settings, buffers)
+                }
                 PendingExport::Html(path) => {
                     let view = html_viewer::View::new(&path, &self.paint);
                     let buffers =
@@ -6096,6 +6161,9 @@ impl Studio {
             self.exporting = Some(match readback {
                 PendingReadback::Image(path, buffer, is_srgb) => {
                     gpu::export_sized(buffer, self.paint.dims, path, is_srgb)
+                }
+                PendingReadback::Gif(path, settings, buffers) => {
+                    gif_export::save_async(path, settings, buffers)
                 }
                 PendingReadback::Html(path, view, buffers) => {
                     html_viewer::save_async(path, view, buffers)

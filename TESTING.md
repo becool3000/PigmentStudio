@@ -107,3 +107,7 @@ The CSV at `target/layered-finish-tilt.csv` records the same surface material an
 ## Interactive painting HTML
 
 Run `cargo test --locked dx12_interactive_html_export -- --nocapture --test-threads=1`. It writes `target/After the Rain.html` from a DX12 replay and verifies the map sizes, starting tilt, and unchanged Studio display. Open that file in a WebGL 2 browser with networking disabled, then drag the panel and toggle **Reflection only**. For desktop validation, use **File → Export → Interactive Painting (HTML)** on a project and reopen the selected file in the browser.
+
+## Animated GIF export
+
+Run `cargo test --locked dx12_animated_gif_export -- --nocapture --test-threads=1`. It writes `target/After the Rain tilt.gif` and `target/After the Rain reflections.gif`. The regression verifies 24 frames, continuous repeat, frame delays, a shared palette, distinct lit and reflection views, and unchanged Studio display after capture.

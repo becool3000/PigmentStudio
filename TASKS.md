@@ -346,3 +346,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Add **File → Export → Interactive Painting (HTML)** with embedded material maps, viewer runtime, saved tilt and light direction.
 - [x] Verify the DX12 export preserves the displayed canvas and packages all four maps. Open the generated HTML from disk in Edge with networking disabled and check tilt, reset, reflection-only mode, and the narrow viewport layout.
 - Release 120 Hz neural-gloss benchmark measured 1.58 ms p95 with 1198 presented frames from 1200 samples. Hands-on tablet and display scaling checks remain pending.
+
+## Animated tilt GIF export
+
+- [x] Add a 24-frame loop with size and reflection-only controls. Use one palette per animation to stabilize colors across frames.
+- [x] Verify both After the Rain loops on DX12, including frame count and timing, unchanged Studio output, and visible changes between angles.
+- Release 120 Hz neural-gloss benchmark for the display shader change measured 1.90 ms p95 with 1198 presented frames from 1200 samples. Hands-on tablet and Windows scaling checks remain pending.

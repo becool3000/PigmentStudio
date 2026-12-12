@@ -967,7 +967,7 @@ impl PaintGpu {
             .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
         let uniforms = buffer(
             "Dab commands",
-            (stride * (MAX_COMMANDS + 5)) as u64,
+            (stride * (MAX_COMMANDS + 5 + crate::gif_export::FRAME_COUNT)) as u64,
             BufferUsage::UNIFORM | BufferUsage::COPY_DST,
         );
         let output = device.create_texture(&wgpu::TextureDescriptor {
@@ -2459,6 +2459,51 @@ impl PaintGpu {
         let buffer = self.readback_kind(device, queue, &mut encoder, kind);
         queue.submit([encoder.finish()]);
         Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, self.dims))
+    }
+
+    pub fn readback_gif_frames(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        settings: &crate::gif_export::Settings,
+    ) -> Vec<wgpu::Buffer> {
+        let dims = settings.source;
+        let bounds = [0, 0, dims.width, dims.height];
+        let groups = [dims.width.div_ceil(8), dims.height.div_ceil(8)];
+        let mut restore = Dab::operation(bounds, 1);
+        self.configure_display_dab(&mut restore, true, 0);
+        let saved = (
+            self.canvas_tilt,
+            self.reflection_only,
+            self.lighting.enabled,
+        );
+        self.reflection_only = settings.reflection_only;
+        self.lighting.enabled |= settings.reflection_only;
+        let frames = settings
+            .angles
+            .iter()
+            .enumerate()
+            .map(|(index, &tilt)| {
+                self.canvas_tilt = tilt;
+                let mut dab = Dab::operation(bounds, 1);
+                self.configure_display_dab(&mut dab, true, 0);
+                dab.mode[3] |= 64;
+                let offset = (self.stride * (MAX_COMMANDS + 5 + index)) as u64;
+                queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&dab));
+                self.dispatch(encoder, &self.display, offset as u32, groups);
+                self.readback_region(device, encoder, 0, 0, dims)
+            })
+            .collect();
+        (
+            self.canvas_tilt,
+            self.reflection_only,
+            self.lighting.enabled,
+        ) = saved;
+        let offset = (self.stride * (MAX_COMMANDS + 4)) as u64;
+        queue.write_buffer(&self.uniforms, offset, bytemuck::bytes_of(&restore));
+        self.dispatch(encoder, &self.display, offset as u32, groups);
+        frames
     }
 
     pub fn readback_tilt_view(
