@@ -5030,7 +5030,7 @@ impl Studio {
                 ui.checkbox(&mut self.paint.reflection_only, "Reflection only")
                     .on_hover_text("Inspect reflected studio light without pigment body color.");
                 ui.checkbox(&mut self.paint.neural_gloss, "Neural gloss")
-                    .on_hover_text("Use the neural appearance model for oil paint highlights. On by default; start with --conventional-gloss to disable.");
+                    .on_hover_text("Use the neural appearance models for oil highlights and brushed metallic flakes. On by default; start with --conventional-gloss to disable.");
                 ui.add(
                     egui::Slider::new(&mut self.workbench.lighting.impasto_depth, 0.0..=2.0)
                         .text("Impasto Depth"),

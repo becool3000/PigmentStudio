@@ -430,3 +430,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Add stable procedural microfacets aligned with brush travel, retaining independent wet and dry directions in the unused half-word after spectral band 31.
 - Four DX12 metallic tests passed including orientation, undo, drying, native reload and crossed-stroke GIF export. Hands-on pen and display scaling checks remain pending.
+
+## Neural metallic flakes phase 4
+
+- [x] Train a 16-unit network on simulated brushed facets and blend its direct reflection estimate into oriented metallic paint under Neural Gloss. Held-out mean absolute error was 0.0084 across 5,000 simulated cases.
+- Four DX12 metallic tests passed, including comparison with Neural Gloss disabled and unchanged albedo. Interactive pen and display scaling checks remain manual.

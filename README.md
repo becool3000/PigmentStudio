@@ -66,4 +66,6 @@ Gold and silver travel as separate mass fractions alongside the eight pigment ch
 
 Paint a horizontal gold stroke and a vertical one, then move the light or tilt the canvas. The metal reflects through a field of tiny facets aligned with the direction of travel. A fresh stroke can realign wet metallic paint. Drying fixes the visible direction, so another layer can cross it. The effect is automatic on loaded metallic paints. The whole-canvas preview remains a smooth-metal comparison.
 
+Turn on **Neural Gloss** to soften the individual glints in brushed gold and silver. A small network estimates how a cluster of flakes catches direct light along and across the stroke. Studio blends that estimate with the individual flakes so some sparkle remains. Toggle it off to compare under the same light. The model uses simulated facets and has no effect on pigment mixing or paint transfer.
+
 The facets are procedural samples anchored to canvas pixels. They approximate microscopic flakes with a fixed distribution of slopes. Old paintings without direction data start with unoriented grain. The chosen orientation stays with the surface, so gravity moves the metallic concentration without carrying the stroke direction along with it.

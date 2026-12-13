@@ -7478,6 +7478,38 @@ fn dx12_metal_crossed_strokes() {
     .unwrap();
     let (_, paint) = project::read_project(&path).unwrap();
     assert!(rig.canvas(&[Command::Initialize, Command::LoadProject(paint)]) == dry);
+    // Compare identical stroke geometry and lighting, changing only neural shading.
+    rig.paint.lighting.light_elevation_deg = 78.;
+    let shade = Command::Dab(Dab::operation(dims.canvas_bounds(), 1));
+    let neural = rig.canvas(std::slice::from_ref(&shade));
+    let base = rig.export(gpu::ExportKind::Albedo);
+    rig.paint.neural_gloss = false;
+    let conventional = rig.canvas(std::slice::from_ref(&shade));
+    assert!(base == rig.export(gpu::ExportKind::Albedo));
+    let changes = neural
+        .chunks_exact(4)
+        .zip(conventional.chunks_exact(4))
+        .filter(|(a, b)| a[0].abs_diff(b[0]) > 2)
+        .count();
+    println!("Neural toggle changed {changes} pixels by more than two red codes");
+    assert!(changes > 100);
+    let mut comparison = Vec::new();
+    for (a, b) in conventional
+        .chunks_exact(384 * 4)
+        .zip(neural.chunks_exact(384 * 4))
+    {
+        comparison.extend_from_slice(a);
+        comparison.extend_from_slice(b);
+    }
+    gpu::write_png_sized(
+        std::path::Path::new("target/flake-comparison.png"),
+        &comparison,
+        gpu::CanvasDims::new(768, 320),
+        true,
+    )
+    .unwrap();
+    rig.paint.neural_gloss = true;
+    assert!(rig.canvas(&[shade]) == neural);
     let settings = gif_export::Settings::new(
         &rig.paint,
         gif_export::Options {
