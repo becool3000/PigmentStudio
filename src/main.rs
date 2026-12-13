@@ -2320,6 +2320,7 @@ impl Studio {
         self.recording = Recording::default();
         self.current_project = None;
         self.workbench.session = workbench::Session::default();
+        self.paint.metal_preview = gpu::MetalPreview::Off;
         self.paint.resize_canvas(dims);
         self.mark_document_clean();
         let view = self.paint.display_view();
@@ -2510,6 +2511,7 @@ impl Studio {
         status: String,
     ) {
         self.reset_history();
+        self.paint.metal_preview = gpu::MetalPreview::Off;
         let target_dims = gpu::CanvasDims::new(meta.canvas_width, meta.canvas_height);
         if self.paint.dims != target_dims {
             self.set_canvas_dims(target_dims);
@@ -3305,6 +3307,7 @@ impl Studio {
         let prev_lighting = self.workbench.lighting;
         let prev_neural_gloss = self.paint.neural_gloss;
         let prev_reflection_only = self.paint.reflection_only;
+        let prev_metal = self.paint.metal_preview;
         let prev_canvas_tilt = self.paint.canvas_tilt;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
@@ -4308,6 +4311,7 @@ impl Studio {
         if self.workbench.lighting != prev_lighting
             || self.paint.neural_gloss != prev_neural_gloss
             || self.paint.reflection_only != prev_reflection_only
+            || self.paint.metal_preview != prev_metal
             || self.paint.canvas_tilt != prev_canvas_tilt
         {
             self.paint.lighting = self.workbench.lighting;
@@ -4995,6 +4999,16 @@ impl Studio {
             ui.checkbox(&mut self.workbench.lighting.enabled, "Enable 3D Relief")
                 .on_hover_text("Toggle 3D impasto thickness, canvas weave relief, and raking studio light on the canvas");
             if self.workbench.lighting.enabled {
+                ui.label("Metal preview");
+                ui.horizontal_wrapped(|ui| {
+                    use gpu::MetalPreview::*;
+                    for (label,mode) in [("Off",Off),("Gold",Gold),("Silver",Silver)] {
+                        ui.selectable_value(&mut self.paint.metal_preview,mode,label);
+                    }
+                });
+                if self.paint.metal_preview != gpu::MetalPreview::Off {
+                    ui.weak("All painted areas. Preview only, not saved in the project.");
+                }
                 ui.checkbox(&mut self.paint.reflection_only, "Reflection only")
                     .on_hover_text("Inspect reflected studio light without pigment body color.");
                 ui.checkbox(&mut self.paint.neural_gloss, "Neural gloss")

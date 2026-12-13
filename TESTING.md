@@ -127,3 +127,7 @@ Run `cargo test --locked dx12_native_project_restores_tilt_and_neural_gloss -- -
 The 4K Mixing Matrix is bundled as `demos/uhd-mixing-matrix.json` and replayed at 3840 × 2160 by **File → Open Demo**. To generate a shareable native copy, run `pigment-studio-ink.exe --render demos/uhd-mixing-matrix.json --out target/uhd_mixing_matrix_4k.pigment`. **File → Recording → Apply Recording to Current Painting…** appends a recording instead of opening a new painting.
 
 The unsaved-changes check uses a Studio modal. Verify that the window close button displays **Save**, **Discard**, and **Cancel** inside the main window, and that Escape cancels.
+
+## Gold and silver optics
+
+Run `cargo test --locked -p pigment-engine conductor_limits` for the normal and grazing Fresnel limits. Run `cargo test --locked dx12_metal_preview -- --nocapture` to compare identical marks at −30°, 0° and +22° yaw. The output `target/metals.png` shows gold above silver. The test checks tilt response, color separation, unchanged albedo and original display restoration after redraw.

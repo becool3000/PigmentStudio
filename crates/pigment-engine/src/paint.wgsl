@@ -960,6 +960,14 @@ fn studio_environment(ray: vec3<f32>, roughness: f32) -> vec3<f32> {
     return mix(room_level(uv, lower), room_level(uv, min(lower+1u, 5u)), fract(lod));
 }
 
+// D65-integrated conductor reflectance, indexed by cosine of incidence.
+fn metal_fresnel(metal: u32, cosine: f32) -> vec3<f32> {
+    let t = clamp(cosine, 0.0, 1.0) * 128.0;
+    let i = min(u32(t), 127u);
+    let base = 31u + 6u * 8192u + (metal - 1u) * 129u + i;
+    return xyz_to_linear_rgb(mix(bands[base].xyz.xyz, bands[base+1u].xyz.xyz, t - f32(i)));
+}
+
 struct SurfaceMaterial {
     strength: f32,
     roughness: f32,
@@ -1087,6 +1095,17 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 (radiance * environment_fresnel + direct_specular * vec3<f32>(1.0,0.98,0.95));
             // Bound HDR reflection before the existing display conversion.
             sheen = sheen / (vec3<f32>(1.0) + sheen);
+            let metal = dab.tubes.w;
+            if (metal != 0u && coverage > 0.0) {
+                // Replace diffuse paint only where a conductor covers the ground.
+                let direct = oil_specular(reflection_N, L, V, H, roughness, 1.0);
+                let reflected = sheen_scale * (radiance * metal_fresnel(metal, nv)
+                    + direct * metal_fresnel(metal, dot(V,H)) * vec3<f32>(1.0,0.98,0.95));
+                // A shared HDR shoulder preserves gold's channel ratios.
+                let peak = max(reflected.r, max(reflected.g, reflected.b));
+                sheen = coverage * reflected / (1.0 + peak);
+                diffuse_factor *= 1.0 - coverage;
+            }
             if ((dab.mode.w & 32u) != 0u) {
                 textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(clamp(sheen, vec3<f32>(0.0), vec3<f32>(1.0))),1.0));
                 return;

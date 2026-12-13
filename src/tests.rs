@@ -7155,3 +7155,71 @@ fn bundled_uhd_mixing_matrix_compiles_at_native_size() {
             >= 336
     );
 }
+
+#[test]
+fn dx12_metal_preview() {
+    use gpu::MetalPreview::*;
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    rig.paint.neural_gloss = true;
+    let mut commands = vec![
+        Command::Initialize,
+        Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), [1., 0.22]),
+        Command::AutoFlow(Brush::Round, true),
+    ];
+    for y in (30..105).step_by(12) {
+        commands.extend(line(
+            [23., y as f32],
+            [104., y as f32],
+            Surface::Canvas,
+            Brush::Round,
+        ));
+    }
+    rig.canvas(&commands);
+    let before = rig.export(gpu::ExportKind::Color);
+    let albedo = rig.export(gpu::ExportKind::Albedo);
+    let mut sheet = vec![0; 384 * 256 * 4];
+    for (row, metal) in [Gold, Silver].into_iter().enumerate() {
+        rig.paint.metal_preview = metal;
+        assert_eq!(rig.export(gpu::ExportKind::Albedo), albedo);
+        let mut samples = Vec::new();
+        for (col, yaw) in [-30., 0., 22.].into_iter().enumerate() {
+            let rgba = rig
+                .paint
+                .readback_tilt_view(
+                    &rig.device,
+                    &rig.queue,
+                    [0, 0, 128, 128],
+                    egui::vec2(yaw, 0.),
+                    false,
+                )
+                .unwrap();
+            let i = (64 * 128 + 64) * 4;
+            samples.push(rgba[i..i + 3].to_vec());
+            for (y, strip) in rgba.chunks_exact(512).enumerate() {
+                let j = ((row * 128 + y) * 384 + col * 128) * 4;
+                sheet[j..j + 512].copy_from_slice(strip);
+            }
+        }
+        println!("metal {row}: {samples:?}");
+        assert_ne!(samples[0], samples[1]);
+        let c = &samples[1];
+        if row == 0 {
+            assert!(c[0] > c[1] && c[1] > c[2]);
+        } else {
+            assert!(c[0].abs_diff(c[2]) < 15);
+        }
+    }
+    gpu::write_png_sized(
+        std::path::Path::new("target/metals.png"),
+        &sheet,
+        gpu::CanvasDims::new(384, 256),
+        true,
+    )
+    .unwrap();
+    rig.paint.metal_preview = Off;
+    // Color readback copies the existing display. Redraw as the UI does on a mode change.
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    assert!(rig.canvas(&[shade]) == before);
+}

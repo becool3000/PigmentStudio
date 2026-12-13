@@ -1,4 +1,5 @@
 mod environment;
+mod metal;
 pub use environment::render_spectrum;
 pub const NAMES: [&str; 6] = [
     "Hansa yellow",

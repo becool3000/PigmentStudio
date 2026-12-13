@@ -864,7 +864,16 @@ impl Export16 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum MetalPreview {
+    Off = 0,
+    Gold = 1,
+    Silver = 2,
+}
+
 pub struct PaintGpu {
+    pub metal_preview: MetalPreview,
     pub dims: CanvasDims,
     export16: std::sync::OnceLock<Export16>,
     /// Bit depth of PNG exports written through [`PaintGpu::export_png`]: 8 or 16.
@@ -1156,6 +1165,7 @@ impl PaintGpu {
             },
             neural_gloss: false,
             reflection_only: false,
+            metal_preview: MetalPreview::Off,
             canvas_tilt: egui::Vec2::ZERO,
             layers: Layers::default(),
             tile: false,
@@ -2096,7 +2106,11 @@ impl PaintGpu {
             basis[0][0].to_bits(),
             basis[1][0].to_bits(),
             basis[2][0].to_bits(),
-            0,
+            if export_mode == 0 {
+                self.metal_preview as u32
+            } else {
+                0
+            },
         ];
         let mut light_dir = self.lighting.light_direction();
         if self.canvas_tilt != egui::Vec2::ZERO {

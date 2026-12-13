@@ -51,3 +51,9 @@ Third-party dependencies and bundled fonts keep their own licenses. Official bin
 ## Contribute
 
 Windows tablet testing and macOS and Linux ports are welcome. The current build uses Direct3D 12 and Win32 pointer input. See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [CONVENTIONS.md](CONVENTIONS.md).
+
+### Metal preview
+
+Enable **3D Impasto & Studio Light → Enable 3D Relief** and choose **Gold** or **Silver** in **Metal preview**. Tilt the canvas to compare reflections. The preview uses the surface relief and roughness of all painted areas. Choose **Off** to return to the pigment colors. A canvas PNG captures the displayed result. The preview is temporary and adds no metallic pigment to brushes, saved projects, texture maps or the interactive HTML viewer.
+
+The renderer integrates bare-metal conductor Fresnel reflectance over 31 wavelengths under D65 using Johnson and Christy’s optical constants for [gold](https://refractiveindex.info/?shelf=main&book=Au&page=Johnson) and [silver](https://refractiveindex.info/?shelf=main&book=Ag&page=Johnson). These measurements describe solid metal in air. Suspended flakes and binder effects are outside this preview.

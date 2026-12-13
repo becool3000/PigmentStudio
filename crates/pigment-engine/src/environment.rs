@@ -116,6 +116,7 @@ pub fn render_spectrum() -> &'static Vec<[[f32; 4]; 5]> {
                 }
             }
         }
+        crate::metal::append(&mut data);
         data
     })
 }

@@ -415,3 +415,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Exclude visible windows and dropdowns from mouse and pen painting. Reserve outside presses for dismissing open menus.
 - 12 targeted tests passed including scaled hit regions, pen routing, tilted coordinates and DX12 GIF preview. The 120 Hz benchmark measured 3.37 ms p95. Hands-on mouse, tablet and mixed-DPI checks remain pending.
+
+## Metallic optics phase 1
+
+- [x] Add a temporary gold and silver surface preview using 31-band conductor Fresnel tables. Metallic transport and flake orientation remain future work.
+- CPU optical limits and DX12 tilt, albedo and redraw checks passed. Standard neural gloss benchmark at 120 Hz measured 4.95 ms p95. Hands-on UI, pen and scaling checks remain pending.
