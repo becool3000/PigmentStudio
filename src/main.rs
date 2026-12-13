@@ -1604,6 +1604,9 @@ impl Studio {
         self.end_stroke();
         self.snapshot();
         let service = match (self.brush, self.flat_dip_lane, service) {
+            (Brush::Flat, Some(lane), BrushService::DipMetal(m, _)) => {
+                BrushService::DipMetal(m, Some(lane))
+            }
             (Brush::Flat, Some(lane), BrushService::DipRack(slot)) => {
                 BrushService::DipRackLane(slot, lane)
             }
@@ -1614,7 +1617,9 @@ impl Studio {
         };
         let dose = if matches!(
             service,
-            BrushService::DipRackLane(..) | BrushService::DipCustomLane(..)
+            BrushService::DipRackLane(..)
+                | BrushService::DipCustomLane(..)
+                | BrushService::DipMetal(_, Some(_))
         ) {
             self.disable_flat_auto_flow();
             0.25 / 3.0
@@ -4486,6 +4491,19 @@ impl Studio {
     }
 
     fn atelier_rack_ui(&mut self, ui: &mut egui::Ui) {
+        ui.strong("Metallic paint");
+        ui.horizontal_wrapped(|ui|{
+            for (label, metal, color) in [
+                ("Gold", gpu::Metal::Gold, Color32::from_rgb(235, 190, 94)),
+                ("Silver", gpu::Metal::Silver, Color32::from_rgb(205, 215, 226)),
+            ] {
+                if ui.button(egui::RichText::new(label).strong().color(color)).on_hover_text("Dip the current brush. Wipe first for pure metal or dip into other colors to mix.").clicked(){
+                    self.paint.metal_preview = gpu::MetalPreview::Off;
+                    self.workbench.lighting.enabled = true;
+                    self.dip_from_jar(BrushService::DipMetal(metal, None));
+                }
+            }
+        });
         let gap = 8.;
         let width = ui.available_width();
         let columns = if width >= 366. { 2 } else { 1 };

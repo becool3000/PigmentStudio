@@ -131,3 +131,5 @@ The unsaved-changes check uses a Studio modal. Verify that the window close butt
 ## Gold and silver optics
 
 Run `cargo test --locked -p pigment-engine conductor_limits` for the normal and grazing Fresnel limits. Run `cargo test --locked dx12_metal_preview -- --nocapture` to compare identical marks at −30°, 0° and +22° yaw. The output `target/metals.png` shows gold above silver. The test checks tilt response, color separation, unchanged albedo and original display restoration after redraw.
+
+Run `cargo test --locked dx12_metal_transport` to verify wet concentrations, drying, native reload, jar refill with Auto Flow and recording replay into a selected Flat lane. The swatches in `target/metal-mixes.png` are gold, silver, gold with silver, and gold with red.

@@ -354,7 +354,12 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
         "Dry should keep the same sheen appearance"
     );
     let dry = rig.dry_state();
-    assert_eq!(sample(&dry[(64 * 128 + 64) * 48..]), deposited);
+    // Dry stores resolved strength and offset roughness in the wet metal slots.
+    let cured = sample(&dry[(64 * 128 + 64) * 48..]);
+    assert_eq!(cured[..10], deposited[..10]);
+    assert_eq!(deposited[10..], [0., 0.]);
+    assert!((cured[10] - sheen[0]).abs() < 0.00001);
+    assert!((cured[11] - 1. - sheen[1]).abs() < 0.00001);
     let raw = rig
         .paint
         .readback_project_bytes(&rig.device, &rig.queue)
@@ -7222,4 +7227,98 @@ fn dx12_metal_preview() {
     // Color readback copies the existing display. Redraw as the UI does on a mode change.
     let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
     assert!(rig.canvas(&[shade]) == before);
+}
+
+#[test]
+fn dx12_metal_transport() {
+    use gpu::Metal::*;
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    let dip = |m| Command::Service(Brush::Round, BrushService::DipMetal(m, None));
+    let mut cmds = vec![Command::Initialize];
+    for (i, recipe) in [
+        vec![dip(Gold)],
+        vec![dip(Silver)],
+        vec![dip(Gold), dip(Silver)],
+        vec![
+            dip(Gold),
+            Command::Service(Brush::Round, BrushService::Dip(6)),
+        ],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        cmds.push(Command::Service(Brush::Round, BrushService::Wipe(0.)));
+        cmds.extend(recipe);
+        let x = 16. + i as f32 * 32.;
+        for y in (16..113).step_by(3) {
+            cmds.push(Command::Dab(Dab::new(
+                egui::pos2(x, y as f32),
+                12.,
+                1.,
+                Surface::Canvas,
+                Brush::Round,
+                0.,
+            )));
+        }
+    }
+    let (state, _) = rig.state(&cmds);
+    for (i, (g, s)) in [(1., 0.), (0., 1.), (0.5, 0.5), (0.5, 0.)]
+        .into_iter()
+        .enumerate()
+    {
+        let j = (64 * 1024 + 16 + i * 32) * 48;
+        let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&state[j..j + 48]);
+        let mass = v[..8].iter().sum::<f32>();
+        assert!(
+            mass > 0.01 && (v[10] / mass - g).abs() < 0.001 && (v[11] / mass - s).abs() < 0.001,
+            "{v:?}"
+        );
+    }
+    let wet = rig.export(gpu::ExportKind::Color);
+    gpu::write_png_sized(
+        std::path::Path::new("target/metal-mixes.png"),
+        &wet,
+        rig.paint.dims,
+        true,
+    )
+    .unwrap();
+    let dry = rig.canvas(&[Command::DryCanvas]);
+    let delta = wet
+        .iter()
+        .zip(&dry)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(delta <= 2, "dry delta {delta}");
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("metals.pigment");
+    recording::save_live_project(
+        &rig.device,
+        &rig.queue,
+        &rig.paint,
+        &Recording::default(),
+        &path,
+    )
+    .unwrap();
+    let (_, paint) = project::read_project(&path).unwrap();
+    assert!(rig.canvas(&[Command::Initialize, Command::LoadProject(paint)]) == dry);
+    rig.state(&[
+        Command::SaveSwatch(0, Surface::Canvas, [16, 64]),
+        Command::Service(Brush::Round, BrushService::Wipe(0.)),
+        Command::Service(Brush::Round, BrushService::DipCustom(0)),
+        Command::AutoFlow(Brush::Round, true),
+    ]);
+    let (_, brush) = rig.state(&[]);
+    let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&brush[..48]);
+    assert!((v[10] - 184000.).abs() < 2., "{v:?}");
+
+    let events:Vec<RecordedEvent>=serde_json::from_str(r#"[{"type":"service","brush":"flat","action":{"kind":"dip_metal","metal":"silver","lane":"right"}}]"#).unwrap();
+    let cmds = recording::compile_events_dims(&events, &mut false, None, rig.paint.dims).unwrap();
+    let (_, brush) = rig.state(&cmds);
+    for lane in 1..=3 {
+        let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&brush[lane * 48..lane * 48 + 48]);
+        assert_eq!(v[11] > 0., lane == 3);
+    }
 }

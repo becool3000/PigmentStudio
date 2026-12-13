@@ -66,7 +66,29 @@ fn finish_coverage(wet: Pigments) -> f32 {
     return clamp(1.0 - (white - black), 0.0, 1.0);
 }
 
+// Wet zw carry gold and silver mass. Dry pixels only need the visible surface.
+// Negative z marks two 12+12 bit pairs, exactly representable in f32.
+fn metal_fraction(p: Pigments) -> vec2<f32> {
+    let m = max(p.material.zw, vec2<f32>(0.0));
+    return m / max(max(amount(p), m.x+m.y), 0.000001);
+}
+fn packed_surface(dry: Pigments) -> vec2<f32> {
+    return vec2<f32>(-dry.material.z - 1.0, dry.material.w);
+}
+fn visible_metals(wet: Pigments, dry: Pigments) -> vec2<f32> {
+    let top = metal_fraction(wet);
+    if (amount(dry) <= 0.000001) { return top; }
+    var base = vec2<f32>(0.0);
+    if (dry.material.z < 0.0) {
+        let pair = packed_surface(dry);
+        base = (pair - floor(pair / 4096.0)*4096.0) / 4095.0;
+    }
+    if (amount(wet) <= 0.000001) { return base; }
+    return mix(base, top, finish_coverage(wet));
+}
+
 fn dry_finish(dry: Pigments) -> vec2<f32> {
+    if (dry.material.z < 0.0) { return floor(packed_surface(dry) / 4096.0) / 4095.0; }
     // Older saves have zero in both spare floats. Offset roughness marks a resolved finish.
     if (dry.material.w >= 1.0) { return vec2<f32>(dry.material.z, dry.material.w - 1.0); }
     return sheen_profile(dry);
@@ -588,8 +610,10 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
         } else if (dab.mode.x == 3u) {
             paint = canvas[index(dab.mode.zw)];
             if (dab.mode.w < ch() && dab.mode.z < cw()) {
-                paint = add(paint, dry_canvas[cindex(dab.mode.zw)]);
-                paint.material = vec4<f32>(paint.material.xy, 0.0, 0.0);
+                let ground = dry_canvas[cindex(dab.mode.zw)];
+                let metals = visible_metals(paint, ground);
+                paint = add(paint, ground);
+                paint.material = vec4<f32>(paint.material.xy, metals * amount(paint));
             }
             canvas[at] = paint;
         } else if (dab.mode.x == 4u || dab.mode.x == 1u) {
@@ -660,7 +684,12 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
                 var combined = add(dry, wet);
                 if (wet_total > 0.000001) {
                     let finish = visible_finish(wet, dry);
+                    let metals = visible_metals(wet, dry);
                     combined.material = vec4<f32>(combined.material.xy, finish.x, 1.0 + finish.y);
+                    if (any(metals > vec2<f32>(0.00012))) {
+                        let pair = round(finish * 4095.0) * 4096.0 + round(metals * 4095.0);
+                        combined.material = vec4<f32>(combined.material.xy, -1.0 - pair.x, pair.y);
+                    }
                 }
                 dry_canvas[cat] = combined;
                 canvas[at] = zero();
@@ -952,6 +981,15 @@ fn room_level(uv: vec2<f32>, level: u32) -> vec3<f32> {
         mix(room_texel(base.x, base.y+1, level), room_texel(base.x+1, base.y+1, level), f.x), f.y);
 }
 
+// Palette, brush and feed chips have no view vector. Use a fixed studio highlight.
+fn metal_chip(p: Pigments, base: vec3<f32>) -> vec3<f32> {
+    if (!any(p.material.zw > vec2<f32>(0.0))) { return base; }
+    let m = metal_fraction(p);
+    let f = min(1.0, m.x + m.y) * min(1.0, amount(p)*1.5);
+    let lit = mix(metal_fresnel(1u,1.0),metal_fresnel(2u,1.0),m.y / max(0.000001,m.x+m.y));
+    return mix(base, lit * 0.78, f);
+}
+
 fn studio_environment(ray: vec3<f32>, roughness: f32) -> vec3<f32> {
     let uv = vec2<f32>(atan2(ray.x, ray.z) / 6.2831853 + 0.5,
         acos(clamp(ray.y, -1.0, 1.0)) / 3.14159265);
@@ -1095,16 +1133,23 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 (radiance * environment_fresnel + direct_specular * vec3<f32>(1.0,0.98,0.95));
             // Bound HDR reflection before the existing display conversion.
             sheen = sheen / (vec3<f32>(1.0) + sheen);
-            let metal = dab.tubes.w;
-            if (metal != 0u && coverage > 0.0) {
-                // Replace diffuse paint only where a conductor covers the ground.
-                let direct = oil_specular(reflection_N, L, V, H, roughness, 1.0);
-                let reflected = sheen_scale * (radiance * metal_fresnel(metal, nv)
-                    + direct * metal_fresnel(metal, dot(V,H)) * vec3<f32>(1.0,0.98,0.95));
-                // A shared HDR shoulder preserves gold's channel ratios.
+            var metals = vec2<f32>(0.0);
+            if (dab.tubes.w != 0u) {
+                metals = select(vec2<f32>(0.0,1.0),vec2<f32>(1.0,0.0),dab.tubes.w == 1u);
+            } else if (any(wet_paint.material.zw > vec2<f32>(0.0)) || dry_paint.material.z < 0.0) {
+                metals = visible_metals(wet_paint, dry_paint);
+            }
+            let fraction = min(1.0, metals.x + metals.y);
+            if (fraction > 0.0 && coverage > 0.0) {
+                let weight = metals.y / (metals.x + metals.y);
+                let vh = dot(V,H);
+                let direct_metal = oil_specular(reflection_N,L,V,H,roughness,1.0);
+                let reflected = sheen_scale * (
+                    radiance * mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight)
+                    + direct_metal * mix(metal_fresnel(1u,vh),metal_fresnel(2u,vh),weight) * vec3<f32>(1.0,0.98,0.95));
                 let peak = max(reflected.r, max(reflected.g, reflected.b));
-                sheen = coverage * reflected / (1.0 + peak);
-                diffuse_factor *= 1.0 - coverage;
+                sheen = mix(sheen, coverage * reflected / (1.0 + peak), fraction);
+                diffuse_factor *= 1.0 - coverage * fraction;
             }
             if ((dab.mode.w & 32u) != 0u) {
                 textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(clamp(sheen, vec3<f32>(0.0), vec3<f32>(1.0))),1.0));
@@ -1157,13 +1202,22 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             }
         }
     }
+    if (!is_canvas) { color = metal_chip(wet_paint,color); }
     textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(color), 1.0));
 }
 
 fn incoming_service_paint(paint: Pigments) -> Pigments {
     var result = paint;
+    // Unit mass carrier recipes supply conventional color and opacity for the K-M layer.
+    if (dab.sweep.w == 1.0) {
+        result = add(scale(pure(0u,1.0),0.65),scale(pure(5u,1.0),0.35));
+        result.material = vec4<f32>(1.0,0.20,1.0,0.0);
+    } else if (dab.sweep.w == 2.0) {
+        result = add(scale(pure(3u,1.0),0.95),scale(pure(7u,1.0),0.05));
+        result.material = vec4<f32>(1.0,0.20,0.0,1.0);
+    }
     if (dab.sweep.z == 1.0) {
-        result.material = vec4<f32>(dab.sweep.xy * amount(paint), 0.0, 0.0);
+        result.material = vec4<f32>(dab.sweep.xy * amount(result), result.material.zw);
     }
     return result;
 }
@@ -1181,7 +1235,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
             let removed = mass * (1.0 - dab.brush.w);
             if (removed > 0.00001) {
                 let alpha = clamp(removed / select(6133.333, 18400.0, single) * 0.92, 0.0, 0.92);
-                let color = srgb(composite_linear_color(scale(paint, 2.0 / mass), 0u, false));
+                let color = srgb(metal_chip(scale(paint, 2.0 / mass), composite_linear_color(scale(paint, 2.0 / mass), 0u, false)));
                 stain = vec4<f32>(color * alpha, alpha);
             }
         }
@@ -1189,7 +1243,7 @@ fn service(@builtin(local_invocation_index) lane: u32) {
         textureStore(output, vec2<i32>(i32(704u + stain_lane), i32(ch() + 1u)), stain);
     }
     if (lane >= count) { return; }
-    if ((dab.mode.x == 6u || dab.mode.x == 11u || dab.mode.x == 12u) && dab.mode.w != 0u && lane + 1u != dab.mode.w) { return; }
+    if ((dab.mode.x == 5u || dab.mode.x == 6u || dab.mode.x == 11u || dab.mode.x == 12u) && dab.mode.w != 0u && lane + 1u != dab.mode.w) { return; }
     let i = first + lane;
     let flow_index = (first + 2u) / 3u;
     let capacity = select(61333.333, 184000.0, single);
@@ -1256,7 +1310,7 @@ fn preview(@builtin(local_invocation_index) lane: u32) {
         let feed = state.flow[lane].recipe;
         var color = vec4<f32>(0.0);
         if (amount(feed) > 0.0) {
-            color = vec4<f32>(srgb(composite_linear_color(scale(feed, 2.0), 0u, false)), 1.0);
+            color = vec4<f32>(srgb(metal_chip(scale(feed, 2.0), composite_linear_color(scale(feed, 2.0), 0u, false))), 1.0);
         }
         textureStore(output, vec2<i32>(532 + i32(lane), i32(ch())), color);
     }
@@ -1265,7 +1319,7 @@ fn preview(@builtin(local_invocation_index) lane: u32) {
     var swatch = vec4<f32>(0.0);
     if (mass > 0.00001) {
         // The UI shows load by the size of the painted area. Its colour sample is opaque.
-        swatch = vec4<f32>(srgb(composite_linear_color(scale(paint, 2.0 / mass), 0u, false)), 1.0);
+        swatch = vec4<f32>(srgb(metal_chip(scale(paint, 2.0 / mass), composite_linear_color(scale(paint, 2.0 / mass), 0u, false))), 1.0);
     }
     textureStore(output, vec2<i32>(512 + i32(lane), i32(ch())), swatch);
     // Three 64-step meters in the unused atlas area beside the mixing palette.

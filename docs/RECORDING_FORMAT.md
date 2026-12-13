@@ -385,3 +385,7 @@ Supply 1 to 16 angle pairs in yaw, pitch order, each between -45 and 45 degrees.
 The response includes the source bounds, revision, angle, PNG paths, and mean and peak reflection sRGB luma (0–255). Measurements use the original region before PNG resizing and include every pixel in that region. Crop to the same painted area for a direct comparison. The sweep enables lighting for the captures and uses the session's other lighting settings. It restores the session view and leaves paint, revision, and undo history intact. Use a fresh output directory to keep prior sweeps.
 
 The standalone Codex painting adapter exposes this as `compare_canvas_reflections`. The live desktop attachment continues to support regular canvas capture.
+
+### Metallic brush dips
+
+Use a service event such as `{"type":"service","brush":"round","action":{"kind":"dip_metal","metal":"gold"}}`. The metal can be `gold` or `silver`. A Flat brush also accepts `"lane":"left"`, `"middle"` or `"right"` inside the action. These are additive dips and use the same capacity and Auto Flow behavior as other brush loads.

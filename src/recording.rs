@@ -72,6 +72,11 @@ impl From<SurfaceKind> for Surface {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServiceAction {
+    DipMetal {
+        metal: gpu::Metal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lane: Option<BrushLane>,
+    },
     Load {
         tube: usize,
     },
@@ -101,6 +106,7 @@ pub enum ServiceAction {
 impl From<BrushService> for ServiceAction {
     fn from(s: BrushService) -> Self {
         match s {
+            BrushService::DipMetal(metal, lane) => Self::DipMetal { metal, lane },
             BrushService::Load(tube) => Self::Load { tube },
             BrushService::Dip(tube) => Self::Dip { tube },
             BrushService::DipCustom(slot) => Self::DipCustom { slot, lane: None },
@@ -129,6 +135,7 @@ impl From<BrushService> for ServiceAction {
 impl From<ServiceAction> for BrushService {
     fn from(s: ServiceAction) -> Self {
         match s {
+            ServiceAction::DipMetal { metal, lane } => Self::DipMetal(metal, lane),
             ServiceAction::Load { tube } => Self::Load(tube),
             ServiceAction::Dip { tube } => Self::Dip(tube),
             ServiceAction::DipCustom { slot, lane: None } => Self::DipCustom(slot),
@@ -532,6 +539,7 @@ pub fn compile_events_dims(
                         BrushService::DipRackLane(..)
                             | BrushService::DipCustomLane(..)
                             | BrushService::CleanLane(_)
+                            | BrushService::DipMetal(_, Some(_))
                     )
                 {
                     return Err("Lane service requires the Flat brush reservoir.".into());

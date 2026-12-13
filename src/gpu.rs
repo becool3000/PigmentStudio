@@ -710,6 +710,7 @@ impl ExportKind {
 
 #[derive(Clone, Copy)]
 pub enum BrushService {
+    DipMetal(Metal, Option<BrushLane>),
     Load(usize),
     Dip(usize),
     DipCustom(usize),
@@ -862,6 +863,13 @@ impl Export16 {
         });
         Self { layout, pipeline }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Metal {
+    Gold,
+    Silver,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1804,6 +1812,14 @@ impl PaintGpu {
                         BrushService::Load(tube) => {
                             dab.mode[2] = tube as u32;
                             dab.brush[3] = 1150.;
+                        }
+                        BrushService::DipMetal(metal, lane) => {
+                            dab.mode[3] = lane.map_or(0, BrushLane::selector);
+                            dab.brush[3] = 46000.;
+                            dab.sweep[3] = match metal {
+                                Metal::Gold => 1.,
+                                Metal::Silver => 2.,
+                            };
                         }
                         BrushService::Dip(tube) => {
                             dab.mode[2] = tube as u32;
@@ -2927,7 +2943,12 @@ impl PaintGpu {
         let wet_sheen = material(&slice[1664..1672], wet_total);
         let mut dry_sheen = material(&slice[1672..1680], dry_total);
         let [strength, marker] = bytemuck::pod_read_unaligned::<[f32; 2]>(&slice[1680..1688]);
-        if dry_sheen.is_some() && marker >= 1.0 {
+        if dry_sheen.is_some() && strength < 0.0 {
+            dry_sheen = Some([
+                (-strength - 1.0).div_euclid(4096.) / 4095.,
+                marker.div_euclid(4096.) / 4095.,
+            ]);
+        } else if dry_sheen.is_some() && marker >= 1.0 {
             dry_sheen = Some([strength, marker - 1.0]);
         }
         let surface_sheen = match (wet_sheen, dry_sheen) {

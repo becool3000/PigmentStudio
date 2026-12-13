@@ -420,3 +420,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Add a temporary gold and silver surface preview using 31-band conductor Fresnel tables. Metallic transport and flake orientation remain future work.
 - CPU optical limits and DX12 tilt, albedo and redraw checks passed. Standard neural gloss benchmark at 120 Hz measured 4.95 ms p95. Hands-on UI, pen and scaling checks remain pending.
+
+## Metallic paint phase 2
+
+- [x] Load and mix gold and silver through normal brush services, Flat lanes, custom jars, Auto Flow and recordings. Resolve the visible metallic finish on drying.
+- DX12 metal preview, transport and ordinary sheen tests passed. The 120 Hz benchmark measured 4.26 ms p95. Manual Windows UI, pen and display scaling checks remain pending.
