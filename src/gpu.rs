@@ -264,7 +264,15 @@ pub struct BrushContact {
 impl Dab {
     pub fn set_paint_transfer(&mut self, pickup: f32, laydown: f32) {
         // Oil dabs reuse the tube-operation payload without changing the GPU layout.
-        self.tubes = [pickup.to_bits(), laydown.to_bits(), 1, 0];
+        self.tubes = [pickup.to_bits(), laydown.to_bits(), 1, self.tubes[3]];
+    }
+
+    pub fn set_stroke_direction(&mut self, delta: egui::Vec2) {
+        if self.mode[0] == 0 && delta.length_sq() > 0.000001 {
+            self.tubes[3] = (1.
+                + delta.y.atan2(delta.x).rem_euclid(std::f32::consts::PI) * 255.
+                    / std::f32::consts::PI) as u32;
+        }
     }
 
     pub fn set_directional_mop(&mut self) {
@@ -882,6 +890,7 @@ pub enum MetalPreview {
 
 pub struct PaintGpu {
     pub metal_preview: MetalPreview,
+    may_have_flakes: bool,
     pub dims: CanvasDims,
     export16: std::sync::OnceLock<Export16>,
     /// Bit depth of PNG exports written through [`PaintGpu::export_png`]: 8 or 16.
@@ -1174,6 +1183,7 @@ impl PaintGpu {
             neural_gloss: false,
             reflection_only: false,
             metal_preview: MetalPreview::Off,
+            may_have_flakes: false,
             canvas_tilt: egui::Vec2::ZERO,
             layers: Layers::default(),
             tile: false,
@@ -1510,6 +1520,7 @@ impl PaintGpu {
     fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
         use UndoLayer::*;
         let layers: &[UndoLayer] = match dab.mode[0] {
+            0 if self.may_have_flakes => &[Paint, Substrate],
             0 | 2 | 3 | 7 | 13 | 18 => &[Paint],
             4 => &[Paint, Ink, Dry, Substrate],
             9 | 10 => &[Ink],
@@ -1627,6 +1638,7 @@ impl PaintGpu {
                     continue;
                 }
                 Command::LoadProject(ref bytes) => {
+                    self.may_have_flakes = true;
                     self.save_undo_rows(encoder, UndoLayer::Paint, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Dry, 0, u32::MAX);
@@ -1814,6 +1826,7 @@ impl PaintGpu {
                             dab.brush[3] = 1150.;
                         }
                         BrushService::DipMetal(metal, lane) => {
+                            self.may_have_flakes = true;
                             dab.mode[3] = lane.map_or(0, BrushLane::selector);
                             dab.brush[3] = 46000.;
                             dab.sweep[3] = match metal {

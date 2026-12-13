@@ -7322,3 +7322,176 @@ fn dx12_metal_transport() {
         assert_eq!(v[11] > 0., lane == 3);
     }
 }
+
+#[test]
+fn dx12_metal_flake_alignment() {
+    let mut rig = Rig::new();
+    let dims = gpu::CanvasDims::new(128, 128);
+    rig.paint.resize_canvas(dims);
+    rig.paint.lighting.enabled = true;
+    rig.paint.lighting.impasto_depth = 0.;
+    rig.paint.lighting.canvas_weave = 0.;
+    rig.paint.neural_gloss = true;
+    let mut sheet = vec![0; 384 * 256 * 4];
+    let mut images = Vec::new();
+    for (row, axis) in [egui::Vec2::X, egui::Vec2::Y].into_iter().enumerate() {
+        let mut commands = vec![
+            Command::Initialize,
+            Command::Service(Brush::Round, BrushService::DipMetal(gpu::Metal::Gold, None)),
+            Command::AutoFlow(Brush::Round, true),
+        ];
+        for y in (20..112).step_by(10) {
+            for x in (20..112).step_by(6) {
+                let mut d = Dab::new(
+                    egui::pos2(x as f32, y as f32),
+                    16.,
+                    1.,
+                    Surface::Canvas,
+                    Brush::Round,
+                    0.,
+                );
+                d.set_stroke_direction(axis);
+                commands.push(Command::Dab(d));
+            }
+        }
+        let wet = rig.canvas(&commands);
+        rig.canvas(&[Command::Snapshot]);
+        let contact = |x, y| gpu::BrushContact {
+            point: egui::pos2(x, y),
+            radius: 15.,
+            pressure: 1.,
+            angle: 0.,
+        };
+        rig.canvas(&[Command::Dab(Dab::swept_contact_dims(
+            contact(64., 16.),
+            contact(64., 112.),
+            Brush::Flat,
+            Surface::Canvas,
+            false,
+            dims,
+        ))]);
+        assert!(rig.canvas(&[Command::Undo]) == wet);
+        let dry = rig.canvas(&[Command::DryCanvas]);
+        assert!(wet.iter().zip(&dry).all(|(a, b)| a.abs_diff(*b) <= 2));
+        for (col, yaw) in [-15., 0., 15.].into_iter().enumerate() {
+            let rgba = rig
+                .paint
+                .readback_tilt_view(
+                    &rig.device,
+                    &rig.queue,
+                    dims.canvas_bounds(),
+                    egui::vec2(yaw, 0.),
+                    false,
+                )
+                .unwrap();
+            for (y, strip) in rgba.chunks_exact(512).enumerate() {
+                let j = ((row * 128 + y) * 384 + col * 128) * 4;
+                sheet[j..j + 512].copy_from_slice(strip);
+            }
+            images.push(rgba);
+        }
+    }
+    gpu::write_png_sized(
+        std::path::Path::new("target/metal-flakes.png"),
+        &sheet,
+        gpu::CanvasDims::new(384, 256),
+        true,
+    )
+    .unwrap();
+    let changes = images[1]
+        .iter()
+        .zip(&images[4])
+        .filter(|(a, b)| a.abs_diff(**b) > 10)
+        .count();
+    assert!(changes > 500, "{changes} channels changed with orientation");
+    assert!(images[0] != images[2]);
+}
+
+#[test]
+fn dx12_metal_crossed_strokes() {
+    let mut rig = Rig::new();
+    let dims = gpu::CanvasDims::new(384, 320);
+    rig.paint.resize_canvas(dims);
+    rig.paint.lighting.enabled = true;
+    rig.paint.lighting.impasto_depth = 0.35;
+    rig.paint.lighting.canvas_weave = 0.1;
+    rig.paint.neural_gloss = true;
+    let mut commands = vec![
+        Command::Initialize,
+        Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), [0.12, 0.78]),
+        Command::AutoFlow(Brush::Round, true),
+    ];
+    for y in (0..356).step_by(42) {
+        for x in (0..424).step_by(36) {
+            commands.push(Command::Dab(Dab::new(
+                egui::pos2(x as f32, y as f32),
+                65.,
+                1.,
+                Surface::Canvas,
+                Brush::Round,
+                0.,
+            )));
+        }
+    }
+    commands.push(Command::DryCanvas);
+    for (metal, vertical) in [(gpu::Metal::Gold, false), (gpu::Metal::Silver, true)] {
+        commands.extend([
+            Command::AutoFlow(Brush::Flat, false),
+            Command::Service(Brush::Flat, BrushService::Wipe(0.)),
+            Command::Service(Brush::Flat, BrushService::DipMetal(metal, None)),
+            Command::AutoFlow(Brush::Flat, true),
+        ]);
+        for i in 0..3 {
+            let contact = |t: f32| gpu::BrushContact {
+                point: if vertical {
+                    egui::pos2(129. + i as f32 * 65. - t * 28., 27. + t * 266.)
+                } else {
+                    egui::pos2(32. + t * 320., 108. + i as f32 * 66. - t * 28.)
+                },
+                angle: if vertical { 0.1 } else { 1.48 },
+                radius: 26.,
+                pressure: 0.95,
+            };
+            for j in 0..12 {
+                commands.push(Command::Dab(Dab::swept_contact_dims(
+                    contact(j as f32 / 12.),
+                    contact((j + 1) as f32 / 12.),
+                    Brush::Flat,
+                    Surface::Canvas,
+                    false,
+                    dims,
+                )));
+            }
+        }
+        commands.push(Command::DryCanvas);
+    }
+    let dry = rig.canvas(&commands);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cross.pigment");
+    recording::save_live_project(
+        &rig.device,
+        &rig.queue,
+        &rig.paint,
+        &Recording::default(),
+        &path,
+    )
+    .unwrap();
+    let (_, paint) = project::read_project(&path).unwrap();
+    assert!(rig.canvas(&[Command::Initialize, Command::LoadProject(paint)]) == dry);
+    let settings = gif_export::Settings::new(
+        &rig.paint,
+        gif_export::Options {
+            motion: gif_export::Motion::Orbit,
+            orbit_radius: 14.,
+            ..Default::default()
+        },
+    );
+    let mut encoder = rig.device.create_command_encoder(&Default::default());
+    let frames = rig
+        .paint
+        .readback_gif_frames(&rig.device, &rig.queue, &mut encoder, &settings);
+    rig.queue.submit([encoder.finish()]);
+    let rx = gif_export::save_async("target/Brushed metals.gif".into(), settings, frames);
+    let _ = rig.device.poll(wgpu::Maintain::Wait);
+    rx.recv().unwrap().unwrap();
+}

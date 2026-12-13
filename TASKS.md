@@ -425,3 +425,8 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Load and mix gold and silver through normal brush services, Flat lanes, custom jars, Auto Flow and recordings. Resolve the visible metallic finish on drying.
 - DX12 metal preview, transport and ordinary sheen tests passed. The 120 Hz benchmark measured 4.26 ms p95. Manual Windows UI, pen and display scaling checks remain pending.
+
+## Metallic flakes phase 3
+
+- [x] Add stable procedural microfacets aligned with brush travel, retaining independent wet and dry directions in the unused half-word after spectral band 31.
+- Four DX12 metallic tests passed including orientation, undo, drying, native reload and crossed-stroke GIF export. Hands-on pen and display scaling checks remain pending.

@@ -443,6 +443,9 @@ impl Stroke {
                     angle,
                     commands,
                 );
+                if let Some(Command::Dab(dab)) = commands.last_mut() {
+                    dab.set_stroke_direction(delta);
+                }
                 self.pressure_at_dab = pressure;
                 next += spacing;
             }

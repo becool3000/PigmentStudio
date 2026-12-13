@@ -558,6 +558,24 @@ fn composite_linear_color(wet: Pigments, at: u32, is_canvas: bool) -> vec3<f32> 
     return xyz_to_linear_rgb(xyz);
 }
 
+// The unused 32nd spectral half-word stores wet and cured axial directions.
+// 255 means unoriented (including legacy white padding). Opposite strokes agree.
+fn flake_angle(axis: vec2<f32>) -> u32 {
+    let turns = fract(atan2(axis.y, axis.x) / 3.14159265);
+    return min(254u,u32(turns * 255.0));
+}
+
+fn visible_axis(word: u32, wet: Pigments, dry: Pigments) -> u32 {
+    let top = (word >> 16u) & 255u;
+    let ground = word >> 24u;
+    if (dry.material.z >= 0.0) { return top; }
+    if (amount(wet) <= 0.000001) { return ground; }
+    let cover = finish_coverage(wet);
+    let m = metal_fraction(wet);
+    let d = visible_metals(zero(),dry);
+    return select(ground,top,cover*(m.x+m.y) > (1.0-cover)*(d.x+d.y));
+}
+
 @compute @workgroup_size(8, 8)
 fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
     if (any(id.xy >= dab.bounds.zw)) { return; }
@@ -568,11 +586,13 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
     if (dab.mode.x == 0u) {
         let base = base_pickup_rate();
         let tuned = tuned_pickup_rate(base);
+        var contact = 0.0;
         if (dab.sweep.z > 0.0) {
             let transfer = swept_transfer(pixel, base, tuned);
             let weights = transfer.xyz;
             let w = dot(weights, vec3<f32>(1.0));
             if (w <= 0.0) { return; }
+            contact = w;
             let transferred = add(scale(state.transfer[0], weights.x), scale(state.transfer[1], weights.y));
             let deposited = add(transferred, scale(state.transfer[2], weights.z));
             paint = add(scale(paint, max(0.0, 1.0 - transfer.w * w)), deposited);
@@ -580,7 +600,23 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             let footprint = tip(pixel);
             let w = footprint.x;
             if (w <= 0.0) { return; }
+            contact = w;
             paint = add(scale(paint, 1.0 - pickup_rate(tuned, w)), scale(state.transfer[u32(footprint.y)], w));
+        }
+        if (pixel.y < ch() && pixel.x < cw() && contact > 0.015 && paint.material.z + paint.material.w > 0.000001) {
+            var axis = 255u;
+            if (dot(dab.sweep.xy,dab.sweep.xy) > 0.000001) {
+                axis = flake_angle(dab.sweep.xy);
+            } else if (dab.tubes.w > 0u) {
+                axis = min(254u,dab.tubes.w-1u);
+            } else if (dab.mode.z != 0u) {
+                axis = flake_angle(vec2<f32>(-dab.axis.y,dab.axis.x));
+            }
+            let cat = cindex(pixel);
+            let old = dry_substrate[cat].r3.w;
+            if (axis != 255u || amount(canvas[at]) < 0.000001) {
+                dry_substrate[cat].r3.w = (old & 0xff00ffffu) | (axis << 16u);
+            }
         }
         canvas[at] = paint;
     } else if (dab.mode.x == 2u) {
@@ -673,6 +709,8 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
                         new_words[w] = pack2x16unorm(r_new2);
                     }
                     let cat = cindex(pixel);
+                    let axis = visible_axis(sub.r3.w,wet,dry_canvas[cat]);
+                    new_words[15] = (new_words[15] & 0xffffu) | 0x00ff0000u | (axis << 24u);
                     dry_substrate[cat] = DrySubstrate(
                         vec4<u32>(new_words[0], new_words[1], new_words[2], new_words[3]),
                         vec4<u32>(new_words[4], new_words[5], new_words[6], new_words[7]),
@@ -990,6 +1028,21 @@ fn metal_chip(p: Pigments, base: vec3<f32>) -> vec3<f32> {
     return mix(base, lit * 0.78, f);
 }
 
+// Deterministic microsurface sample in paint coordinates. Narrow longitudinal
+// slopes and wider transverse slopes give a brushed, directional reflection.
+fn flake_sample(pixel: vec2<u32>, axis: u32, n: vec3<f32>) -> vec4<f32> {
+    var h = pixel.x + 65537u * pixel.y + 0x9e3779b9u;
+    h = (h ^ (h >> 16u)) * 0x7feb352du;
+    h = (h ^ (h >> 15u)) * 0x846ca68bu;
+    h = h ^ (h >> 16u);
+    let r = vec3<f32>(vec3<u32>(h,h >> 10u,h >> 20u) & vec3<u32>(1023u)) / 1023.0;
+    let angle = select((f32(axis)+0.5)/255.0, r.z, axis==255u)*3.14159265;
+    let tangent = vec2<f32>(cos(angle),sin(angle));
+    let slope = (r.xy-0.5)*vec2<f32>(0.065,0.36);
+    let offset = tangent*slope.x + vec2<f32>(-tangent.y,tangent.x)*slope.y;
+    return vec4<f32>(normalize(n+vec3<f32>(offset,0.0)),r.z);
+}
+
 fn studio_environment(ray: vec3<f32>, roughness: f32) -> vec3<f32> {
     let uv = vec2<f32>(atan2(ray.x, ray.z) / 6.2831853 + 0.5,
         acos(clamp(ray.y, -1.0, 1.0)) / 3.14159265);
@@ -1148,7 +1201,20 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                     radiance * mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight)
                     + direct_metal * mix(metal_fresnel(1u,vh),metal_fresnel(2u,vh),weight) * vec3<f32>(1.0,0.98,0.95));
                 let peak = max(reflected.r, max(reflected.g, reflected.b));
-                sheen = mix(sheen, coverage * reflected / (1.0 + peak), fraction);
+                var metallic = reflected / (1.0 + peak);
+                if (dab.tubes.w == 0u) {
+                    let axis = visible_axis(dry_substrate[cat].r3.w,wet_paint,dry_paint);
+                    let flake = flake_sample(pixel,axis,reflection_N);
+                    let ray = reflect(-V,flake.xyz);
+                    let world = vec3<f32>(dot(ray,camera_right),dot(ray,camera_down),dot(ray,center_V));
+                    let grain = clamp(roughness*0.55,0.12,0.45);
+                    let light = studio_environment(world,grain) + vec3<f32>(oil_specular(flake.xyz,L,V,H,grain,1.0));
+                    let tint = mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight);
+                    let sparkle = light * tint * sheen_scale;
+                    let response = sparkle / (1.0 + max(sparkle.r,max(sparkle.g,sparkle.b)));
+                    metallic = mix(metallic,response,(0.20+0.45*flake.w)*(1.0-roughness));
+                }
+                sheen = mix(sheen, coverage * metallic, fraction);
                 diffuse_factor *= 1.0 - coverage * fraction;
             }
             if ((dab.mode.w & 32u) != 0u) {
