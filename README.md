@@ -22,12 +22,23 @@ The two light modes keep room reflections fixed. The controls in the export dial
 
 Use **File → Export Assets** for height and normal maps, game engine texture sets, or custom jar palettes. Studio suggests export filenames based on the saved project name.
 
-- **20-Pigment Atelier Rack & Custom Jars:** Tap a jar tile in the two-column Atelier Rack to load a brush, mix directly on the palette, and use **Fill Jar** to save palette or canvas mixtures into up to 64 custom jars.
+- **Atelier Rack & Custom Jars:** Tap a jar tile in the Atelier Rack to load a brush, mix directly on the palette, and use **Fill Jar** to save palette or canvas mixtures into up to 64 custom jars.
 - **All 6 Swept Brushes at 280–450 FPS in 4K UHD:** Paint with **Round, Flat, Filbert, Fan, Palette Knife, and Soft Mop** (up to `300 px` diameter), plus **Ink Pen** and **Charcoal** on the Sketch layer. Resize on the fly with `[` and `]` and a live zoom-scaled cursor ring.
 - **Jackson Pollock Splatter / Sling & GPU Gravity:** Whip ballistic splatters with 5 one-click presets (*Pollock Whip*, *Fine Mist*, *Heavy Enamel*, *Dry Flick*, *Matrix Plow*) and toggle real-time mass-conserving **Gravity & Viscosity** drips.
 - **Custom Canvases up to 4K UHD (`128 × 128` to `4096 × 4096`):** Create a blank canvas via `File → New Painting…`, load the built-in **1024×1024** or **4K UHD Mixing Matrix (`3840 × 2160`)** under `File → Open Demo`, and monitor real-time performance with the **⚡ FPS** viewport HUD.
-- **3-Layer Stack & Exports:** Paint across **Reference → Sketch → Paint** layers, cure wet paint with **Dry Canvas (`Ctrl+D`)**, enable **Seamless Tiling (`T`)**, undo up to **64 steps (`Ctrl+Z`)**, save/load `.pigment` projects, and export **Color, Transparent, Height, and Normal** PNGs or `.gpl`/JSON palettes.
+- **3-Layer Stack & Exports:** Paint across **Reference → Sketch → Paint** layers, cure wet paint with **Dry Canvas (`Ctrl+D`)**, enable **Seamless Tiling (`T`)**, undo up to **64 steps (`Ctrl+Z`)**, save/load `.pigment` projects, and export **Color, Transparent, Albedo, Height, Normal, Roughness, and Specular** PNGs or `.gpl`/JSON palettes.
 - **Pinned Diagnostic Notes:** Use the Note tool (`N`) to pin spots and capture GPU pigment diagnostics (inspired by [Klad](https://github.com/klad-app/klad) and conversations with its creator, Quantum Whisker).
+
+## Built-in painting guidance
+
+From the folder containing the Windows executable, an artist or agent can discover the bundled portrait guide without a repository, separate skill install or GPU initialization.
+
+```powershell
+.\pigment-studio-ink.exe workflows list --json
+.\pigment-studio-ink.exe workflows describe portrait --json
+```
+
+Omit `--json` for readable instructions. These commands return guidance. Use the [painting and recording commands](docs/RECORDING_FORMAT.md) to apply strokes and capture progress. The [workflow roadmap](ROADMAP.md#bundled-painting-workflows) covers proposed automation and additional disciplines.
 
 ## Build from source
 

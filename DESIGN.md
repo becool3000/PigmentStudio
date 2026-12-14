@@ -39,6 +39,10 @@ The workbench uses charcoal panels, bronze framing and teal active states. Pigme
 - **Layer Stratification:** `Dry Canvas` (`Ctrl+D`) locks wet paint into `dry_canvas` and 16-bit packed `dry_substrate` for non-bleed glazing.
 - **Fluid Ink & Gravity:** Ink pools under dwell time (`pressure > 0.56`), and GPU Gravity runs mass-conserving directional flow across wet paint.
 
+## Painting workflows
+
+The executable embeds the [workflow registry](src/workflows.rs). The current portrait guide groups actions, tools and review questions into three checkpoints. The [CLI](docs/RECORDING_FORMAT.md#traditional-painting-workflows) exposes this guidance in readable and JSON forms. A checkpoint in this guide is a point for visual review. Saving a project or recording requires a separate operation.
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) for completed milestones and remaining hardware tablet checks.

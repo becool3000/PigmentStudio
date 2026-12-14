@@ -12,7 +12,7 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 | Accepted | Three-lane bristle simulation for the flat brush. | Captures realistic multi-color streaking and edge orientation without full physical hair simulation. |
 | Accepted | Use live GPU reservoir meters for Flat and switch off shared Auto Flow when editing one lane. | The rack shows each lane's actual paint color and amount, and manual split loads keep their separate colors while painting. |
 | Accepted | Mailbox presentation mode for `wgpu` surface. | Delivers the latest completed frame without building a FIFO display queue when pen events arrive faster than monitor refresh. |
-| Accepted | 8-level session snapshot ring buffer for Undo. | Restores both GPU atlas state and CPU session state (swatches, brush rinse state) within bounded memory. |
+| Superseded by desktop undo storage, phase 2 | 8-level session snapshot ring buffer for Undo. | Restores both GPU atlas state and CPU session state (swatches, brush rinse state) within bounded memory. |
 | Accepted | Name the local drying snapshot and confirm drying at the canvas edge. | Artists can see when the underlayer is ready for glazing and identify the drying step before undoing it. |
 | Accepted | Dynamic ink pooling and dripping simulation via compute dispatch. | Dwells at high pressure trigger fluid gravity flow down the canvas until drying conditions are met. |
 | Accepted for prototype | Use `egui` for workbench chrome and docking. | Lightweight, immediate-mode UI that integrates cleanly with `wgpu` and renders custom texture views directly. |
@@ -49,7 +49,7 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 | Accepted | Sweep Filbert's soft oval contact through turns. | Interpolate the three contact lanes across travel and angle. Modulate tip spread and bristle contact with pressure. New desktop strokes store `filbert_sweep` so earlier recordings retain their original footprint. |
 | Accepted | Sweep the Fan's spreading bristle tufts. | Interpolate the three paint lanes during turns. Light pressure separates the nine tufts, and firmer pressure makes them overlap. New desktop strokes store `fan_sweep` for backward-compatible replay. |
 | Deferred | 3D Studio Loft environment with camera pivot to furniture/cabinet. | Envisioned for a future major release; keeping current focus on 2D high-performance canvas/palette simulation while preserving physical atelier realism. |
-| Deferred | Session file persistence format (`.pigment`). | Direct PNG export satisfies v0.1 export needs; persistent session files will be designed after workflow feedback. |
+| Implemented | Native project persistence (`.pigment`). | Save editable paint state and the recording for later work. |
 
 ## Desktop undo reliability, phase 1
 The desktop undo stack is bounded to the GPU snapshots retained for its canvas dimensions. Older actions expire rather than invoking a full recording rebuild on the UI thread. New Canvas, resizing and project opening establish a new history boundary. Stroke-region storage and recording controls are deferred to phase 2 and later.
@@ -88,6 +88,10 @@ The standalone executable is the first discovery surface for external painting a
 Painting workflows are built-in guidance. Each checkpoint contains actions, Studio tools, and visual review questions. Readable and JSON output share one registry. The portrait workflow starts with a blank canvas and uses the reference for judgment throughout.
 
 Agent visual feedback reads the current display from the headless DX12 session. Native captures copy only their requested GPU texture region. The worker downsizes previews after one color readback. Palette inspection reads the sampled display RGB and wet pigment masses together in palette-local coordinates.
+
+## Distribution of official painting workflows
+
+Bundle official painting techniques with Studio. Artists and agents should be able to find the same guidance from a standalone installation without relying on a particular agent's skill directory. Extend the existing registry for future workbench and agent access. The [roadmap](ROADMAP.md#bundled-painting-workflows) describes proposed execution and export features.
 
 ## Agent paint transactions
 
