@@ -486,3 +486,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 ## Installing the painting skill
 
 - [x] Install the `/pigment` skill from the Help menu and with `skill install`, and refresh it after an update without touching edited files.
+
+## Moving a stroke (test)
+
+- [x] Drag one finished oil stroke with `Tools → Move Stroke (test)` and repaint the paint it touches. Other strokes keep the paint their brush carried unless **Remix everything after it** is on.
+- [x] Refuse when the recording does not repaint the same painting, and for ink, gravity and canvases above 2048 × 2048.
+- [ ] If the test is kept: save the brush states in the project, so strokes can still be moved after reopening a painting that was changed this way.
+- [ ] Check dragging with a pen and at 150% display scaling.
