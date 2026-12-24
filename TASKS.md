@@ -479,6 +479,6 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Try the whole update in the desktop window with a mouse, using trial builds and a local feed. The button, dialog, tampered download, retry, Cancel, Save, restart with the saved painting, older-paintings warning, rollback and offline start all worked.
 - The 120 Hz release benchmark measured 1.97 ms p95 (1199/1200 frames) on the RX 5700 XT.
 - `scripts/release.ps1` built, packaged and signed a practice 0.5.1 with a throwaway key. Uploading a draft has not been tried.
-- [ ] Finish the Studio test suite. 86 of 124 tests passed and the run was stopped before the other 38. `dx12_serve_texture_set_op_matches_the_profile_and_reports_errors` failed once while three test processes were exhausting memory and has not been rerun. The updater does not touch that code. Run one process per test, because memory grows with every test in a process.
+- All 124 Studio tests passed on the RX 5700 XT, counting reruns. Two failed while several test processes were exhausting memory and passed on their own. Run one process per test, because memory grows with every test in a process.
 - [ ] Check the button and dialog with a pen and at 150% display scaling.
 - [ ] The user creates the main and spare update keys before the next release.
