@@ -24,7 +24,7 @@ use std::{
 const TILE: u32 = 16;
 const STATES_PER_BUFFER: usize = 256;
 /// Canvas pixels repainted per frame, so the window stays responsive.
-const PIXELS_PER_STEP: u64 = 8_000_000;
+const PIXELS_PER_STEP: u64 = 4_000_000;
 /// A second canvas needs about 208 bytes of graphics memory for every pixel.
 const LARGEST_CANVAS: u64 = 2048 * 2048;
 /// Every eighth row is compared to see if the recording repaints the painting.
