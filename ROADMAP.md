@@ -4,7 +4,7 @@
 
 ## Bundled painting workflows
 
-**Available today.** Studio ships a traditional portrait guide with three checkpoints. Agents can [discover it from the executable](docs/RECORDING_FORMAT.md#traditional-painting-workflows) in text or JSON. The agent chooses strokes, runs tools and reviews the results. Listing or describing a workflow does not change the canvas.
+**Available today.** Studio ships a [painting guide](docs/PAINTING_GUIDE.md), an any-subject workflow, a layered portrait workflow and a traditional portrait guide with three checkpoints. Agents can [discover it from the executable](docs/RECORDING_FORMAT.md#traditional-painting-workflows) in text or JSON. The agent chooses strokes, runs tools and reviews the results. Listing or describing a workflow does not change the canvas.
 
 **Product direction.** Ship the official techniques inside Studio so artists and agents can find them on a standalone installation. Use one registry for the workbench and agent interfaces. Keep the technique available across agent providers and version it with the Studio tools it uses.
 

@@ -1,8 +1,8 @@
 use crate::gpu::{self, CanvasDims, Command, ExportKind, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
     compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
-    render_modes_on_gpu, save_live_project, BrushKind, RecordedEvent, Recording, ServiceAction,
-    StrokeEdit, SurfaceKind,
+    render_modes_on_gpu, save_live_project, BrushKind, LightingConfig, RecordedEvent, Recording,
+    ServiceAction, StrokeEdit, SurfaceKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -192,6 +192,10 @@ pub enum ServeRequest {
         alpha: bool,
         #[serde(default)]
         smooth_height: bool,
+    },
+    SetLighting {
+        /// `null` returns to the flat view without studio lighting.
+        lighting: Option<LightingConfig>,
     },
     SetCanvasSize {
         width: u32,
@@ -1041,6 +1045,19 @@ impl ServeSession {
                     &options,
                 )
             }
+            ServeRequest::SetLighting { lighting } => {
+                self.recording.lighting = lighting;
+                crate::recording::apply_recording_lighting(
+                    &mut self.paint,
+                    self.recording.lighting.as_ref(),
+                );
+                let redraw = gpu::Dab::operation(self.paint.dims.canvas_bounds(), 1);
+                self.submit(&[Command::Dab(redraw)]);
+                Ok(serde_json::json!({
+                    "lighting": self.recording.lighting,
+                    "revision": self.revision,
+                }))
+            }
             ServeRequest::SetCanvasSize { width, height } => {
                 let dims = gpu::CanvasDims::new(width, height);
                 self.recording.canvas_width = Some(dims.width);
@@ -1063,14 +1080,11 @@ pub(crate) fn batch_fingerprint(
 ) -> Result<u64, String> {
     if id.is_empty() || id.len() > 96 || name.trim().is_empty() || name.len() > 128 {
         return Err(
-            "Batch requires an ID of 1Ã¢â‚¬â€œ96 bytes and a nonblank name of up to 128 bytes."
-                .into(),
+            "Batch requires an ID of 1 to 96 bytes and a nonblank name of up to 128 bytes.".into(),
         );
     }
     if events.is_empty() || events.len() > MAX_BATCH_EVENTS {
-        return Err(format!(
-            "Batch requires 1Ã¢â‚¬â€œ{MAX_BATCH_EVENTS} events."
-        ));
+        return Err(format!("Batch requires 1 to {MAX_BATCH_EVENTS} events."));
     }
     let mut hasher = DefaultHasher::new();
     name.hash(&mut hasher);
@@ -1160,14 +1174,10 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                 return Err("Paint batches support oil strokes only.".into());
             }
             if samples.is_empty() || samples.len() > MAX_BATCH_SAMPLES {
-                return Err(format!(
-                    "Stroke requires 1Ã¢â‚¬â€œ{MAX_BATCH_SAMPLES} samples."
-                ));
+                return Err(format!("Stroke requires 1 to {MAX_BATCH_SAMPLES} samples."));
             }
             if !(1.0..=512.0).contains(diameter) || !angle_deg.is_finite() {
-                return Err(
-                    "Stroke diameter must be 1Ã¢â‚¬â€œ512 px and angle must be finite.".into(),
-                );
+                return Err("Stroke diameter must be 1 to 512 px and angle must be finite.".into());
             }
             let [_, _, width, height] = bounds(*surface);
             if samples.iter().any(|s| {
@@ -1176,7 +1186,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
                     || !(0.0..=1.0).contains(&s.pressure)
                     || s.angle_deg.is_some_and(|angle| !angle.is_finite())
             }) {
-                return Err("Stroke samples must lie inside the surface and have a pressure of 0Ã¢â‚¬â€œ1 and finite angles.".into());
+                return Err("Stroke samples must lie inside the surface and have a pressure of 0 to 1 and finite angles.".into());
             }
             let mut length = 0.0;
             for pair in samples.windows(2) {
@@ -1205,7 +1215,7 @@ fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize
         }
         RecordedEvent::SetMix { recipe, .. } if valid_recipe(recipe) => {}
         RecordedEvent::SetMix { .. } => {
-            return Err("Mixture requires nonnegative pigment ratios of 0Ã¢â‚¬â€œ1 with at least one positive ratio.".into());
+            return Err("Mixture requires nonnegative pigment ratios of 0 to 1 with at least one positive ratio.".into());
         }
         RecordedEvent::SaveSwatch {
             slot,

@@ -134,3 +134,11 @@ Drying stores the visible finish separately from the accumulated dry paint total
 The user approved fixing the agent protocol before writing a painting skill. Recordings treat a missing contact flag as the original footprint, which keeps older files pixel-faithful but gave agents the old brushes whenever they left the flag out. Studio now fills in the flag when it reads new events from an agent and saves it with the stroke. Recording replay is unchanged, and an explicit `false` still selects the original footprint.
 
 `apply` compiles every event before it commits any of them, matching paint batches. Unknown request and sample fields are errors for agents. Recording files stay tolerant of unknown sample fields. Serve responses report each stroke's brush load and extent. The load copies run on the GPU between strokes and are read back once per request.
+
+## The painting skill stays thin
+
+The user approved a `/pigment` skill for agents. Technique lives in the executable, in `docs/PAINTING_GUIDE.md` and the workflow registry, so any agent gets the same guidance that matches the installed version. The skill holds only what depends on the agent: finding Studio, keeping a session open, looking at captures and reporting to the user. A test parses every request in the guide with the current protocol.
+
+The session helper is Python, not a new Studio transport. Agents run one shell command at a time and Studio is slow to start, so something has to own the `--serve` process between commands. It listens on loopback with a random key per session, saves a backup recording on stop and closes after two idle hours.
+
+`mix` searches with the CPU version of the optics Studio paints with, so its predicted color matches an opaque stroke in the flat view.

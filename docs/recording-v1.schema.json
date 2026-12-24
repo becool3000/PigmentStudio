@@ -164,6 +164,25 @@
             "kind": { "const": "wipe" },
             "fraction": { "type": "number", "minimum": 0, "maximum": 1 }
           }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "metal"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "dip_metal" },
+            "metal": { "enum": ["gold", "silver", "pearl_gold", "interference_violet", "peacock_teal"] },
+            "lane": { "enum": ["left", "middle", "right"], "description": "Dip just this flat-brush lane. Omit to dip the whole brush." }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "lane"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "clean_lane" },
+            "lane": { "enum": ["left", "middle", "right"] }
+          }
         }
       ]
     },

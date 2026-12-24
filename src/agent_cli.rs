@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 
 use crate::{
     cabinet::{PigmentGroup, PIGMENTS},
+    color_mix,
     gpu::ExportKind,
     recording,
     workflows::WORKFLOWS,
@@ -15,6 +16,8 @@ Run without arguments to open the desktop workbench.
 
 Agent and painting commands
   --help, -h                         Show this help without starting Direct3D.
+  guide                               Print the painting guide for agents.
+  mix <#rrggbb>...                    Find pigment recipes for screen colors.
   capabilities --json                 Print tool examples, pigments, and recording schema.
   workflows list [--json]             List built-in painting workflows.
   workflows describe <id> [--json]    Show a workflow and its review checkpoints.
@@ -40,10 +43,12 @@ Agent and painting commands
 Start here
   pigment-studio-ink.exe example stroke --out first-stroke
 
-No repository is required. For an interactive headless session, start --serve,
+No repository is required. To paint any subject, read the output of guide. For an interactive headless session, start --serve,
 send one JSON object per line, and read one response per line. See
 capabilities --json for a complete mix-and-stroke request and render request.
 "#;
+
+const GUIDE: &str = include_str!("../docs/PAINTING_GUIDE.md");
 
 const EXAMPLE: &str = r#"{
   "format": "pigment-studio-recording-v3",
@@ -81,7 +86,18 @@ const EXAMPLE: &str = r#"{
 pub fn handles(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some("--help" | "-h" | "help" | "capabilities" | "example" | "workflows" | "live" | "open")
+        Some(
+            "--help"
+                | "-h"
+                | "help"
+                | "capabilities"
+                | "example"
+                | "guide"
+                | "live"
+                | "mix"
+                | "open"
+                | "workflows"
+        )
     )
 }
 
@@ -93,6 +109,25 @@ pub fn run(args: &[String]) -> ExitCode {
         .as_slice()
     {
         ["--help" | "-h" | "help"] => print!("{HELP}"),
+        ["guide"] => print!("{GUIDE}"),
+        ["mix", colors @ ..] if !colors.is_empty() => {
+            match colors
+                .iter()
+                .map(|text| color_mix::parse_hex(text))
+                .collect()
+            {
+                Ok(targets) => {
+                    let targets: Vec<_> = targets;
+                    for target in targets {
+                        println!("{}", color_mix::report(target));
+                    }
+                }
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         ["capabilities", "--json"] => println!("{}", capabilities()),
         ["open", path] => {
             if let Err(err) = crate::open_file(Path::new(path)) {
@@ -124,6 +159,8 @@ pub fn run(args: &[String]) -> ExitCode {
         [command, ..] => {
             let usage = match *command {
                 "capabilities" => "capabilities --json",
+                "guide" => "guide",
+                "mix" => "mix <#rrggbb>...",
                 "example" => "example stroke --out <new-folder>",
                 "workflows" => "workflows list [--json] | workflows describe <id> [--json]",
                 "live" => "live --session <address/token>",
@@ -263,11 +300,21 @@ fn capabilities() -> Value {
             }
         },
         "coordinate_system": "Canvas pixels, origin at upper left, x right, y down.",
-        "recipe_channels": [
-            "hansa_yellow", "phthalo_blue", "quinacridone_magenta", "titanium_white",
-            "ultramarine_blue", "burnt_sienna", "cadmium_red", "bone_black"
-        ],
+        "guide": {
+            "arguments": ["guide"],
+            "contents": "Painting loop, brushes, loads, layering, blending, glazing, light, metals and common fixes. Read this before painting."
+        },
+        "mix": {
+            "arguments": ["mix", "#c89878", "#3a4a60"],
+            "output": "One JSON line per color with the closest recipe, its painted color and a perceptual difference. About 2 is just noticeable."
+        },
+        "recipe_channels": color_mix::CHANNELS,
         "pigments": pigments,
+        "metals": {
+            "names": ["gold", "silver", "pearl_gold", "interference_violet", "peacock_teal"],
+            "example": {"type":"service","brush":"filbert","action":{"kind":"dip_metal","metal":"gold"}},
+            "behavior": "Dips add to the current load, so wipe the brush first. pearl_gold, interference_violet and peacock_teal are transparent mica. They need studio light and show best over dry black."
+        },
         "material_controls": {
             "events": ["set_mix", "service (load/dip only)"],
             "field": "material",
@@ -295,7 +342,9 @@ fn capabilities() -> Value {
                 "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
                 "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
-                "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size"
+                "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size", "set_lighting",
+                "workflow_start", "workflow_resume", "workflow_status", "workflow_frame",
+                "workflow_checkpoint", "workflow_finish"
             ],
             "strokes": {
                 "brush_model": "New apply and apply_batch strokes use the desktop brush contact model. The matching flag (round_pressure, bristle_sweep, filbert_sweep, fan_sweep, knife_sweep or mop_sweep) is set and saved in the recording. Send it as false for the original footprint. load_recording never adds flags.",
@@ -306,7 +355,7 @@ fn capabilities() -> Value {
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
                 "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",
-                "limits": "64 events, 2048 stroke samples, and 1023 paint commands per batch. Only the latest retained batch can be undone.",
+                "limits": "64 events, 2048 stroke samples, and 1023 paint commands per batch. Oil strokes only: use apply for charcoal, ink and splatter. Only the latest retained batch can be undone.",
                 "example_requests": [
                     {"op": "ping"},
                     {"op": "apply_batch", "id": "first-pass", "name": "First pass", "expected_revision": 0, "events": example["events"]},
@@ -322,6 +371,10 @@ fn capabilities() -> Value {
                     {"op": "capture", "surface": "palette", "out": "palette.png"},
                     {"op": "inspect_palette", "x": 100, "y": 80}
                 ]
+            },
+            "set_lighting": {
+                "example": {"op":"set_lighting","lighting":{"enabled":true,"impasto_depth":1.0,"canvas_weave":0.3,"specular_sheen":0.6,"light_angle_deg":135,"light_elevation_deg":45,"neural_gloss":true}},
+                "description": "Turn on studio light for captures and renders. Send lighting as null for the flat view. Paint and revision stay the same, and the recording keeps the setting."
             },
             "tilt_sweep": {
                 "example": {"op":"tilt_sweep","out_dir":"tilt-views","angles_deg":[[-45,0],[0,0],[45,0]],"max_edge":512},
@@ -372,6 +425,34 @@ mod tests {
             .unwrap()
         {
             serde_json::from_value::<crate::serve::ServeRequest>(request.clone()).unwrap();
+        }
+        let lighting = &capabilities["serve"]["set_lighting"]["example"];
+        serde_json::from_value::<crate::serve::ServeRequest>(lighting.clone()).unwrap();
+        for metal in capabilities["metals"]["names"].as_array().unwrap() {
+            serde_json::from_value::<crate::gpu::Metal>(metal.clone()).unwrap();
+        }
+    }
+
+    #[test]
+    fn painting_guide_examples_are_valid_requests() {
+        let mut examples = 0;
+        let mut in_json = false;
+        for line in GUIDE.lines() {
+            if line.starts_with("```") {
+                in_json = line == "```json";
+            } else if in_json {
+                serde_json::from_str::<crate::serve::ServeRequest>(line)
+                    .unwrap_or_else(|err| panic!("{err}: {line}"));
+                examples += 1;
+            }
+        }
+        assert!(examples > 10);
+        for workflow in GUIDE
+            .split("workflows describe ")
+            .skip(1)
+            .map(|rest| rest.split(['`', ' ']).next().unwrap())
+        {
+            assert!(WORKFLOWS.iter().any(|w| w.id == workflow), "{workflow}");
         }
     }
 }

@@ -41,7 +41,7 @@ The workbench uses charcoal panels, bronze framing and teal active states. Pigme
 
 ## Painting workflows
 
-The executable embeds the [workflow registry](src/workflows.rs). The current portrait guide groups actions, tools and review questions into three checkpoints. The [CLI](docs/RECORDING_FORMAT.md#traditional-painting-workflows) exposes this guidance in readable and JSON forms. A checkpoint in this guide is a point for visual review. Saving a project or recording requires a separate operation.
+The executable embeds the [workflow registry](src/workflows.rs). The [painting guide](docs/PAINTING_GUIDE.md) is embedded too and covers technique for any subject. The portrait guide groups actions, tools and review questions into three checkpoints. The [CLI](docs/RECORDING_FORMAT.md#traditional-painting-workflows) exposes this guidance in readable and JSON forms. A checkpoint in this guide is a point for visual review. Saving a project or recording requires a separate operation.
 
 ## Roadmap
 

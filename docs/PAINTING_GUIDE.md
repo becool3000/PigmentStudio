@@ -1,0 +1,124 @@
+# Painting with Pigment Studio
+
+For agents painting through `--serve`. Studio simulates oil paint: pigments mix optically, wet layers disturb each other, and brushes run out. Run `workflows describe any-subject` for the stages of a painting. Run `capabilities --json` for every field.
+
+## The loop
+
+1. Look at the reference or picture the subject. Name the focal point, the light direction and three to five values from dark to light.
+2. Get recipes with `mix "#c89878" "#3a4a60"`. Mix every color before you start.
+3. Paint one pass: a few related strokes in one `apply_batch`.
+4. Read `strokes` and `warnings` in the reply, then `capture` and look at the image.
+5. Keep the pass, or `undo_batch` and change one thing. Go from large shapes to small ones.
+
+Look after every pass. Compare a 256 px thumbnail first, then a native-size crop of the part you changed. Most weak paintings come from adding detail before the big shapes and values are right.
+
+## Set up
+
+```json
+{"op":"set_canvas_size","width":1024,"height":768}
+{"op":"ping"}
+```
+
+Size the canvas first, because resizing replays the painting. 768 to 1536 px per side suits most work. `ping` returns the `revision` that the next batch must send as `expected_revision`.
+
+```json
+{"op":"apply_batch","id":"sky-1","name":"Sky block-in","expected_revision":1,"events":[{"type":"set_mix","brush":"flat","recipe":[0,0.02,0,0.8,0.18,0,0,0]},{"type":"auto_flow","brush":"flat","enabled":true},{"type":"stroke","surface":"canvas","brush":"flat","diameter":120,"auto_follow":true,"samples":[{"x":0,"y":50,"pressure":1,"timestamp_ms":0},{"x":512,"y":50,"pressure":1,"timestamp_ms":120},{"x":1023,"y":50,"pressure":1,"timestamp_ms":240}]}]}
+{"op":"capture","out":"pass.png","max_edge":512}
+{"op":"undo_batch","id":"sky-1","expected_revision":2}
+```
+
+`apply_batch` takes up to 64 events and 2,048 samples, and every sample must be on the canvas. Only the latest retained batches can be undone. `apply` has no undo, but takes any number of events, lets strokes run off the edge, and is required for `charcoal`, `ink` and `splatter`. Give strokes a `group` so you can find them later. Generate events with a short script instead of typing coordinates.
+
+## Paint
+
+- **Recipe order:** Hansa yellow, phthalo blue, quinacridone magenta, titanium white, ultramarine, burnt sienna, cadmium red, bone black. Parts are relative.
+- **What you mix is what you get.** One firm pass covers what is under it, and the flat view shows the mixed color. Trust `mix`. It says so when a color is out of reach.
+- **The canvas is already white.** Leave it bare for the lightest lights, or lay white over darker, dry paint, where it covers well.
+- **Darks need black.** Equal ultramarine and burnt sienna make a mid grey. Tint bone black with a color for a rich dark.
+- **Brush load:** `set_mix` adds 25% of a full brush. That covers about 135,000 px² (stroke length × `diameter`) at full pressure. Send it again with `"clean":false` to load more. Turn on `auto_flow` after `set_mix` for backgrounds and long passes so the brush refills itself.
+- **Each brush holds its own paint.** `set_mix` loads only the brush it names. Load `round` before drawing with it, even if `flat` already has that color.
+- **Change color with a clean brush.** `set_mix` wipes the brush by default. A brush also picks up wet paint as it crosses it.
+
+## Wet or dry
+
+| You want | Do this |
+| --- | --- |
+| Clean light over dark, crisp edges, details | `dry_canvas` first |
+| Soft edges, turning form, skies, skin, fog | Paint side by side while wet, then blend |
+| A transparent glaze or shadow | `dry_canvas`, then `"transfer":{"pickup":0,"laydown":0.05}`. 0.02 tints, 0.1 is strong, 0.4 is nearly opaque |
+| Broken texture: grass, foam, hair, bark, cloth | `dry_canvas`, then Fan or Flat at pressure 0.3 |
+
+Light paint over wet dark paint turns grey. If a highlight looks dirty, undo, dry the canvas and repaint it. Drying is permanent: finish blending first.
+
+To soften one boundary, paint both sides while wet. Then wipe the Soft Mop and draw one stroke along the boundary, about as wide as the blur you want. Zigzagging lifts a visible patch.
+
+```json
+{"op":"apply","events":[{"type":"service","brush":"soft_mop","action":{"kind":"wipe","fraction":0}},{"type":"stroke","surface":"canvas","brush":"soft_mop","diameter":60,"samples":[{"x":100,"y":300,"pressure":0.6,"timestamp_ms":0},{"x":900,"y":300,"pressure":0.6,"timestamp_ms":200}]}]}
+{"op":"apply","events":[{"type":"dry_canvas"}]}
+```
+
+For a smooth gradient such as a sky, interpolate between recipes and lay wet Flat bands about 20 px apart, each twice as wide as the spacing. Then draw one mop stroke along each boundary, loading the mop with that boundary's color through `set_mix` first. A wiped mop leaves a pale patch where it starts, and a dirty one drags dark color into the light. One blending pass is enough.
+
+## Brushes
+
+`diameter` is the width at full pressure. Pressure 0.3 is about half as wide.
+
+| Brush | Use it for |
+| --- | --- |
+| `round` | Drawing, contours, details, soft-edged dabs. Taper with pressure |
+| `flat` | Backgrounds, planes, buildings, straight edges. Bristle lines at low pressure |
+| `filbert` | General modeling: faces, fruit, petals, clouds, leaves |
+| `fan` | Grass, foliage, fur, hair, foam. Separate lines at low pressure |
+| `palette_knife` | Crisp slabs: rocks, walls, highlights. Scrapes when empty |
+| `soft_mop` | Blending, used wiped |
+
+Set `"auto_follow":true` on Flat, Filbert, Fan and Knife so they turn with the stroke, or give samples an `angle_deg`. Follow the form: around a sphere, down a cheek, along a branch. Curves need a sample every 10 to 20 px. Vary size, length and direction, since identical strokes look mechanical: equal knife marks on a rock turn into bricks. For a tapered mark, ramp pressure from 0.05 up to 0.7 and back.
+
+`charcoal` strokes draw on a separate sketch layer and `clear_sketch` removes them, so plan the composition there. `ink` flows and pools. `splatter` throws drops from a loaded brush for spray, stars or snow.
+
+## Light, metal and mica
+
+The default view is flat, which is best for judging color. Turn on studio light to see brush relief, gloss and metal, and to finish.
+
+```json
+{"op":"set_lighting","lighting":{"enabled":true,"impasto_depth":1.0,"canvas_weave":0.3,"specular_sheen":0.6,"light_angle_deg":135,"light_elevation_deg":45,"neural_gloss":true}}
+{"op":"apply","events":[{"type":"service","brush":"filbert","action":{"kind":"wipe","fraction":0}},{"type":"service","brush":"filbert","action":{"kind":"dip_metal","metal":"gold"}}]}
+{"op":"tilt_sweep","out_dir":"tilt-1","angles_deg":[[-30,0],[30,0]],"max_edge":512}
+{"op":"set_lighting","lighting":null}
+```
+
+Lighting is saved with the painting and does not change the paint. It lifts the darks, so lower `specular_sheen` to about 0.35 for dark or low-key scenes. `dip_metal` takes `gold`, `silver`, `pearl_gold`, `interference_violet` or `peacock_teal`. The last three are mica: transparent, invisible in the flat view, and strongest over dry black. Straight on under the light above they read rose, blue and green. Their color shifts with the angle, so check with `tilt_sweep`.
+
+`"material"` on `set_mix` sets the finish, such as `"matte"` or `"high_gloss"`.
+
+## Subjects
+
+- **Landscape:** paint back to front. Distance is lighter, cooler and softer. Vary every green with yellow, sienna or red.
+- **Portrait and figure:** build it in one color first. Place the eye line, nose and mouth before any feature. Keep shadows as one connected shape. `workflows describe layered-portrait` has twelve reviewed stages.
+- **Still life:** light side, halftone, core shadow, reflected light, cast shadow. Put the sharpest edge and brightest highlight at the focal point.
+- **Animals:** silhouette and value masses first, fur along the body last, eyes sharpest.
+- **Water:** reflections go straight down, darker and softer than their source. Glints are short tapered horizontal strokes, thin and close at the horizon, longer and wider apart toward the viewer.
+- **Buildings:** find the horizon and vanishing points, then use Flat and Knife. Two or three wall values describe the planes.
+- **Night and glow:** dry the background, glaze the glow with single dabs from wide to narrow at laydown 0.03 to 0.12, then place the light source last.
+- **Abstract:** choose one dominant color, one accent and one kind of mark. Contrast texture, edge and scale.
+
+## Fix common problems
+
+| Problem | Fix |
+| --- | --- |
+| Muddy or grey color | Dry before layering. Mix fewer pigments |
+| Stroke fades or leaves gaps | The brush ran out: check `warnings`, use `auto_flow` |
+| White slivers between strokes | Space rows at 0.6 × `diameter` or closer |
+| Flat, weak image | Compare a thumbnail and widen the value range |
+| Looks computer-drawn | Vary strokes, lose some edges, leave some brushwork |
+| One mark is wrong | `strokes_at`, then `edit_stroke` or `delete_stroke`. These replay the painting |
+
+## Save
+
+```json
+{"op":"render","out":"painting.pigment"}
+{"op":"render","out":"painting.png"}
+{"op":"save_recording","path":"painting.json"}
+```
+
+The `.pigment` file opens in the Studio workbench with `open painting.pigment`. The recording replays the painting stroke by stroke. Paint is lost when the session closes, so save after each stage.

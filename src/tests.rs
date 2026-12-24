@@ -5109,6 +5109,46 @@ fn editing_a_stroke_brush_keeps_the_current_contact_model() {
 }
 
 #[test]
+fn dx12_serve_set_lighting_changes_only_the_view() {
+    use crate::serve::{ServeRequest, ServeSession};
+    use serde_json::json;
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = ServeSession::new().unwrap();
+    let mut call = |r| {
+        let reply = session.handle_request(serde_json::from_value::<ServeRequest>(r).unwrap());
+        assert!(reply.ok, "{:?}", reply.error);
+        reply.data.unwrap()
+    };
+    // Wider than the default canvas, so the whole surface has to redraw.
+    call(json!({"op": "set_canvas_size", "width": 1536, "height": 256}));
+    call(json!({"op": "apply", "events": [
+        {"type": "set_mix", "brush": "round", "recipe": [0, 0, 0, 0, 0, 0, 1, 0]},
+        {"type": "stroke", "surface": "canvas", "brush": "round", "diameter": 60,
+         "samples": [{"x": 1300, "y": 128, "pressure": 0.9}, {"x": 1450, "y": 128, "pressure": 0.9}]}
+    ]}));
+    let revision = call(json!({"op": "ping"}))["revision"].clone();
+    let mut view = |lighting: Option<serde_json::Value>| {
+        if let Some(lighting) = lighting {
+            let reply = call(json!({"op": "set_lighting", "lighting": lighting}));
+            assert_eq!(reply["revision"], revision);
+        }
+        let out = temp.path().join("view.png");
+        call(json!({"op": "capture", "out": out,
+            "region": {"x": 1280, "y": 64, "width": 192, "height": 128}}));
+        std::fs::read(&out).unwrap()
+    };
+    let flat = view(None);
+    let lit = view(Some(
+        json!({"enabled": true, "impasto_depth": 1.0, "canvas_weave": 0.3,
+        "specular_sheen": 0.6, "light_angle_deg": 135.0, "light_elevation_deg": 45.0,
+        "neural_gloss": true}),
+    ));
+    assert_ne!(flat, lit);
+    assert_eq!(flat, view(Some(serde_json::Value::Null)));
+}
+
+#[test]
 fn dx12_serve_apply_is_atomic_and_reports_strokes() {
     use crate::serve::{ServeRequest, ServeSession};
     use serde_json::json;

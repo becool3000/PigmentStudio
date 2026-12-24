@@ -453,4 +453,14 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Reject unknown request and sample fields. Report each stroke's extent and brush load, with warnings for an empty brush, running out of paint and strokes outside the surface.
 - All 119 tests passed on the RX 5700 XT, counting reruns. Two tests that failed while the GPU was short of memory passed when run alone. The Soft Mop curve test still read 48-byte pixels after the 64-byte `Pigments` change and passed once corrected. A headless release session confirmed the errors, stroke reports and warnings. Applying 32 strokes took a median 122 ms, against 190 ms in the December 14 build made with a different compiler.
 - Three 120 Hz release benchmark runs measured 8.86 to 12.19 ms p95, inside the 16.7 ms target. The December 14 build measured 7.88 and 9.05 ms in the same session. These builds used the GNU Rust toolchain because the MSVC linker was not found. Hands-on pen tablet and display scaling checks remain pending.
-- [ ] Next candidates: startup time, the canvas size limit for project readback, missing metal, mica and workflow discovery, sketch events in batches, and stroke reports for the live attachment.
+- [ ] Next candidates: startup time, the canvas size limit for project readback, sketch events in batches, and stroke reports for the live attachment.
+
+## Painting skill for agents
+
+- [x] Embed a [painting guide](docs/PAINTING_GUIDE.md) for any subject and print it with `guide`. Add an any-subject workflow with seven stages.
+- [x] Find pigment recipes for screen colors with `mix`, and say when a color is out of reach.
+- [x] Add `set_lighting` to the serve session. List metals, mica, lighting and workflow requests in `capabilities`, and add metal dips and lane cleaning to the recording schema.
+- [x] Add the `/pigment` skill with a helper that keeps one headless session open between shell commands.
+- A five-pass lighthouse scene was painted through the skill, and its lessons on blending, brush loads and glows went into the guide.
+- All 122 tests passed on the RX 5700 XT in small groups, because the full run exhausted system memory twice. The 120 Hz release benchmark measured 3.93 ms p95 (1161/1200 frames). Hands-on pen tablet and display scaling checks remain pending.
+- [ ] Next candidates: compare a painting with a reference image, and check the mica names. Under studio light at normal incidence, Pearl Gold reads rose and Interference Violet reads blue.

@@ -19,7 +19,101 @@ pub struct Checkpoint {
     pub review: &'static [&'static str],
 }
 
-pub const WORKFLOWS: &[Workflow] = &[LAYERED, Workflow {
+/// Stages that suit any subject. `docs/PAINTING_GUIDE.md` explains the techniques.
+const ANY_SUBJECT: Workflow = Workflow {
+    id: "any-subject",
+    title: "Any subject",
+    summary: "A flexible path from idea to finished painting for landscapes, still life, animals, buildings, abstracts and more. Skip or repeat stages to suit the subject.",
+    inputs: &[
+        "A subject, plus a reference image if there is one. Inspect the reference yourself and start from a blank canvas.",
+        "The painting guide: run the guide command for brushes, mixing, layering and session requests.",
+    ],
+    checkpoints: &[
+        Checkpoint {
+            id: "plan",
+            title: "Plan",
+            steps: &[
+                "Choose the canvas shape, the focal point, the light direction and the mood.",
+                "Name three to five values from dark to light and say which large shape gets each one.",
+                "Choose six to twelve colors and turn them into recipes with the mix command.",
+            ],
+            tools: &["set_canvas_size, mix"],
+            review: &["Can you describe the picture as fewer than seven large shapes?"],
+        },
+        Checkpoint {
+            id: "sketch",
+            title: "Sketch",
+            steps: &[
+                "Place the large shapes, horizon and focal point with light charcoal lines. Skip this for loose abstracts.",
+                "Move or redraw anything that sits dead center, touches an edge or lines up by accident.",
+            ],
+            tools: &["apply with charcoal strokes, clear_sketch, capture"],
+            review: &["Do the proportions and spacing hold up at thumbnail size?"],
+        },
+        Checkpoint {
+            id: "block-in",
+            title: "Block-in",
+            steps: &[
+                "Cover the canvas from back to front with large Flat and Filbert strokes. Use average colors and no detail.",
+                "Clear the sketch once its shapes are painted.",
+            ],
+            tools: &["set_mix, auto_flow, apply_batch, clear_sketch"],
+            review: &[
+                "Does the thumbnail already read as the subject?",
+                "Are the darkest and lightest areas where you planned them?",
+            ],
+        },
+        Checkpoint {
+            id: "form-and-edges",
+            title: "Form and edges",
+            steps: &[
+                "Divide each large shape into light, middle and shadow. Let strokes follow the form.",
+                "Blend turning edges and distant shapes while the paint is wet. Keep overlaps and the focal point crisp.",
+            ],
+            tools: &["Filbert, wiped Soft Mop along boundaries, capture region"],
+            review: &[
+                "Does every form turn away from the same light?",
+                "Are some edges soft and some sharp?",
+            ],
+        },
+        Checkpoint {
+            id: "layers-and-texture",
+            title: "Layers and texture",
+            steps: &[
+                "Dry the canvas. Glaze shadows and color shifts with a low laydown.",
+                "Add broken texture with a light Fan or Flat. Suggest repeated things such as leaves in clusters.",
+            ],
+            tools: &["dry_canvas, stroke transfer, Fan, splatter"],
+            review: &["Does the texture describe the surface without covering the block-in?"],
+        },
+        Checkpoint {
+            id: "details",
+            title: "Details and accents",
+            steps: &[
+                "Dry the canvas. Spend most of the small strokes at the focal point.",
+                "Add the darkest accents, then the brightest highlights with thick paint. Stop while they are still few.",
+            ],
+            tools: &["Round, palette_knife, capture region"],
+            review: &[
+                "Where does your eye land first in the thumbnail? Is it the focal point?",
+                "Which marks could you remove without losing anything?",
+            ],
+        },
+        Checkpoint {
+            id: "finish",
+            title: "Finish",
+            steps: &[
+                "Compare the thumbnail with the plan and correct the one or two largest differences.",
+                "Turn on studio light if relief, gloss or metal matter. Save the project, image and recording.",
+            ],
+            tools: &["set_lighting, render, save_recording"],
+            review: &["Does it match the subject, light and mood you set out to paint?"],
+        },
+    ],
+    outputs: &["Native .pigment project", "PNG", "Replayable recording JSON"],
+};
+
+pub const WORKFLOWS: &[Workflow] = &[ANY_SUBJECT, LAYERED, Workflow {
     id: "portrait",
     title: "Traditional portrait painting",
     summary: "Build the likeness in monochrome, establish color and form, then refine the details. Adapt brushwork, palette, and finish to the reference.",

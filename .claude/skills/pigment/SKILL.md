@@ -1,0 +1,41 @@
+---
+name: pigment
+description: Paint a picture in Pigment Studio, the physically based oil painting app. Use when asked to paint, sketch or illustrate something with Pigment or Pigment Studio, to copy or study a reference in oils, to continue or fix a .pigment painting, or for /pigment. Covers any subject, including landscapes, portraits, still life, animals, buildings and abstracts.
+---
+
+# Paint with Pigment Studio
+
+Studio carries its own painting guide, so this skill covers only how to run it. `S` below means `python <this skill's folder>/scripts/studio.py`.
+
+## Start
+
+1. Work in a new folder for the painting. Paths in requests resolve against the folder where you run `start`.
+2. Run `S cli guide` and read all of it. It has the request formats, brush behavior, wet and dry rules, and fixes.
+3. Run `S cli workflows describe any-subject` for the stages. For a portrait, run `S cli workflows describe layered-portrait` instead.
+4. Run `S start`. The first start can take a few minutes. If it prints `Still starting`, run it again.
+
+If Studio is not found, ask the user where it is and set `PIGMENT_STUDIO` to that path.
+
+To paint on a canvas the user already has open, ask them to click **Attach agent** and paste the live command. Pipe requests into that command instead of using `S send`. It accepts only `ping`, `apply_batch` and `capture`, and `capture` needs an absolute path.
+
+## Paint
+
+Write a short script for each pass that prints JSON requests, then send them:
+
+```
+python pass3.py > pass3.jsonl
+S send pass3.jsonl
+```
+
+End each pass with a `capture`, then open the image and look at it before you plan the next one. Sending stops at the first failed request.
+
+Get recipes with `S cli mix "#c89878" "#3a4a60"`. Never guess them.
+
+- Look at the reference yourself with your image tool. Studio cannot see it.
+- Judge the image, not the replies. A pass that ran without errors can still look wrong.
+- Expect 10 to 30 passes for a finished painting. After each one, name the biggest difference from the goal and fix that next.
+- Undo a bad pass instead of painting over it.
+
+## Finish
+
+Save the `.pigment` project, a PNG and the recording as the guide shows, then run `S stop`. Show the user the PNG, and tell them where the project is and that Studio can open it. Say plainly what you would still improve.

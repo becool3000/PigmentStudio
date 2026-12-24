@@ -6,6 +6,7 @@ mod benchmark;
 mod brush_compare;
 mod cabinet;
 mod codex_chat;
+mod color_mix;
 mod document;
 mod gif_export;
 mod gpu;

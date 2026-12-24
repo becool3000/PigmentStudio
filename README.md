@@ -31,14 +31,20 @@ Use **File → Export Assets** for height and normal maps, game engine texture s
 
 ## Built-in painting guidance
 
-From the folder containing the Windows executable, an artist or agent can discover the bundled portrait guide without a repository, separate skill install or GPU initialization.
+From the folder containing the Windows executable, an artist or agent can read the bundled painting guidance without a repository, separate skill install or GPU initialization.
 
 ```powershell
+.\pigment-studio-ink.exe guide
+.\pigment-studio-ink.exe mix "#c89878" "#3a4a60"
 .\pigment-studio-ink.exe workflows list --json
 .\pigment-studio-ink.exe workflows describe portrait --json
 ```
 
-Omit `--json` for readable instructions. These commands return guidance. Use the [painting and recording commands](docs/RECORDING_FORMAT.md) to apply strokes and capture progress. The [workflow roadmap](ROADMAP.md#bundled-painting-workflows) covers proposed automation and additional disciplines.
+`guide` covers brushes, layering, blending, light and common fixes for any subject. `mix` finds pigment recipes for screen colors. Omit `--json` for readable instructions. These commands return guidance. Use the [painting and recording commands](docs/RECORDING_FORMAT.md) to apply strokes and capture progress. The [workflow roadmap](ROADMAP.md#bundled-painting-workflows) covers proposed automation and additional disciplines.
+
+### The `/pigment` skill
+
+[`.claude/skills/pigment`](.claude/skills/pigment/SKILL.md) teaches Claude Code to paint with Studio. It is available automatically in this repository. To use it in every project, copy that folder to `~/.claude/skills/pigment` and set `PIGMENT_STUDIO` to the executable. The skill needs Python 3. Its [helper](.claude/skills/pigment/scripts/studio.py) keeps one headless session open between shell commands, because Studio can take a minute or more to start.
 
 ## Build from source
 

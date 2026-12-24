@@ -41,6 +41,15 @@ Open **Codex** in the toolbar, optionally add a reference, and send a paint requ
 
 This optional panel uses Python 3 on PATH and a signed-in Codex CLI with App Server support. Studio looks for the Windows npm installation or `codex.exe` on PATH. Set `PIGMENT_CODEX_EXE` before launching Studio or use **Choose Codex executable** to override it. Studio uses a temporary working folder and embeds the adapter script. Files sent to Codex include the selected reference, if any, and the canvas thumbnail for review.
 
+### Painting guide and color recipes
+
+```powershell
+pigment-studio-ink.exe guide
+pigment-studio-ink.exe mix "#c89878" "#3a4a60"
+```
+
+`guide` prints the [painting guide](PAINTING_GUIDE.md) embedded in the executable. `mix` prints one JSON line per color with the closest recipe for `set_mix`, the color it paints and a perceptual `difference`. A difference of about 2 is just noticeable. A `note` appears when the pigments cannot reach the target. The prediction is for an opaque layer in the flat view. Both commands work without Direct3D.
+
 ### Traditional painting workflows
 
 ```powershell
@@ -95,6 +104,7 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "capture", "surface": "palette", "out": "palette.png"}`
 * `{"op": "inspect_palette", "x": 100, "y": 80}`
 * `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true, "bit_depth": 16}`
+* `{"op": "set_lighting", "lighting": {"enabled": true, "impasto_depth": 1.0, "canvas_weave": 0.3, "specular_sheen": 0.6, "light_angle_deg": 135, "light_elevation_deg": 45, "neural_gloss": true}}` (studio light for captures and renders, or `null` for the flat view; paint and revision stay the same)
 * `{"op": "set_canvas_size", "width": 3840, "height": 2160}` (resize canvas between `128×128` and `4096×4096`)
 
 Unknown fields are rejected on every operation that takes parameters, on paint events and on stroke samples. The error names the field and, for paint events, its position in `events`.
@@ -404,4 +414,4 @@ The standalone Codex painting adapter exposes this as `compare_canvas_reflection
 
 ### Metallic brush dips
 
-Use a service event such as `{"type":"service","brush":"round","action":{"kind":"dip_metal","metal":"gold"}}`. The metal can be `gold` or `silver`. A Flat brush also accepts `"lane":"left"`, `"middle"` or `"right"` inside the action. These are additive dips and use the same capacity and Auto Flow behavior as other brush loads.
+Use a service event such as `{"type":"service","brush":"round","action":{"kind":"dip_metal","metal":"gold"}}`. The metal can be `gold`, `silver`, `pearl_gold`, `interference_violet` or `peacock_teal`. The last three are transparent mica that needs studio light and shows best over dry black. A Flat brush also accepts `"lane":"left"`, `"middle"` or `"right"` inside the action. These are additive dips and use the same capacity and Auto Flow behavior as other brush loads.
