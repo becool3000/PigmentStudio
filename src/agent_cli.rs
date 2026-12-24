@@ -23,6 +23,7 @@ Agent and painting commands
   workflows describe <id> [--json]    Show a workflow and its review checkpoints.
   live --session <address/token>      Send JSON lines to a workbench attachment.
   open <file.pigment|reference.png>   Open the file in a new workbench window.
+  skill install [--replace]           Add the /pigment painting skill to Claude Code.
   example stroke --out <new-folder>   Mix paint, render a stroke, and save its recording.
   --serve                             Keep one DX12 session open over stdin/stdout.
   --render <recording.json> --out <image.png|project.pigment>
@@ -96,6 +97,7 @@ pub fn handles(args: &[String]) -> bool {
                 | "live"
                 | "mix"
                 | "open"
+                | "skill"
                 | "workflows"
         )
     )
@@ -135,6 +137,15 @@ pub fn run(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        ["skill", "install", replace @ ..] if matches!(replace, [] | ["--replace"]) => {
+            match crate::agent_skill::install_command(!replace.is_empty()) {
+                Ok(message) => println!("{message}"),
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         ["live", "--session", session] => {
             if let Err(err) = crate::live_agent::run_client(session) {
                 eprintln!("Live attachment failed: {err}");
@@ -165,6 +176,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 "workflows" => "workflows list [--json] | workflows describe <id> [--json]",
                 "live" => "live --session <address/token>",
                 "open" => "open <file.pigment|reference.png>",
+                "skill" => "skill install [--replace]",
                 _ => "--help",
             };
             eprintln!("Usage: pigment-studio-ink.exe {usage}");

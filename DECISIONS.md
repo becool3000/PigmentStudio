@@ -143,6 +143,12 @@ The session helper is Python, not a new Studio transport. Agents run one shell c
 
 `mix` searches with the CPU version of the optics Studio paints with, so its predicted color matches an opaque stroke in the flat view.
 
+## Studio installs its own skill
+
+The user approved installing the `/pigment` skill from Studio instead of asking people to copy a folder. The skill files are embedded in the executable, so they match its commands, and Studio knows its own path. A Claude Code plugin could be added later for people who find Studio through Claude Code, but it would not know where Studio is.
+
+Studio installs the skill only when asked. `studio.json` beside it records Studio's path and a hash of each file written. After a start, Studio refreshes files that still match those hashes and leaves edited ones alone. A second copy of Studio leaves the skill to the first unless the first is gone.
+
 ## Studio updates itself
 
 The user considered a separate launcher and approved updating inside Studio instead, because people choose when to update. A launcher earns its place when updates install unasked. Without one there is nothing extra to install, ZIP users get updates, and the program path that commands and the `/pigment` skill rely on stays the same.

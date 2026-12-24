@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 pigment-update = { path = "crates/pigment-update" }
 semver = "1"
+sha2 = "0.10"
 pigment-engine = { path = "crates/pigment-engine" }
 bytemuck = { version = "1", features = ["derive"] }
 egui = "0.31"

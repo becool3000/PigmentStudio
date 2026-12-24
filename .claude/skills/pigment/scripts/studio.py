@@ -7,8 +7,9 @@
   studio.py cli   ARGS...              Run any other Studio command, such as: cli guide
 
 DIR (default: .pigment-session) holds the session key, log and backup. Relative
-paths in requests resolve against the folder where `start` ran. Set PIGMENT_STUDIO
-to the executable if it is not on PATH. A session closes after two idle hours.
+paths in requests resolve against the folder where `start` ran. Studio writes its own
+location to studio.json when it installs this skill. Set PIGMENT_STUDIO to use another
+executable. A session closes after two idle hours.
 """
 import argparse
 import json
@@ -34,6 +35,13 @@ def find_studio():
         if Path(chosen).is_file():
             return str(Path(chosen).resolve())
         sys.exit(f"PIGMENT_STUDIO is set to {chosen}, which is not a file.")
+    try:
+        record = Path(__file__).resolve().parents[1] / "studio.json"
+        installed = Path(json.loads(record.read_text(encoding="utf-8"))["studio"])
+        if installed.is_file():
+            return str(installed)
+    except (OSError, ValueError, KeyError):
+        pass
     for name in NAMES:
         if found := shutil.which(name):
             return found
@@ -46,7 +54,8 @@ def find_studio():
                 builds += folder.glob(f"target/*/release/{name}.exe")
     if builds:
         return str(max(builds, key=lambda path: path.stat().st_mtime))
-    sys.exit("Pigment Studio was not found. Set PIGMENT_STUDIO to its executable.")
+    sys.exit("Pigment Studio was not found. If it was moved, open it once. Otherwise set "
+             "PIGMENT_STUDIO to its executable.")
 
 
 def serve(folder):

@@ -46,7 +46,17 @@ From the folder containing the Windows executable, an artist or agent can read t
 
 ### The `/pigment` skill
 
-[`.claude/skills/pigment`](.claude/skills/pigment/SKILL.md) teaches Claude Code to paint with Studio. It is available automatically in this repository. To use it in every project, copy that folder to `~/.claude/skills/pigment` and set `PIGMENT_STUDIO` to the executable. The skill needs Python 3. Its [helper](.claude/skills/pigment/scripts/studio.py) keeps one headless session open between shell commands, because Studio can take a minute or more to start.
+The `/pigment` skill teaches Claude Code to paint with Studio. Choose **Help → Add /pigment to Claude Code**, or run:
+
+```powershell
+.\pigment-studio-ink.exe skill install
+```
+
+Then start a new Claude Code session and type `/pigment` followed by what to paint. The skill needs Python 3.
+
+Studio puts the skill in `~/.claude/skills/pigment` (or under `CLAUDE_CONFIG_DIR`) and records its own location there. It refreshes the skill after an update, but never changes files you edited. To replace those, add `--replace`; your copies stay beside the new files. Delete the folder to remove the skill.
+
+The source is in [`.claude/skills/pigment`](.claude/skills/pigment/SKILL.md) and works automatically inside this repository. Its [helper](.claude/skills/pigment/scripts/studio.py) keeps one headless session open between shell commands, because Studio can take a minute or more to start.
 
 ## Build from source
 

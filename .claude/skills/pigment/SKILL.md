@@ -14,7 +14,7 @@ Studio carries its own painting guide, so this skill covers only how to run it. 
 3. Run `S cli workflows describe any-subject` for the stages. For a portrait, run `S cli workflows describe layered-portrait` instead.
 4. Run `S start`. The first start can take a few minutes. If it prints `Still starting`, run it again.
 
-If Studio is not found, ask the user where it is and set `PIGMENT_STUDIO` to that path.
+If Studio is not found, ask the user to open it once, which updates this skill. If that does not help, ask where it is and set `PIGMENT_STUDIO` to that path.
 
 To paint on a canvas the user already has open, ask them to click **Attach agent** and paste the live command. Pipe requests into that command instead of using `S send`. It accepts only `ping`, `apply_batch` and `capture`, and `capture` needs an absolute path.
 

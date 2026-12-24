@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod agent_cli;
+mod agent_skill;
 mod audio;
 mod benchmark;
 mod brush_compare;
@@ -1180,6 +1181,7 @@ struct Studio {
     notes_manager_open: bool,
     show_shortcuts: bool,
     show_about: bool,
+    skill_dialog: Option<agent_skill::SkillDialog>,
     show_new_painting: bool,
     show_texture_set: bool,
     show_gif_export: bool,
@@ -1395,6 +1397,7 @@ impl Studio {
             notes_manager_open: false,
             show_shortcuts: false,
             show_about: false,
+            skill_dialog: None,
             show_new_painting: false,
             show_texture_set: false,
             show_gif_export: false,
@@ -3319,6 +3322,13 @@ impl Studio {
                 self.request_document_action(DocumentAction::Update);
             }
         }
+        if let Some(dialog) = self.skill_dialog.as_mut().filter(|_| !showing_dialog) {
+            showing_dialog = true;
+            menu_open = true;
+            if dialog.show(ctx) {
+                self.skill_dialog = None;
+            }
+        }
         if self.restoring_undo {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.centered_and_justified(|ui| ui.label("Restoring painting…"));
@@ -3907,6 +3917,12 @@ impl Studio {
                     menu_open = true;
                     if ui.button("Keyboard Shortcuts…").clicked() {
                         self.show_shortcuts = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Add /pigment to Claude Code…").clicked() {
+                        self.end_stroke();
+                        self.skill_dialog =
+                            Some(agent_skill::SkillDialog::new(self.window.clone()));
                         ui.close_menu();
                     }
                     if ui.button("About Pigment Studio").clicked() {

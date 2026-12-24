@@ -23,6 +23,7 @@ The repository is a Cargo workspace with four crates:
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
 | `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |
 | `src/benchmark.rs` | 120 Hz synthetic stroke benchmark tracking p95 latency across acquire, encode, GPU submit, and present. |
+| `src/agent_skill.rs` | Installs and refreshes the `/pigment` skill for Claude Code. |
 | `src/updates.rs` | Background update check, toolbar button, update dialog and restart. |
 | `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |
 | `src/tests.rs` | Unit and DX12 hardware integration tests. |
@@ -36,7 +37,7 @@ The repository is a Cargo workspace with four crates:
 ## Performance and safety rules
 
 - Only run one build at a time. Active Windows processes lock the output executable (`pigment-studio-ink.exe`), causing `os error 5 (Access is denied)` during linking. Close running instances before invoking `cargo build` or `cargo test`.
-- Keep the Windows Desktop shortcut (`Pigment Studio.lnk`) pointing to `target\release\pigment-studio-ink.exe` with the repository root as its working directory so manual testing always runs the latest release build.
+- The user's Desktop shortcut opens their installed release, not a source build. Start source builds from `target\release\pigment-studio-ink.exe` for manual testing.
 - Keep the Win32 pointer subclass callback (`window_proc`) fast and non-blocking; do not allocate heavily inside input handlers.
 - Maintain pigment mass conservation in compute passes (verified via `totals` checks in DX12 tests).
 - Never block the UI thread on GPU readback or image encoding; run PNG/project exports on background threads via `mpsc::channel`.

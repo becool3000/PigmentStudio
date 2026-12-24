@@ -90,6 +90,7 @@ impl Updates {
             return;
         }
         pigment_update::report_ready();
+        thread::spawn(crate::agent_skill::refresh_installed);
         let Some((feed, folder)) = self.source.clone() else {
             return;
         };

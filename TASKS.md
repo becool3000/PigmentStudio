@@ -482,3 +482,7 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - All 124 Studio tests passed on the RX 5700 XT, counting reruns. Two failed while several test processes were exhausting memory and passed on their own. Run one process per test, because memory grows with every test in a process.
 - [ ] Check the button and dialog with a pen and at 150% display scaling.
 - [x] The user creates the main and spare update keys before the next release.
+
+## Installing the painting skill
+
+- [x] Install the `/pigment` skill from the Help menu and with `skill install`, and refresh it after an update without touching edited files.

@@ -4,7 +4,7 @@ Run these commands from the project root with the Rust MSVC toolchain and Window
 
 > [!IMPORTANT]
 > **Only One Build at a Time (Windows File Locking):**
-> Never start a compile or test build while the application window is open. Windows locks active `.exe` binaries on disk, causing `os error 5 (Access is denied)` during linking. Always close the running instance (or ask the user to close it) before running `cargo build` or `cargo test`. After `cargo build --release --locked`, keep the Desktop shortcut (`Pigment Studio.lnk`) pointed at `target\release\pigment-studio-ink.exe` (working directory = repo root) so manual testing uses the latest build.
+> Never start a compile or test build while the application window is open. Windows locks active `.exe` binaries on disk, causing `os error 5 (Access is denied)` during linking. Always close the running instance (or ask the user to close it) before running `cargo build` or `cargo test`. After `cargo build --release --locked`, start `target\release\pigment-studio-ink.exe` for manual testing. The user's Desktop shortcut opens their installed release instead.
 
 ```powershell
 cargo fmt --check
@@ -178,3 +178,7 @@ rustflags = [
 ```
 
 The usual `cargo` commands then work unchanged. The libraries take about 650 MB, and the cache can be deleted afterwards.
+
+## Painting skill
+
+Run `cargo test --locked agent_skill` for installing, keeping edited files, refreshing after an update and following a moved Studio. To try it without touching your own skills, set `CLAUDE_CONFIG_DIR` to an empty folder, run `skill install`, then run `python <folder>\skills\pigment\scripts\studio.py cli guide`.

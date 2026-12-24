@@ -2,6 +2,10 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
+## [Unreleased]
+
+- Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
+
 ## [0.6.0] - 2026-12-24
 
 - Added in-app updates. When a new version is out, **Update available** appears in the toolbar. Studio downloads it, checks its signature, offers to save your painting and restarts. If the new version does not start, the previous one comes back.
