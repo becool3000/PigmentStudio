@@ -3187,9 +3187,9 @@ impl Studio {
                         self.workbench.session.feed_ready = ready;
                         for brush in Brush::ALL {
                             let lanes = brush.load_lanes();
-                            let mass: f32 = bytes
-                                [lanes.start as usize * 48..lanes.end as usize * 48]
-                                .chunks_exact(48)
+                            let mass: f32 = bytes[lanes.start as usize * gpu::PIGMENT_BYTES
+                                ..lanes.end as usize * gpu::PIGMENT_BYTES]
+                                .chunks_exact(gpu::PIGMENT_BYTES)
                                 .flat_map(|paint| paint[..32].chunks_exact(4))
                                 .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
                                 .sum();
@@ -3313,6 +3313,7 @@ impl Studio {
         let prev_neural_gloss = self.paint.neural_gloss;
         let prev_reflection_only = self.paint.reflection_only;
         let prev_metal = self.paint.metal_preview;
+        let prev_mica_thickness = self.paint.mica_thickness_nm;
         let prev_canvas_tilt = self.paint.canvas_tilt;
         egui::TopBottomPanel::top("tools").frame(egui::Frame::new().fill(studio_style::PANEL).stroke(egui::Stroke::new(1., studio_style::TRIM)).inner_margin(egui::Margin::symmetric(10, 5))).show(ctx, |ui| {
             if self.agent_attachment.is_some() {
@@ -4317,6 +4318,7 @@ impl Studio {
             || self.paint.neural_gloss != prev_neural_gloss
             || self.paint.reflection_only != prev_reflection_only
             || self.paint.metal_preview != prev_metal
+            || self.paint.mica_thickness_nm != prev_mica_thickness
             || self.paint.canvas_tilt != prev_canvas_tilt
         {
             self.paint.lighting = self.workbench.lighting;
@@ -4340,8 +4342,9 @@ impl Studio {
                 Ok(Ok(bytes)) => {
                     for brush in Brush::ALL {
                         let lanes = brush.load_lanes();
-                        let mass: f32 = bytes[lanes.start as usize * 48..lanes.end as usize * 48]
-                            .chunks_exact(48)
+                        let mass: f32 = bytes[lanes.start as usize * gpu::PIGMENT_BYTES
+                            ..lanes.end as usize * gpu::PIGMENT_BYTES]
+                            .chunks_exact(gpu::PIGMENT_BYTES)
                             .flat_map(|p| p[..32].chunks_exact(4))
                             .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
                             .sum();
@@ -4491,13 +4494,16 @@ impl Studio {
     }
 
     fn atelier_rack_ui(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Metallic paint");
-        ui.horizontal_wrapped(|ui|{
+        ui.strong("Metallic & Interference");
+        ui.horizontal_wrapped(|ui| {
             for (label, metal, color) in [
                 ("Gold", gpu::Metal::Gold, Color32::from_rgb(235, 190, 94)),
                 ("Silver", gpu::Metal::Silver, Color32::from_rgb(205, 215, 226)),
+                ("Pearl Gold", gpu::Metal::PearlGold, Color32::from_rgb(240, 212, 165)),
+                ("Interference Violet", gpu::Metal::InterferenceViolet, Color32::from_rgb(206, 162, 232)),
+                ("Peacock Teal", gpu::Metal::PeacockTeal, Color32::from_rgb(138, 216, 208)),
             ] {
-                if ui.button(egui::RichText::new(label).strong().color(color)).on_hover_text("Dip the current brush. Wipe first for pure metal or dip into other colors to mix.").clicked(){
+                if ui.button(egui::RichText::new(label).strong().color(color)).on_hover_text("Dip the current brush. Wipe first for pure metal/mica or dip into other colors to mix.").clicked(){
                     self.paint.metal_preview = gpu::MetalPreview::Off;
                     self.workbench.lighting.enabled = true;
                     self.dip_from_jar(BrushService::DipMetal(metal, None));
@@ -5020,10 +5026,17 @@ impl Studio {
                 ui.label("Metal preview");
                 ui.horizontal_wrapped(|ui| {
                     use gpu::MetalPreview::*;
-                    for (label,mode) in [("Off",Off),("Gold",Gold),("Silver",Silver)] {
+                    for (label,mode) in [("Off",Off),("Gold",Gold),("Silver",Silver),("Mica",Mica)] {
                         ui.selectable_value(&mut self.paint.metal_preview,mode,label);
                     }
                 });
+                if self.paint.metal_preview == gpu::MetalPreview::Mica {
+                    ui.add(
+                        egui::Slider::new(&mut self.paint.mica_thickness_nm, 70.0..=220.0)
+                            .suffix(" nm")
+                            .text("Film thickness"),
+                    );
+                }
                 if self.paint.metal_preview != gpu::MetalPreview::Off {
                     ui.weak("All painted areas. Preview only, not saved in the project.");
                 }

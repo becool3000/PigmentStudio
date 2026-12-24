@@ -1,10 +1,14 @@
-use crate::gpu::{ActiveLayer, Brush, CanvasDims, Layers, BRUSH_BYTES, BRUSH_COUNT, SIDE};
+use crate::gpu::{
+    ActiveLayer, Brush, CanvasDims, Layers, AUTO_FLOW_BYTES, BRUSH_BYTES, BRUSH_COUNT,
+    PIGMENT_BYTES, SIDE,
+};
 use crate::recording::{BrushKind, LightingConfig, Recording};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"PIGMENT3";
+const MAGIC: &[u8; 8] = b"PIGMENT4";
+const LEGACY_PIGMENT3: &[u8; 8] = b"PIGMENT3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -135,10 +139,10 @@ fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
     let start = gpu_bytes.len().saturating_sub(BRUSH_BYTES as usize);
     Brush::ALL.map(|brush| {
         let lanes = brush.load_lanes();
-        let brush_bytes =
-            &gpu_bytes[start + lanes.start as usize * 48..start + lanes.end as usize * 48];
+        let brush_bytes = &gpu_bytes[start + lanes.start as usize * PIGMENT_BYTES
+            ..start + lanes.end as usize * PIGMENT_BYTES];
         let mass = brush_bytes
-            .chunks_exact(48)
+            .chunks_exact(PIGMENT_BYTES)
             .flat_map(|paint| paint[..32].chunks_exact(4))
             .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
             .sum::<f32>();
@@ -269,13 +273,50 @@ pub fn read_project(path: &Path) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>
     read_project_bytes(&bytes)
 }
 
+fn upgrade_pigment3_to_pigment4(dims: CanvasDims, v3: &[u8]) -> Vec<u8> {
+    let paint3 = (dims.atlas_width() as usize * dims.atlas_height() as usize) * 48;
+    let dry3 = (dims.width as usize * dims.height as usize) * 48;
+    let sub = dims.substrate_bytes() as usize;
+    let ink = dims.ink_bytes() as usize;
+    let sketch = dims.sketch_bytes() as usize;
+    let reference = dims.ref_bytes() as usize;
+    let mut out = Vec::with_capacity(dims.project_bytes() as usize);
+    let expand_pigments = |src: &[u8], dst: &mut Vec<u8>| {
+        for chunk in src.chunks_exact(48) {
+            dst.extend_from_slice(chunk);
+            dst.extend_from_slice(&[0u8; 16]);
+        }
+    };
+    let mut pos = 0;
+    expand_pigments(&v3[pos..pos + paint3], &mut out);
+    pos += paint3;
+    expand_pigments(&v3[pos..pos + dry3], &mut out);
+    pos += dry3;
+    let mid = sub + ink + sketch + reference;
+    out.extend_from_slice(&v3[pos..pos + mid]);
+    pos += mid;
+    // BrushState: 17 Pigments + 48 bytes (slots/dims) + 6 AutoFlow (48B Pigments + 16B tail)
+    expand_pigments(&v3[pos..pos + 17 * 48], &mut out);
+    pos += 17 * 48;
+    out.extend_from_slice(&v3[pos..pos + 48]);
+    pos += 48;
+    for _ in 0..6 {
+        out.extend_from_slice(&v3[pos..pos + 48]);
+        out.extend_from_slice(&[0u8; 16]);
+        out.extend_from_slice(&v3[pos + 48..pos + 64]);
+        pos += 64;
+    }
+    out
+}
+
 pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>), String> {
-    if bytes.len() < 12 || &bytes[..8] != MAGIC {
+    if bytes.len() < 12 || (&bytes[..8] != MAGIC && &bytes[..8] != LEGACY_PIGMENT3) {
         return Err(
-            "This build requires a fresh PIGMENT3 project; older project layouts are unsupported."
+            "This build requires a PIGMENT3 or PIGMENT4 project; older project layouts are unsupported."
                 .into(),
         );
     }
+    let is_v3 = &bytes[..8] == LEGACY_PIGMENT3;
     let meta_len = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
     if 12 + meta_len > bytes.len() {
         return Err("Corrupt .pigment metadata header.".into());
@@ -284,8 +325,22 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<V
         serde_json::from_slice(&bytes[12..12 + meta_len]).map_err(|e| e.to_string())?;
     meta.recording.upgrade_legacy_reservoirs();
     let payload = &bytes[12 + meta_len..];
-    let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
-    let gpu_bytes = rle_decode_u32(payload, expected as usize)?;
+    let dims = CanvasDims::new(meta.canvas_width, meta.canvas_height);
+    let gpu_bytes = if is_v3 {
+        let v3_paint = dims.atlas_width() as usize * dims.atlas_height() as usize * 48;
+        let v3_dry = dims.width as usize * dims.height as usize * 48;
+        let v3_expected = v3_paint
+            + v3_dry
+            + dims.substrate_bytes() as usize
+            + dims.ink_bytes() as usize
+            + dims.sketch_bytes() as usize
+            + dims.ref_bytes() as usize
+            + (17 * 48 + 48 + 6 * 64);
+        let decoded = rle_decode_u32(payload, v3_expected)?;
+        upgrade_pigment3_to_pigment4(dims, &decoded)
+    } else {
+        rle_decode_u32(payload, dims.project_bytes() as usize)?
+    };
     meta.loads = reservoir_loads(&gpu_bytes);
     Ok((meta, std::sync::Arc::new(gpu_bytes)))
 }
@@ -294,13 +349,14 @@ pub fn auto_flow_state(gpu_bytes: &[u8]) -> ([bool; BRUSH_COUNT], [bool; BRUSH_C
     let start = gpu_bytes.len() - BRUSH_BYTES as usize + crate::gpu::PRE_FLOW_BRUSH_BYTES as usize;
     let enabled = std::array::from_fn(|i| {
         u32::from_le_bytes(
-            gpu_bytes[start + i * 64 + 48..start + i * 64 + 52]
+            gpu_bytes[start + i * AUTO_FLOW_BYTES + PIGMENT_BYTES
+                ..start + i * AUTO_FLOW_BYTES + PIGMENT_BYTES + 4]
                 .try_into()
                 .unwrap(),
         ) != 0
     });
     let ready = std::array::from_fn(|i| {
-        gpu_bytes[start + i * 64..start + i * 64 + 32]
+        gpu_bytes[start + i * AUTO_FLOW_BYTES..start + i * AUTO_FLOW_BYTES + 32]
             .chunks_exact(4)
             .any(|v| f32::from_le_bytes(v.try_into().unwrap()) > 0.0)
     });

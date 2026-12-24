@@ -11,6 +11,12 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod agent_events;
+mod portrait;
+mod stroke_report;
+
+use stroke_report::StrokeMark;
+
 const CHECKPOINT_STRIDE: usize = 64;
 const MAX_CHECKPOINTS: usize = 8;
 const MAX_BATCH_EVENTS: usize = 64;
@@ -53,9 +59,27 @@ struct BatchUndo {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServeRequest {
     Ping,
+    WorkflowStart {
+        workflow: String,
+        out: PathBuf,
+    },
+    WorkflowResume {
+        out: PathBuf,
+    },
+    WorkflowStatus,
+    WorkflowFrame,
+    WorkflowCheckpoint {
+        stage: String,
+        #[serde(default)]
+        notes: String,
+    },
+    WorkflowFinish {
+        #[serde(default)]
+        mp4: bool,
+    },
     LoadRecording {
         #[serde(default)]
         path: Option<String>,
@@ -66,12 +90,14 @@ pub enum ServeRequest {
         path: String,
     },
     Apply {
+        #[serde(deserialize_with = "agent_events::deserialize")]
         events: Vec<RecordedEvent>,
     },
     ApplyBatch {
         id: String,
         name: String,
         expected_revision: u64,
+        #[serde(deserialize_with = "agent_events::deserialize")]
         events: Vec<RecordedEvent>,
     },
     UndoBatch {
@@ -85,8 +111,16 @@ pub enum ServeRequest {
     },
     EditStroke {
         id: String,
-        #[serde(flatten)]
-        edit: StrokeEdit,
+        #[serde(default)]
+        diameter: Option<f32>,
+        #[serde(default)]
+        angle_deg: Option<f32>,
+        #[serde(default)]
+        pressure_scale: Option<f32>,
+        #[serde(default)]
+        brush: Option<BrushKind>,
+        #[serde(default)]
+        group: Option<String>,
     },
     DeleteStroke {
         id: String,
@@ -197,6 +231,7 @@ impl ServeResponse {
 }
 
 pub struct ServeSession {
+    portrait: Option<portrait::Run>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pub paint: PaintGpu,
@@ -220,6 +255,7 @@ impl ServeSession {
         let paint = PaintGpu::new(&device);
         let recording = Recording::default();
         let mut session = Self {
+            portrait: None,
             device,
             queue,
             paint,
@@ -264,12 +300,20 @@ impl ServeSession {
     }
 
     fn submit_commands(&mut self, commands: &[Command]) {
+        self.submit(commands);
+        self.settle_ink();
+    }
+
+    fn submit(&mut self, commands: &[Command]) {
         for chunk in commands.chunks(MAX_COMMANDS) {
             let mut encoder = self.device.create_command_encoder(&Default::default());
             self.paint
                 .encode(&self.device, &self.queue, &mut encoder, chunk);
             self.queue.submit([encoder.finish()]);
         }
+    }
+
+    fn settle_ink(&mut self) {
         while self.paint.ink_is_wet() {
             let mut encoder = self.device.create_command_encoder(&Default::default());
             self.paint.encode(
@@ -323,24 +367,87 @@ impl ServeSession {
     }
 
     fn advance_to_end(&mut self) -> Result<(), String> {
+        self.advance_and_report(usize::MAX).map(|_| ())
+    }
+
+    /// Paints pending events and reports on each stroke at or after `report_from`.
+    fn advance_and_report(&mut self, report_from: usize) -> Result<Vec<StrokeMark>, String> {
+        let mut report = Vec::new();
         let total = self.recording.events.len();
         while self.applied_len < total {
             let end = (self.applied_len + CHECKPOINT_STRIDE).min(total);
-            let slice = &self.recording.events[self.applied_len..end];
-            let cmds = compile_events_dims(
-                slice,
-                &mut self.tile_state,
-                self.base_dir.as_deref(),
-                self.paint.dims,
-            )?;
+            let mut cmds = Vec::new();
+            let mut marks = Vec::new();
+            for index in self.applied_len..end {
+                let event = &self.recording.events[index];
+                let start = cmds.len();
+                cmds.extend(compile_events_dims(
+                    std::slice::from_ref(event),
+                    &mut self.tile_state,
+                    self.base_dir.as_deref(),
+                    self.paint.dims,
+                )?);
+                if index >= report_from {
+                    marks.extend(StrokeMark::new(
+                        index - report_from,
+                        event,
+                        start..cmds.len(),
+                        self.paint.dims,
+                        self.tile_state,
+                    ));
+                }
+            }
             self.paint.tile = self.tile_state;
-            self.submit_commands(&cmds);
+            self.submit_reported(&cmds, &mut marks);
+            report.append(&mut marks);
             self.applied_len = end;
             if self.applied_len < total {
                 self.save_checkpoint(self.applied_len)?;
             }
         }
-        Ok(())
+        Ok(report)
+    }
+
+    /// Appends events only after every one of them compiles, so a rejected request
+    /// leaves the recording, paint and revision unchanged.
+    fn apply_events(&mut self, events: Vec<RecordedEvent>) -> Result<serde_json::Value, String> {
+        let mut tile = self.tile_state;
+        let base_dir = self.base_dir.as_deref();
+        compile_events_dims(
+            &self.recording.events[self.applied_len..],
+            &mut tile,
+            base_dir,
+            self.paint.dims,
+        )?;
+        for (index, event) in events.iter().enumerate() {
+            compile_events_dims(
+                std::slice::from_ref(event),
+                &mut tile,
+                base_dir,
+                self.paint.dims,
+            )
+            .map_err(|err| format!("events[{index}]: {err} Nothing was applied."))?;
+        }
+
+        self.start_undo_boundary();
+        let start = self.recording.events.len();
+        self.recording.events.extend(events);
+        let assigned = self.recording.ensure_stroke_ids();
+        let marks = self.advance_and_report(start)?;
+        let mut response = serde_json::json!({
+            "applied_from": start,
+            "events": self.recording.events.len(),
+            "assigned_ids": assigned,
+            "revision": self.revision,
+        });
+        self.add_stroke_report(&mut response, start, &marks);
+        Ok(response)
+    }
+
+    fn start_undo_boundary(&mut self) {
+        self.revision += 1;
+        self.batch_undo.clear();
+        self.paint.clear_undo_history();
     }
 
     pub fn handle_request(&mut self, req: ServeRequest) -> ServeResponse {
@@ -396,17 +503,14 @@ impl ServeSession {
                 _ => None,
             })
             .collect();
-        let mut commands = vec![Command::Snapshot];
-        commands.extend(prepare_batch(
-            &mut events,
-            &name,
-            self.paint.dims,
-            self.tile_state,
-            |id| known_ids.contains(id),
-        )?);
+        let (batch_commands, mut marks) =
+            prepare_batch(&mut events, &name, self.paint.dims, self.tile_state, |id| {
+                known_ids.contains(id)
+            })?;
 
         let event_index = self.recording.events.len();
-        self.submit_commands(&commands);
+        self.submit(&[Command::Snapshot]);
+        self.submit_reported(&batch_commands, &mut marks);
         let _ = self.device.poll(wgpu::Maintain::Wait);
         self.recording.events.extend(events);
         self.recording.ensure_stroke_ids();
@@ -428,7 +532,9 @@ impl ServeSession {
                 undone: false,
             },
         );
-        Ok(self.batch_response(&id, false))
+        let mut response = self.batch_response(&id, false);
+        self.add_stroke_report(&mut response, event_index, &marks);
+        Ok(response)
     }
 
     fn batch_response(&self, id: &str, duplicate: bool) -> serde_json::Value {
@@ -545,13 +651,11 @@ impl ServeSession {
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
+        if self.portrait.is_some() {
+            self.guard_portrait(&req)?;
+        }
         // Reject semantic material errors before legacy operations advance the revision.
         match &req {
-            ServeRequest::Apply { events } => {
-                for event in events {
-                    event.validate_material()?;
-                }
-            }
             ServeRequest::LoadRecording {
                 recording: Some(recording),
                 ..
@@ -566,18 +670,27 @@ impl ServeSession {
         if matches!(
             req,
             ServeRequest::LoadRecording { .. }
-                | ServeRequest::Apply { .. }
                 | ServeRequest::MoveStroke { .. }
                 | ServeRequest::EditStroke { .. }
                 | ServeRequest::DeleteStroke { .. }
                 | ServeRequest::ReorderStroke { .. }
                 | ServeRequest::SetCanvasSize { .. }
         ) {
-            self.revision += 1;
-            self.batch_undo.clear();
-            self.paint.clear_undo_history();
+            self.start_undo_boundary();
         }
         match req {
+            ServeRequest::WorkflowStart { workflow, out } => {
+                self.start_portrait(&workflow, out, false)
+            }
+            ServeRequest::WorkflowResume { out } => {
+                self.start_portrait(crate::workflows::LAYERED.id, out, true)
+            }
+            ServeRequest::WorkflowStatus => self.portrait_status(),
+            ServeRequest::WorkflowFrame => self.portrait_frame(),
+            ServeRequest::WorkflowCheckpoint { stage, notes } => {
+                self.portrait_checkpoint(stage, notes)
+            }
+            ServeRequest::WorkflowFinish { mp4 } => self.finish_portrait(mp4),
             ServeRequest::Ping => Ok(serde_json::json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "events": self.recording.events.len(),
@@ -625,17 +738,7 @@ impl ServeSession {
                 std::fs::write(&path, text).map_err(|e| e.to_string())?;
                 Ok(serde_json::json!({ "saved": path, "events": self.recording.events.len() }))
             }
-            ServeRequest::Apply { events } => {
-                let start = self.recording.events.len();
-                self.recording.events.extend(events);
-                let assigned = self.recording.ensure_stroke_ids();
-                self.advance_to_end()?;
-                Ok(serde_json::json!({
-                    "applied_from": start,
-                    "events": self.recording.events.len(),
-                    "assigned_ids": assigned,
-                }))
-            }
+            ServeRequest::Apply { events } => self.apply_events(events),
             ServeRequest::MoveStroke { id, dx, dy } => {
                 let backup = self.recording.clone();
                 let idx = self.recording.move_stroke(&id, dx, dy)?;
@@ -645,7 +748,21 @@ impl ServeSession {
                 }
                 Ok(serde_json::json!({ "id": id, "replayed_from": idx }))
             }
-            ServeRequest::EditStroke { id, edit } => {
+            ServeRequest::EditStroke {
+                id,
+                diameter,
+                angle_deg,
+                pressure_scale,
+                brush,
+                group,
+            } => {
+                let edit = StrokeEdit {
+                    diameter,
+                    angle_deg,
+                    pressure_scale,
+                    brush,
+                    group,
+                };
                 let backup = self.recording.clone();
                 let idx = self.recording.edit_stroke(&id, &edit)?;
                 if let Err(err) = self.replay_from(idx) {
@@ -828,6 +945,7 @@ impl ServeSession {
                         serde_json::json!({
                             "brush": NAMES[idx],
                             "load": load,
+                            "load_pct": stroke_report::percent(load),
                             "channels": channels,
                             "srgb": crate::pigment::rgb(channels),
                             "auto_flow": d.auto_flow[idx],
@@ -969,11 +1087,12 @@ pub(crate) fn prepare_batch(
     dims: CanvasDims,
     mut tile: bool,
     contains_id: impl Fn(&str) -> bool,
-) -> Result<Vec<Command>, String> {
+) -> Result<(Vec<Command>, Vec<StrokeMark>), String> {
     let mut commands = Vec::new();
+    let mut marks = Vec::new();
     let mut sample_count = 0;
     let mut stroke_ids = HashSet::new();
-    for event in events.iter() {
+    for (index, event) in events.iter().enumerate() {
         sample_count += validate_batch_event(event, dims)?;
         if sample_count > MAX_BATCH_SAMPLES {
             return Err(format!("Batch exceeds {MAX_BATCH_SAMPLES} stroke samples."));
@@ -987,12 +1106,20 @@ pub(crate) fn prepare_batch(
                 return Err(format!("Duplicate stroke ID '{stroke_id}'."));
             }
         }
+        let start = commands.len();
         commands.extend(compile_events_dims(
             std::slice::from_ref(event),
             &mut tile,
             None,
             dims,
         )?);
+        marks.extend(StrokeMark::new(
+            index,
+            event,
+            start..commands.len(),
+            dims,
+            tile,
+        ));
         if commands.len() >= MAX_COMMANDS {
             return Err(format!(
                 "Batch exceeds {} paint commands. Split the pass into smaller batches.",
@@ -1006,7 +1133,7 @@ pub(crate) fn prepare_batch(
         }
     }
 
-    Ok(commands)
+    Ok((commands, marks))
 }
 
 fn validate_batch_event(event: &RecordedEvent, dims: CanvasDims) -> Result<usize, String> {

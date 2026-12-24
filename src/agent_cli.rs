@@ -251,7 +251,16 @@ fn capabilities() -> Value {
         "recording_schema": schema,
         "workflows": {
             "list_arguments": ["workflows", "list", "--json"],
-            "index": workflow_index()
+            "index": workflow_index(),
+            "layered_portrait": {
+                "transport": "--serve",
+                "start": {"op":"workflow_start","workflow":"layered-portrait","out":"Portrait"},
+                "status": {"op":"workflow_status"},
+                "frame": {"op":"workflow_frame"},
+                "checkpoint": {"op":"workflow_checkpoint","stage":"gesture","notes":"Review the silhouette"},
+                "resume": {"op":"workflow_resume","out":"Portrait"},
+                "finish": {"op":"workflow_finish","mp4":false}
+            }
         },
         "coordinate_system": "Canvas pixels, origin at upper left, x right, y down.",
         "recipe_channels": [
@@ -288,6 +297,12 @@ fn capabilities() -> Value {
                 "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
                 "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size"
             ],
+            "strokes": {
+                "brush_model": "New apply and apply_batch strokes use the desktop brush contact model. The matching flag (round_pressure, bristle_sweep, filbert_sweep, fan_sweep, knife_sweep or mop_sweep) is set and saved in the recording. Send it as false for the original footprint. load_recording never adds flags.",
+                "report": "apply and apply_batch return strokes with id, bounds [x, y, width, height] and load_before_pct/load_after_pct, plus warnings for an empty brush, running out of paint or missing the surface.",
+                "brush_load": "Percentages of a full brush. One set_mix or dip adds 25. Repeat it with clean:false to load more.",
+                "validation": "Unknown fields are errors. An invalid apply or apply_batch paints nothing and keeps the revision."
+            },
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
                 "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",

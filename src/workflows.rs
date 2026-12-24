@@ -19,7 +19,7 @@ pub struct Checkpoint {
     pub review: &'static [&'static str],
 }
 
-pub const WORKFLOWS: &[Workflow] = &[Workflow {
+pub const WORKFLOWS: &[Workflow] = &[LAYERED, Workflow {
     id: "portrait",
     title: "Traditional portrait painting",
     summary: "Build the likeness in monochrome, establish color and form, then refine the details. Adapt brushwork, palette, and finish to the reference.",
@@ -105,3 +105,30 @@ fn print_list(heading: &str, items: &[&str]) {
         println!("  - {item}");
     }
 }
+
+pub const LAYERED: Workflow = Workflow {
+    id: "layered-portrait",
+    title: "Layered portrait in oils",
+    summary: "Develop a portrait in twelve reviewed passes. Studio saves the stages, recording and timelapse. The agent supplies the marks and artistic decisions.",
+    inputs: &[
+        "Choose a pose, crop, light and palette. Use only references allowed by the artist. For construction from imagination, use landmarks and volumes without importing an image.",
+        r#"Launch --serve. On a blank canvas send {"op":"workflow_start","workflow":"layered-portrait","out":"Portrait"}. Use a new folder. Optional set_canvas_size comes first."#,
+        r#"Send apply or apply_batch with paint events, then capture to review. Use {"op":"workflow_frame"} between passes for finer playback. Correct with additional strokes."#,
+        r#"Send {"op":"workflow_checkpoint","stage":"gesture","notes":"Pose reads clearly"} using each returned stage id in order. After the last stage send {"op":"workflow_finish"} or add "mp4":true for FFmpeg on PATH. Recover in a fresh session with {"op":"workflow_resume","out":"Portrait"}."#,
+    ],
+    checkpoints: &[
+        Checkpoint { id: "gesture", title: "Gesture", steps: &["Place the line of action, crop, axes and negative shapes. Leave room for the gesture."], tools: &["Charcoal or a lightly loaded Round"], review: &["Does the pose read at thumbnail size?"] },
+        Checkpoint { id: "skeleton", title: "Landmarks and skeleton", steps: &["Locate skull, jaw, eye line and shoulder angles. For hands trace each digit from its own base to the tip."], tools: &["Charcoal, capture"], review: &["Are the joints plausible in perspective? Check attachments even when the digit count is correct."] },
+        Checkpoint { id: "volumes", title: "Anatomical volumes", steps: &["Wrap masses around landmarks. Turn cross contours around cheeks, palm pads or tapered joints."], tools: &["Charcoal, Round"], review: &["Which forms pass in front? Can you follow the hidden portions?"] },
+        Checkpoint { id: "contour", title: "Refined contour", steps: &["Resolve overlaps and vary line weight. Save construction before clearing any sketch."], tools: &["clear_sketch if rebuilding, charcoal, capture"], review: &["Check silhouette, foreshortening and likeness before adding paint."] },
+        Checkpoint { id: "umber", title: "Ground and umber", steps: &["Choose a ground for the lighting. Dry it explicitly if it must stay fixed. Mass shadows with sienna and a little black."], tools: &["dry_canvas, Flat or Round"], review: &["Do the big shapes survive without outlines?"] },
+        Checkpoint { id: "chiaroscuro", title: "Light and shadow", steps: &["Separate direct light, half tones, core shadow and reflected light in monochrome. Reserve extremes."], tools: &["Filbert, capture at max_edge 320"], review: &["Does reflected light stay in the shadow family?"] },
+        Checkpoint { id: "flesh", title: "Local color", steps: &["Test sienna, yellow, red and white mixtures on the palette. Neutralize shadows sparingly with ultramarine. Adapt the value range to the sitter."], tools: &["set_mix, inspect_palette, Filbert"], review: &["Do the color masses preserve the value study?"] },
+        Checkpoint { id: "wet-blend", title: "Wet blending", steps: &["While wet, feather selected transitions along the form. Wipe the Mop between unrelated hues."], tools: &["soft_mop, service wipe with fraction 0 to clean"], review: &["Are focal edges sharp and turning planes softer?"] },
+        Checkpoint { id: "glazes", title: "Transparent glazes", steps: &["Use dry_canvas to lock the modeling. Test a reduced load on a dry swatch. Layer warm and cool films selectively. Lift excess while wet."], tools: &["set_mix, service wipe, inspect_pixel, Soft Mop"], review: &["Compare before and after. Does the underlying modeling show through?"] },
+        Checkpoint { id: "scumble", title: "Scumbling", steps: &["Dry the glaze where needed. Skim lightly loaded opaque lights across raised planes with broken strokes."], tools: &["Filbert or Fan, dry_canvas"], review: &["Does the texture describe form without overwhelming the halftones?"] },
+        Checkpoint { id: "details", title: "Features and corrections", steps: &["Refine eyes, lips or nails and folds. Break up repeated lines and soften overly sharp creases."], tools: &["Round, Soft Mop, capture region"], review: &["Check both the focal crop and whole portrait for anatomy and likeness."] },
+        Checkpoint { id: "finish", title: "Final accents", steps: &["Place a few thicker highlights and lose secondary edges into the ground. Review before saving."], tools: &["palette_knife, Round, capture"], review: &["Does the strongest contrast support the intended focal point?"] },
+    ],
+    outputs: &["Each stage: painting.pigment, preview.png, recording.json and stage.json", "Final: recording.json, manifest.json, timelapse.gif and optional timelapse.mp4"],
+};

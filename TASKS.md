@@ -435,3 +435,22 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Train a 16-unit network on simulated brushed facets and blend its direct reflection estimate into oriented metallic paint under Neural Gloss. Held-out mean absolute error was 0.0084 across 5,000 simulated cases.
 - Four DX12 metallic tests passed, including comparison with Neural Gloss disabled and unchanged albedo. Interactive pen and display scaling checks remain manual.
+
+## Iridescent mica preview phase 1
+
+- [x] Train a `4 → 24 → 24 → 3` thin-film interference network (`calibration/train_mica.py`) against 31-band Airy optics (`0.0090` held-out MAE, `0.0258` p95 across 5,000 cases) and add a **Mica** preview mode with a `70–220 nm` film thickness slider under **Metal preview**.
+- All five DX12 metallic/mica tests passed on the RX 5700 XT, and the 120 Hz release benchmark measured 2.55 ms p95 (1190/1200 frames). Hands-on UI slider, pen tablet, and display scaling checks remain manual.
+
+## Iridescent mica paint phase 2
+
+- [x] Expand `Pigments` to 64 bytes (`latent: vec4<f32>`) for linear transport of `mica_mass` and `mica_thickness`, bump native saves to `PIGMENT4` with a `PIGMENT3` load upgrader, and add **Pearl Gold** (`105 nm`), **Interference Violet** (`135 nm`), and **Peacock Teal** (`165 nm`) to the Atelier Rack under **Metallic & Interference**.
+- Five targeted DX12 tests (`dx12_sheen_travels_with_loaded_and_mixed_paint`, `dx12_metal_transport`, `dx12_auto_flow_preserves_dirty_pickup_and_independent_supplies`, `dx12_mica_preview`, `dx12_mica_transport`) passed on the RX 5700 XT, and the 120 Hz release benchmark measured 2.01 ms p95 (855/1200 frames). Full-suite DX12 re-run and hands-on UI, pen tablet, and display scaling checks remain pending.
+
+## Agent protocol reliability
+
+- [x] Validate every `apply` event before painting, so a rejected request no longer leaves the session unusable.
+- [x] Use the desktop brush contact model for new agent strokes and record the flag. Recording replay is unchanged.
+- [x] Reject unknown request and sample fields. Report each stroke's extent and brush load, with warnings for an empty brush, running out of paint and strokes outside the surface.
+- All 119 tests passed on the RX 5700 XT, counting reruns. Two tests that failed while the GPU was short of memory passed when run alone. The Soft Mop curve test still read 48-byte pixels after the 64-byte `Pigments` change and passed once corrected. A headless release session confirmed the errors, stroke reports and warnings. Applying 32 strokes took a median 122 ms, against 190 ms in the December 14 build made with a different compiler.
+- Three 120 Hz release benchmark runs measured 8.86 to 12.19 ms p95, inside the 16.7 ms target. The December 14 build measured 7.88 and 9.05 ms in the same session. These builds used the GNU Rust toolchain because the MSVC linker was not found. Hands-on pen tablet and display scaling checks remain pending.
+- [ ] Next candidates: startup time, the canvas size limit for project readback, missing metal, mica and workflow discovery, sketch events in batches, and stroke reports for the live attachment.

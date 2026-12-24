@@ -128,3 +128,9 @@ User approved a full studio reflection upgrade. Replaced procedural angular mask
 The user requested material-aware agent mixing/loading. `material` on `set_mix` and loading/dipping `service` events accepts a category or numeric pair; `sheen` is an alias. Resolve presets on parsing and serialize the numeric pair. Apply the override only to the incoming supply, preserving pigment ratios, source jars and existing brush material. Reject overrides on cleaning and reject unknown event/action fields. Existing events without an override retain their source/default semantics. The Codex paint-pass adapter forwards material and clean controls.
 
 Drying stores the visible finish separately from the accumulated dry paint totals. The existing PIGMENT3 layout has room for that finish, with a marker to distinguish older pixels. Using a single middle spectral band makes the coverage estimate independent of the base color and avoids a second full spectral integration during lighting.
+
+## Agent strokes use the current brush model
+
+The user approved fixing the agent protocol before writing a painting skill. Recordings treat a missing contact flag as the original footprint, which keeps older files pixel-faithful but gave agents the old brushes whenever they left the flag out. Studio now fills in the flag when it reads new events from an agent and saves it with the stroke. Recording replay is unchanged, and an explicit `false` still selects the original footprint.
+
+`apply` compiles every event before it commits any of them, matching paint batches. Unknown request and sample fields are errors for agents. Recording files stay tolerant of unknown sample fields. Serve responses report each stroke's brush load and extent. The load copies run on the GPU between strokes and are read back once per request.

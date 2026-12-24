@@ -18,6 +18,23 @@ pub enum BrushKind {
     SoftMop,
 }
 
+impl BrushKind {
+    /// Stroke flag that selects each brush's current contact model, in variant order.
+    /// Recordings without the flag replay with the brush's original footprint.
+    const CONTACT_FLAGS: [&str; 6] = [
+        "round_pressure",
+        "bristle_sweep",
+        "filbert_sweep",
+        "fan_sweep",
+        "knife_sweep",
+        "mop_sweep",
+    ];
+
+    pub fn contact_flag(self) -> &'static str {
+        Self::CONTACT_FLAGS[self as usize]
+    }
+}
+
 impl From<Brush> for BrushKind {
     fn from(b: Brush) -> Self {
         match b {
@@ -1276,6 +1293,12 @@ impl Recording {
             brush,
             group,
             samples,
+            round_pressure,
+            bristle_sweep,
+            filbert_sweep,
+            fan_sweep,
+            knife_sweep,
+            mop_sweep,
             ..
         } = &mut self.events[idx]
         {
@@ -1286,6 +1309,18 @@ impl Recording {
                 *angle_deg = a;
             }
             if let Some(b) = edit.brush {
+                // Keep the current contact model when a stroke changes brush.
+                let flags = [
+                    round_pressure,
+                    bristle_sweep,
+                    filbert_sweep,
+                    fan_sweep,
+                    knife_sweep,
+                    mop_sweep,
+                ];
+                if *flags[*brush as usize] {
+                    *flags[b as usize] = true;
+                }
                 *brush = b;
             }
             if let Some(ref g) = edit.group {

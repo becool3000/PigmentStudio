@@ -97,6 +97,22 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "render", "out": "out_{mode}.png", "mode": "color,normal", "normal_convention": "gl", "smooth_height": true, "bit_depth": 16}`
 * `{"op": "set_canvas_size", "width": 3840, "height": 2160}` (resize canvas between `128×128` and `4096×4096`)
 
+Unknown fields are rejected on every operation that takes parameters, on paint events and on stroke samples. The error names the field and, for paint events, its position in `events`.
+
+`apply` checks every event before painting. If one is invalid, nothing is applied and the recording, paint, revision and batch undo history stay as they were.
+
+New strokes sent through `apply` or `apply_batch` use the same brush contact model as the desktop. Studio sets the matching flag (`round_pressure`, `bristle_sweep`, `filbert_sweep`, `fan_sweep`, `knife_sweep` or `mop_sweep`) and saves it in the recording. Send the flag as `false` for the original footprint. Strokes marked `ink`, `charcoal`, `directional_mop`, `legacy_sweep` or `legacy_reservoir` are left as sent. `load_recording` and `--render` never add flags, so existing recordings replay unchanged. `auto_follow` still defaults to `false`.
+
+Both operations return a `strokes` list in `--serve`:
+
+```json
+{"id": "s3", "bounds": [35, 15, 950, 50], "load_before_pct": 25.0, "load_after_pct": 15.44}
+```
+
+`bounds` is `[x, y, width, height]` clipped to the stroke's surface, or `null` if the stroke missed it. It is the extent of the path and brush size, not a measurement of changed pixels. Loads are percentages of a full brush. The difference is the net paint that left the brush, so pickup from wet paint and Auto Flow refills reduce it. One `set_mix` or dip adds 25%. Repeat it with `"clean": false` to load more. Ink and charcoal strokes report only `id` and `bounds`.
+
+`warnings` appears when a stroke used an empty brush, ran out of paint or fell outside its surface. The stroke is still recorded. An empty Soft Mop or palette knife does not warn, because blending and scraping are normal uses. The live attachment applies the same defaults and field checks but does not return `strokes`. A retried batch returns its receipt without them.
+
 ### Undoable paint batches
 
 On a fresh `--serve` process, `ping` reports revision 0 and an empty undo stack.
@@ -112,7 +128,7 @@ Retry with the same batch ID and original payload, including the original expect
 
 Each batch can contain up to 64 events, 2,048 stroke samples, and 1,023 compiled paint commands. Supported events include oil strokes on the canvas or palette, brush service, pigment mixes, Auto Flow, clear and dry operations, and swatch changes. Stroke samples must stay within their surface and use nondecreasing timestamps. A single stroke can travel up to 8,192 px and use a diameter of 1–512 px.
 
-Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision even if the request fails. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
+Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision. An `apply` that fails its checks does neither. Other legacy requests do both even if they fail. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
 
 ### Attach to an open workbench
 

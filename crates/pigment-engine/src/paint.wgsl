@@ -6,7 +6,7 @@ struct Dab {
     tubes: vec4<u32>, // one-based palette recipe
     sweep: vec4<f32>, // brush displacement, end radius and end pressure
 }
-struct Pigments { lo: vec4<f32>, hi: vec4<f32>, material: vec4<f32> }
+struct Pigments { lo: vec4<f32>, hi: vec4<f32>, material: vec4<f32>, latent: vec4<f32> }
 struct Band { k0: vec4<f32>, k1: vec4<f32>, s0: vec4<f32>, s1: vec4<f32>, xyz: vec4<f32> }
 struct AutoFlow { recipe: Pigments, enabled: u32, pad0: u32, pad1: u32, pad2: u32 }
 struct BrushState {
@@ -43,9 +43,9 @@ var<workgroup> sampled: array<Pigments, 64>;
 var<workgroup> weights: array<f32, 64>;
 var<workgroup> occupied: array<atomic<u32>, 8>;
 
-fn zero() -> Pigments { return Pigments(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0)); }
-fn add(a: Pigments, b: Pigments) -> Pigments { return Pigments(a.lo + b.lo, a.hi + b.hi, a.material + b.material); }
-fn scale(a: Pigments, s: f32) -> Pigments { return Pigments(a.lo * s, a.hi * s, a.material * s); }
+fn zero() -> Pigments { return Pigments(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0)); }
+fn add(a: Pigments, b: Pigments) -> Pigments { return Pigments(a.lo + b.lo, a.hi + b.hi, a.material + b.material, a.latent + b.latent); }
+fn scale(a: Pigments, s: f32) -> Pigments { return Pigments(a.lo * s, a.hi * s, a.material * s, a.latent * s); }
 fn amount(a: Pigments) -> f32 { return dot(a.lo, vec4<f32>(1.0)) + dot(a.hi, vec4<f32>(1.0)); }
 fn sheen_profile(paint: Pigments) -> vec2<f32> {
     let mass = amount(paint);
@@ -55,15 +55,21 @@ fn sheen_profile(paint: Pigments) -> vec2<f32> {
 // Estimate how much the film hides its substrate at the middle spectral band.
 fn finish_coverage(wet: Pigments) -> f32 {
     let band = bands[15];
-    let k = dot(wet.lo, band.k0) + dot(wet.hi, band.k1);
-    let s = dot(wet.lo, band.s0) + dot(wet.hi, band.s1);
+    let clear_mica = min(wet.lo.w, wet.latent.x);
+    let k = max(0.0, dot(wet.lo, band.k0) + dot(wet.hi, band.k1) - clear_mica * band.k0.w);
+    let s = max(0.0, dot(wet.lo, band.s0) + dot(wet.hi, band.s1) - clear_mica * band.s0.w);
     let u = sqrt(k * (k + 2.0 * s));
     // Kubelka–Munk reflectance difference over ideal white and black.
     let t = tanh(u);
-    if (u < 0.00001) { return clamp(s / (1.0 + s), 0.0, 1.0); }
-    let black = s * t / (u + (k + s) * t);
-    let white = (u - k * t) / (u + k * t);
-    return clamp(1.0 - (white - black), 0.0, 1.0);
+    var km_cover = 0.0;
+    if (u < 0.00001) {
+        km_cover = clamp(s / (1.0 + s), 0.0, 1.0);
+    } else {
+        let black = s * t / (u + (k + s) * t);
+        let white = (u - k * t) / (u + k * t);
+        km_cover = clamp(1.0 - (white - black), 0.0, 1.0);
+    }
+    return max(km_cover, clamp(wet.latent.x * 0.85, 0.0, 1.0));
 }
 
 // Wet zw carry gold and silver mass. Dry pixels only need the visible surface.
@@ -100,12 +106,35 @@ fn visible_finish(wet: Pigments, dry: Pigments) -> vec2<f32> {
     return mix(dry_finish(dry), sheen_profile(wet), finish_coverage(wet));
 }
 
+fn mica_fraction(p: Pigments) -> f32 {
+    let a = amount(p);
+    return select(0.0, clamp(p.latent.x / a, 0.0, 1.0), a > 0.000001);
+}
+fn mica_thickness(p: Pigments) -> f32 {
+    return select(0.5, clamp(p.latent.y / p.latent.x, 0.0, 1.0), p.latent.x > 0.000001);
+}
+fn visible_mica(wet: Pigments, dry: Pigments) -> vec2<f32> {
+    let top_f = mica_fraction(wet);
+    let top_t = mica_thickness(wet);
+    if (amount(dry) <= 0.000001) { return vec2<f32>(top_f, top_t); }
+    let base_f = mica_fraction(dry);
+    let base_t = mica_thickness(dry);
+    if (amount(wet) <= 0.000001) { return vec2<f32>(base_f, base_t); }
+    let cover = finish_coverage(wet);
+    let f = mix(base_f, top_f, cover);
+    let wb = base_f * (1.0 - cover);
+    let wt = top_f * cover;
+    let t = select(0.5, (base_t * wb + top_t * wt) / (wb + wt), wb + wt > 0.000001);
+    return vec2<f32>(f, t);
+}
+
 fn pure(id: u32, mass: f32) -> Pigments {
     let ids = vec4<u32>(id);
     return Pigments(
         select(vec4<f32>(0.0), vec4<f32>(mass), ids == vec4<u32>(0u, 1u, 2u, 3u)),
         select(vec4<f32>(0.0), vec4<f32>(mass), ids == vec4<u32>(4u, 5u, 6u, 7u)),
-        vec4<f32>(0.42 * mass, 0.53 * mass, 0.0, 0.0)
+        vec4<f32>(0.42 * mass, 0.53 * mass, 0.0, 0.0),
+        vec4<f32>(0.0)
     );
 }
 fn cw() -> u32 { return select(state.canvas_w, 1024u, state.canvas_w == 0u); }
@@ -535,8 +564,9 @@ fn composite_linear_color(wet: Pigments, at: u32, is_canvas: bool) -> vec3<f32> 
             let r_sub = r_sub2[c];
             var r_int = r_sub;
             if (wet_total > 0.00001) {
-                let k_wet = dot(wet.lo, band.k0) + dot(wet.hi, band.k1);
-                let s_wet = dot(wet.lo, band.s0) + dot(wet.hi, band.s1);
+                let clear_mica = min(wet.lo.w, wet.latent.x);
+                let k_wet = max(0.0, dot(wet.lo, band.k0) + dot(wet.hi, band.k1) - clear_mica * band.k0.w);
+                let s_wet = max(0.0, dot(wet.lo, band.s0) + dot(wet.hi, band.s1) - clear_mica * band.s0.w);
                 let s_safe = max(s_wet, 0.000001);
                 let r = k_wet / s_safe;
                 let a = 1.0 + r;
@@ -568,12 +598,14 @@ fn flake_angle(axis: vec2<f32>) -> u32 {
 fn visible_axis(word: u32, wet: Pigments, dry: Pigments) -> u32 {
     let top = (word >> 16u) & 255u;
     let ground = word >> 24u;
-    if (dry.material.z >= 0.0) { return top; }
+    if (dry.material.z >= 0.0 && dry.latent.x <= 0.000001) { return top; }
     if (amount(wet) <= 0.000001) { return ground; }
     let cover = finish_coverage(wet);
     let m = metal_fraction(wet);
     let d = visible_metals(zero(),dry);
-    return select(ground,top,cover*(m.x+m.y) > (1.0-cover)*(d.x+d.y));
+    let mw = m.x + m.y + mica_fraction(wet);
+    let md = d.x + d.y + mica_fraction(dry);
+    return select(ground, top, cover * mw > (1.0 - cover) * md);
 }
 
 @compute @workgroup_size(8, 8)
@@ -603,7 +635,7 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             contact = w;
             paint = add(scale(paint, 1.0 - pickup_rate(tuned, w)), scale(state.transfer[u32(footprint.y)], w));
         }
-        if (pixel.y < ch() && pixel.x < cw() && contact > 0.015 && paint.material.z + paint.material.w > 0.000001) {
+        if (pixel.y < ch() && pixel.x < cw() && contact > 0.015 && paint.material.z + paint.material.w + paint.latent.x > 0.000001) {
             var axis = 255u;
             if (dot(dab.sweep.xy,dab.sweep.xy) > 0.000001) {
                 axis = flake_angle(dab.sweep.xy);
@@ -691,8 +723,9 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
                             }
                             let band = bands[i];
                             let r_sub = r_sub2[c];
-                            let k_wet = dot(wet.lo, band.k0) + dot(wet.hi, band.k1);
-                            let s_wet = dot(wet.lo, band.s0) + dot(wet.hi, band.s1);
+                            let clear_mica = min(wet.lo.w, wet.latent.x);
+                            let k_wet = max(0.0, dot(wet.lo, band.k0) + dot(wet.hi, band.k1) - clear_mica * band.k0.w);
+                            let s_wet = max(0.0, dot(wet.lo, band.s0) + dot(wet.hi, band.s1) - clear_mica * band.s0.w);
                             let s_safe = max(s_wet, 0.000001);
                             let r = k_wet / s_safe;
                             let a = 1.0 + r;
@@ -723,11 +756,14 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
                 if (wet_total > 0.000001) {
                     let finish = visible_finish(wet, dry);
                     let metals = visible_metals(wet, dry);
+                    let mica = visible_mica(wet, dry);
+                    let total = amount(combined);
                     combined.material = vec4<f32>(combined.material.xy, finish.x, 1.0 + finish.y);
                     if (any(metals > vec2<f32>(0.00012))) {
                         let pair = round(finish * 4095.0) * 4096.0 + round(metals * 4095.0);
                         combined.material = vec4<f32>(combined.material.xy, -1.0 - pair.x, pair.y);
                     }
+                    combined.latent = vec4<f32>(mica.x * total, mica.y * mica.x * total, 0.0, 0.0);
                 }
                 dry_canvas[cat] = combined;
                 canvas[at] = zero();
@@ -736,7 +772,8 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             paint = Pigments(
                 vec4<f32>(dab.brush.x, dab.brush.y, dab.brush.z, dab.brush.w),
                 vec4<f32>(dab.axis.x, dab.axis.y, dab.axis.z, dab.axis.w),
-                vec4<f32>(dab.sweep.xy * (dot(dab.brush, vec4<f32>(1.0)) + dot(dab.axis, vec4<f32>(1.0))), 0.0, 0.0)
+                vec4<f32>(dab.sweep.xy * (dot(dab.brush, vec4<f32>(1.0)) + dot(dab.axis, vec4<f32>(1.0))), 0.0, 0.0),
+                vec4<f32>(0.0)
             );
             canvas[at] = paint;
         } else if (dab.mode.x == 15u) {
@@ -1019,15 +1056,6 @@ fn room_level(uv: vec2<f32>, level: u32) -> vec3<f32> {
         mix(room_texel(base.x, base.y+1, level), room_texel(base.x+1, base.y+1, level), f.x), f.y);
 }
 
-// Palette, brush and feed chips have no view vector. Use a fixed studio highlight.
-fn metal_chip(p: Pigments, base: vec3<f32>) -> vec3<f32> {
-    if (!any(p.material.zw > vec2<f32>(0.0))) { return base; }
-    let m = metal_fraction(p);
-    let f = min(1.0, m.x + m.y) * min(1.0, amount(p)*1.5);
-    let lit = mix(metal_fresnel(1u,1.0),metal_fresnel(2u,1.0),m.y / max(0.000001,m.x+m.y));
-    return mix(base, lit * 0.78, f);
-}
-
 // Generated by calibration/train_flakes.py.
 // BEGIN trained flakes
 fn neural_flakes(x: vec4<f32>) -> f32 {
@@ -1059,6 +1087,134 @@ fn neural_flakes(x: vec4<f32>) -> f32 {
     return clamp(sum, 0.0, 0.97);
 }
 // END trained flakes
+
+// Generated by calibration/train_mica.py.
+// BEGIN trained mica
+fn neural_mica(x: vec4<f32>) -> vec3<f32> {
+    let a0 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(-0.38138889, 1.11316507, 0.19629628, -0.36960582)),
+        dot(x, vec4<f32>(0.13732286, 0.27194770, -0.87422260, 0.45681452)),
+        dot(x, vec4<f32>(0.24687394, -0.43338572, 0.58881664, -1.06670468)),
+        dot(x, vec4<f32>(-1.39393945, -0.72372683, -0.32717354, -0.32757689))
+    ));
+    let a1 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(-0.27345617, -0.76667232, -0.39496519, 1.23417969)),
+        dot(x, vec4<f32>(-0.49026654, 0.20553642, -0.51981044, -0.53426002)),
+        dot(x, vec4<f32>(-0.51016227, -0.39985336, 0.01585374, -0.04674669)),
+        dot(x, vec4<f32>(1.14405925, 0.23742234, -0.57941345, 0.22443528))
+    ));
+    let a2 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(0.13221276, -0.89790319, -0.72639315, -0.32657891)),
+        dot(x, vec4<f32>(0.33071305, 0.24140813, -0.85428565, -0.34456418)),
+        dot(x, vec4<f32>(-0.83143878, -0.84138609, -1.00834008, 1.11474634)),
+        dot(x, vec4<f32>(-0.33877125, -0.02086611, -0.23830824, -0.38552922))
+    ));
+    let a3 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(-1.54302199, -0.58190464, 0.64405805, 0.59713948)),
+        dot(x, vec4<f32>(0.16070205, 0.74211283, -0.02811616, -0.97526473)),
+        dot(x, vec4<f32>(0.72718184, -0.14196863, -1.24223805, -0.74743814)),
+        dot(x, vec4<f32>(-0.94937882, -0.42365420, -0.20313168, -0.30968743))
+    ));
+    let a4 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(-1.34086894, -0.37901345, 0.42622921, 0.78647465)),
+        dot(x, vec4<f32>(-2.20047837, 0.01839998, -0.74830902, 0.59030338)),
+        dot(x, vec4<f32>(0.43372466, 0.87388969, 0.81943551, -1.29226947)),
+        dot(x, vec4<f32>(1.29548386, 1.64155724, 0.28202538, -0.68693464))
+    ));
+    let a5 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(x, vec4<f32>(-0.51662251, -2.47604816, 0.27085543, 0.94752744)),
+        dot(x, vec4<f32>(-0.31891232, 0.38214554, -0.42215216, -0.82892029)),
+        dot(x, vec4<f32>(-0.15814861, -1.08519370, 0.96211461, 0.34739390)),
+        dot(x, vec4<f32>(1.09798350, 0.41472269, 0.82547427, -0.00992869))
+    ));
+    var sum = vec3<f32>(0.0);
+    let b0 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(0.73146644, 0.38563055, 0.09982392, 0.05039567)) + dot(a1, vec4<f32>(0.54682078, 0.18579000, 0.10199541, 0.01145318)) + dot(a2, vec4<f32>(-0.12401060, 0.07677629, -0.56213183, -0.32939766)) + dot(a3, vec4<f32>(0.01312740, 0.05941005, 0.26623689, -0.04565862)) + dot(a4, vec4<f32>(-1.24011767, 0.04065584, 0.23349222, -0.31422544)) + dot(a5, vec4<f32>(-2.87951297, 0.04427477, 0.71371970, -0.06991509)) + 0.08622624,
+        dot(a0, vec4<f32>(0.19507215, 0.13891343, -0.52429796, -0.37627261)) + dot(a1, vec4<f32>(-0.34898437, -0.38218848, -0.07021273, -0.26315727)) + dot(a2, vec4<f32>(0.17988258, 0.36879182, -1.69455307, 0.29811267)) + dot(a3, vec4<f32>(0.65206102, -0.04635847, 0.09351920, -0.21615279)) + dot(a4, vec4<f32>(0.36179390, 1.48928449, -1.69808626, 0.71192834)) + dot(a5, vec4<f32>(0.59847508, 0.08547370, -0.17168113, -0.16444977)) + 0.05095297,
+        dot(a0, vec4<f32>(-0.49223846, -0.97826797, -0.07908265, -0.09784622)) + dot(a1, vec4<f32>(-0.18310073, -0.93392203, -0.55155480, -0.22704356)) + dot(a2, vec4<f32>(0.40740182, -0.27086359, -0.27798813, 0.57129959)) + dot(a3, vec4<f32>(-0.05471941, -0.47961704, -0.28145357, 0.07830344)) + dot(a4, vec4<f32>(-0.36609136, -0.73537923, -0.05412025, 0.05154332)) + dot(a5, vec4<f32>(-1.20576787, -0.73539350, -0.03519860, -0.12133422)) + -0.25393237,
+        dot(a0, vec4<f32>(0.03659187, 0.30691829, -0.30537210, -0.27733576)) + dot(a1, vec4<f32>(-0.39111848, 0.18633872, -0.02850084, -0.11851288)) + dot(a2, vec4<f32>(-0.19347142, 0.03021239, -0.05642077, 0.19867623)) + dot(a3, vec4<f32>(-0.49913477, 0.06398920, 0.15424039, -0.30436309)) + dot(a4, vec4<f32>(-0.48772594, -0.07768898, 0.15688873, -0.61783652)) + dot(a5, vec4<f32>(-0.10088265, 0.87042743, -0.45054814, -0.26275606)) + -0.44349679
+    ));
+    sum += b0[0] * vec3<f32>(0.01306737, 0.26422104, -0.14820080);
+    sum += b0[1] * vec3<f32>(0.09866579, 0.68353030, -0.23164783);
+    sum += b0[2] * vec3<f32>(-0.31111125, -0.06211292, 0.30486940);
+    sum += b0[3] * vec3<f32>(-0.04514410, 0.12146315, -0.16279294);
+    let b1 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(0.38816537, -0.23258909, 0.00178918, 0.31196738)) + dot(a1, vec4<f32>(-1.28539806, -0.02880290, -0.22464553, 0.25944780)) + dot(a2, vec4<f32>(0.12064854, -0.54303331, -1.64681544, -0.04795290)) + dot(a3, vec4<f32>(0.67012248, -0.34915410, -0.21978086, 0.09896867)) + dot(a4, vec4<f32>(0.51173160, 2.94241645, -1.02656907, 0.73848314)) + dot(a5, vec4<f32>(1.08728505, 0.43140722, 0.04073322, -0.54412951)) + 0.04000045,
+        dot(a0, vec4<f32>(-0.37422253, -0.46307523, 0.28193758, 0.80100840)) + dot(a1, vec4<f32>(-0.66832771, 0.49542518, 0.14972558, -0.22108052)) + dot(a2, vec4<f32>(-0.60429447, 0.19257584, 0.42646655, 0.69725739)) + dot(a3, vec4<f32>(-0.02426889, 0.43801071, 0.12627323, 0.29655061)) + dot(a4, vec4<f32>(-0.71871576, -0.55724362, -0.18789286, 0.20169338)) + dot(a5, vec4<f32>(-0.58268316, 0.53925222, -0.21901671, 0.00023410)) + -0.32045963,
+        dot(a0, vec4<f32>(-0.62597481, -0.62724752, 0.03723683, -0.17665712)) + dot(a1, vec4<f32>(-0.28060674, 0.15035307, 0.23546546, -0.29241620)) + dot(a2, vec4<f32>(-0.65770746, 0.06652397, -0.63353653, -0.25656702)) + dot(a3, vec4<f32>(-0.28819082, 0.15265712, 0.34026941, -0.20689762)) + dot(a4, vec4<f32>(-0.04562851, -0.43342585, -0.05286760, -1.06284896)) + dot(a5, vec4<f32>(-0.11975652, 0.29845202, 0.12067333, 0.15493994)) + -0.22751121,
+        dot(a0, vec4<f32>(0.30077693, -0.31330846, -0.64391797, 0.34098055)) + dot(a1, vec4<f32>(0.14154754, 0.04492578, -0.11189278, -0.19415808)) + dot(a2, vec4<f32>(-0.95250437, -0.04946451, -0.62144521, -0.40647373)) + dot(a3, vec4<f32>(-0.45793498, -0.33558144, -0.06172269, -0.03015277)) + dot(a4, vec4<f32>(-0.03002778, -0.37489133, -0.09816813, -0.12700520)) + dot(a5, vec4<f32>(-0.13117563, -0.18018453, -0.75559574, -0.06849322)) + -0.24407159
+    ));
+    sum += b1[0] * vec3<f32>(0.62957342, -0.09484950, -0.10195916);
+    sum += b1[1] * vec3<f32>(-0.01536266, -0.17933619, -0.09629984);
+    sum += b1[2] * vec3<f32>(-0.06393666, 0.23333393, -0.21904768);
+    sum += b1[3] * vec3<f32>(0.16120301, -0.17751295, -0.23609333);
+    let b2 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(0.18077193, -1.27495380, -0.14165261, -0.81614180)) + dot(a1, vec4<f32>(0.50530984, 0.13369222, -0.11659948, -0.17055194)) + dot(a2, vec4<f32>(-0.22555798, -0.94938348, -0.36073586, 0.20766192)) + dot(a3, vec4<f32>(0.53443836, 0.50881817, -0.33762256, -0.16608359)) + dot(a4, vec4<f32>(0.41463750, 0.81443335, -0.45527842, -0.11112319)) + dot(a5, vec4<f32>(1.03387728, 0.04472181, 0.58595282, 0.45949259)) + -0.18422409,
+        dot(a0, vec4<f32>(-0.22287324, 0.06664761, 0.27721110, -0.44371164)) + dot(a1, vec4<f32>(-0.29725883, 0.04755364, 0.07735922, -0.27581627)) + dot(a2, vec4<f32>(0.15203288, -0.67750537, -0.44995521, -0.50792925)) + dot(a3, vec4<f32>(-0.81646070, 0.19496312, -0.01703001, 0.27692428)) + dot(a4, vec4<f32>(-0.20365788, -0.10854690, 0.29312114, 0.32097266)) + dot(a5, vec4<f32>(0.38698578, -0.17196144, -0.12716319, -0.63348908)) + -0.25374516,
+        dot(a0, vec4<f32>(-0.38455087, 0.18302271, -0.20473262, -0.28864035)) + dot(a1, vec4<f32>(-0.14238066, -0.31553154, 0.28601179, -0.25404633)) + dot(a2, vec4<f32>(0.23282863, -0.45143997, -0.07652228, 0.46530598)) + dot(a3, vec4<f32>(-0.29231912, -0.32601385, -0.19540109, 0.18992712)) + dot(a4, vec4<f32>(0.05916973, -0.51356130, -0.17649855, -0.44069383)) + dot(a5, vec4<f32>(0.52271261, -0.11866078, -0.19235879, -0.19232453)) + -0.23780671,
+        dot(a0, vec4<f32>(0.07038766, 0.25128744, 0.20883497, 0.63356001)) + dot(a1, vec4<f32>(0.59759999, -0.72176931, -0.60308667, -0.21425643)) + dot(a2, vec4<f32>(-0.34294453, -0.15804256, 0.02520302, 0.06296025)) + dot(a3, vec4<f32>(0.16715957, -0.37404446, -0.28077796, -0.28489039)) + dot(a4, vec4<f32>(-0.11277797, 0.11758875, -0.80533927, 0.91603317)) + dot(a5, vec4<f32>(-0.91241429, -0.13062784, 0.73706327, -0.63073560)) + -0.27891504
+    ));
+    sum += b2[0] * vec3<f32>(0.02961347, 0.32400258, 0.87669895);
+    sum += b2[1] * vec3<f32>(0.05805970, 0.12568206, 0.21709215);
+    sum += b2[2] * vec3<f32>(0.26709639, -0.04119829, -0.12491203);
+    sum += b2[3] * vec3<f32>(-0.16456213, -0.86065734, 0.92235461);
+    let b3 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(-0.21701288, -0.09303505, -0.24978529, -0.17717952)) + dot(a1, vec4<f32>(-0.57651518, -0.22577578, -0.57745317, -0.41309991)) + dot(a2, vec4<f32>(0.16667950, 0.81626943, -0.11041571, 0.35624362)) + dot(a3, vec4<f32>(-0.29629844, 0.16371901, -0.17635920, -0.26807322)) + dot(a4, vec4<f32>(-0.28281535, 0.66223524, -0.11546696, -0.23597459)) + dot(a5, vec4<f32>(0.41470695, 0.31119853, -0.01000599, 0.35196976)) + 0.00000000,
+        dot(a0, vec4<f32>(-0.95198459, -0.06435406, -0.39236149, 0.17208861)) + dot(a1, vec4<f32>(-0.49358678, 0.45457438, 0.27057468, 0.14467379)) + dot(a2, vec4<f32>(0.41511840, 0.25614182, -0.09785812, -0.06734797)) + dot(a3, vec4<f32>(0.28434488, -0.40175143, 0.04767932, -0.09638709)) + dot(a4, vec4<f32>(0.03654828, 0.41468974, 0.47984748, -0.96472388)) + dot(a5, vec4<f32>(-0.09677294, -0.19620067, 0.05799663, -0.03311713)) + 0.00000000,
+        dot(a0, vec4<f32>(-0.16314581, -0.40748593, -0.06007516, -0.12525032)) + dot(a1, vec4<f32>(-0.40384086, -0.16451055, 0.02617842, -1.41760975)) + dot(a2, vec4<f32>(-0.39813811, -0.36107313, 0.35405348, 0.47774689)) + dot(a3, vec4<f32>(0.02804048, 0.10374318, -0.29750404, -0.04164911)) + dot(a4, vec4<f32>(-0.66685195, 0.38753166, -0.17507788, -0.03618925)) + dot(a5, vec4<f32>(0.07037006, -0.06254003, -0.39429403, -0.14094591)) + -0.29669047,
+        dot(a0, vec4<f32>(-0.11262057, -0.51426281, -0.67056745, -0.42589241)) + dot(a1, vec4<f32>(-0.32077788, -0.06281783, 0.27794599, -0.12957464)) + dot(a2, vec4<f32>(-0.31766798, -0.01410273, -0.29654052, 0.04225037)) + dot(a3, vec4<f32>(-0.26164918, 0.29815533, 0.45825180, 0.17962270)) + dot(a4, vec4<f32>(-0.03304435, 0.07016502, -0.31072717, -0.48217314)) + dot(a5, vec4<f32>(-0.04269201, -0.20850103, 0.32910482, 0.18943553)) + 0.00000000
+    ));
+    sum += b3[0] * vec3<f32>(-0.15201688, 0.04088725, -0.00534386);
+    sum += b3[1] * vec3<f32>(0.03712358, -0.17698076, -0.19751171);
+    sum += b3[2] * vec3<f32>(0.22237253, -0.06247225, -0.04466202);
+    sum += b3[3] * vec3<f32>(-0.20890129, 0.07212162, 0.06388575);
+    let b4 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(-1.80818268, -0.33021627, -0.14134851, -0.01627493)) + dot(a1, vec4<f32>(0.70367808, -0.46365488, 0.21464791, 0.48992962)) + dot(a2, vec4<f32>(-0.49592778, -0.24991574, 0.33153825, -0.13738592)) + dot(a3, vec4<f32>(0.70037331, 0.24698782, 0.72147266, 0.11291237)) + dot(a4, vec4<f32>(0.51621495, 0.64913037, 0.13514315, -0.27635313)) + dot(a5, vec4<f32>(-0.84148071, -0.15826140, -0.21657950, -0.34592447)) + 0.02112055,
+        dot(a0, vec4<f32>(0.44052009, 0.29237164, 0.02399281, -0.35587377)) + dot(a1, vec4<f32>(0.46127879, 0.65444971, 0.36377159, -1.30464671)) + dot(a2, vec4<f32>(-0.59553400, 0.93408006, 0.18005260, 0.37401680)) + dot(a3, vec4<f32>(0.53200844, -0.26344960, -0.10810020, 0.31960761)) + dot(a4, vec4<f32>(0.58280078, -0.61665153, -0.19296983, 0.43812244)) + dot(a5, vec4<f32>(-2.66121098, -0.03801358, 0.36695811, -0.94247964)) + 0.01722440,
+        dot(a0, vec4<f32>(-0.42209742, -0.29310557, -0.30687737, 0.03545600)) + dot(a1, vec4<f32>(-0.79043232, 0.53784022, 0.42862449, -0.01515204)) + dot(a2, vec4<f32>(-0.04359408, -1.01621437, 0.05658042, -0.07879894)) + dot(a3, vec4<f32>(-0.40273485, 0.45880657, -0.48640681, -0.07975482)) + dot(a4, vec4<f32>(0.54542757, -0.78012981, 0.15768956, -0.60923880)) + dot(a5, vec4<f32>(-0.55107365, 0.00267596, -1.05347410, 0.01912063)) + -0.25398845,
+        dot(a0, vec4<f32>(-1.25418112, 0.07214404, 0.06287131, 0.07643177)) + dot(a1, vec4<f32>(0.29073932, 0.03663536, -0.14810108, -1.47908421)) + dot(a2, vec4<f32>(-0.19172255, 0.05339422, -1.32397233, 0.25529404)) + dot(a3, vec4<f32>(0.49554556, -0.20692862, -0.08096253, 0.08151127)) + dot(a4, vec4<f32>(0.64946638, 1.29178648, -0.37974510, -0.69147812)) + dot(a5, vec4<f32>(0.28580712, -0.04141549, -0.59427880, 0.26853991)) + -0.04952623
+    ));
+    sum += b4[0] * vec3<f32>(0.56675527, 0.27084920, -0.32897075);
+    sum += b4[1] * vec3<f32>(0.35649533, 0.25193108, 0.23076890);
+    sum += b4[2] * vec3<f32>(-0.03666389, 0.25455096, 0.38460903);
+    sum += b4[3] * vec3<f32>(0.22850432, 0.55695511, 0.51461353);
+    let b5 = max(vec4<f32>(0.0), vec4<f32>(
+        dot(a0, vec4<f32>(-0.61072023, -0.67863579, -0.05673494, -0.05538974)) + dot(a1, vec4<f32>(-0.42542612, 0.94399219, 0.81163296, -0.35721063)) + dot(a2, vec4<f32>(-0.15347438, -0.40134688, -0.45364452, 0.01695209)) + dot(a3, vec4<f32>(-0.08310257, -0.32784517, 0.30262942, 0.39220410)) + dot(a4, vec4<f32>(-0.19251761, -1.11772641, -0.29617398, -0.44125499)) + dot(a5, vec4<f32>(-0.72006705, 0.47804507, -0.28253442, 0.17248902)) + -0.51009740,
+        dot(a0, vec4<f32>(-0.26071697, -0.20365052, 0.47971476, 0.35207269)) + dot(a1, vec4<f32>(-0.25090450, -0.38462516, 0.17781610, 0.34393825)) + dot(a2, vec4<f32>(-0.11516467, 0.06181421, -0.52863251, 0.22059461)) + dot(a3, vec4<f32>(-0.08101566, -0.68176832, -0.29948170, 0.07848020)) + dot(a4, vec4<f32>(-0.06881578, 0.04087096, -0.36207093, -0.24599711)) + dot(a5, vec4<f32>(0.36892453, -0.43413502, -0.69567276, -0.43239070)) + -0.25288757,
+        dot(a0, vec4<f32>(0.55055737, 0.37710980, 0.07830980, -0.00117730)) + dot(a1, vec4<f32>(0.01907221, 0.44454828, 0.16027788, -1.59671165)) + dot(a2, vec4<f32>(0.47049867, 0.06585895, -6.09077393, 0.35006639)) + dot(a3, vec4<f32>(0.73092414, -0.21904220, -0.76767032, -0.23976511)) + dot(a4, vec4<f32>(0.54613940, -1.74390395, 0.87785425, -0.34306253)) + dot(a5, vec4<f32>(0.03520804, 0.16518949, -0.28843619, -0.86516384)) + 0.22655532,
+        dot(a0, vec4<f32>(-0.57211738, -0.28045973, -0.31575499, 0.19549102)) + dot(a1, vec4<f32>(-0.28325914, 0.02853544, -0.53740222, 0.18245810)) + dot(a2, vec4<f32>(0.10177308, 0.07406263, -0.78671644, 0.20172414)) + dot(a3, vec4<f32>(-0.48090265, -0.13162319, 0.00123108, -0.14843290)) + dot(a4, vec4<f32>(-0.25299172, -0.54586295, -0.25130559, 0.03709821)) + dot(a5, vec4<f32>(-0.65580889, -0.49448709, -0.30382051, -0.29040202)) + -0.25803392
+    ));
+    sum += b5[0] * vec3<f32>(0.00195031, -0.11838484, -0.05775490);
+    sum += b5[1] * vec3<f32>(0.00833750, 0.02313476, 0.03241778);
+    sum += b5[2] * vec3<f32>(0.04558421, -0.01857464, 0.59398343);
+    sum += b5[3] * vec3<f32>(0.02959270, -0.15535793, -0.22011568);
+    return clamp(sum, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+// END trained mica
+
+fn eval_mica(cosine: f32, thick: f32) -> vec3<f32> {
+    let c = clamp(cosine, 0.0, 1.0);
+    let c1 = sqrt(max(0.000001, 1.0 - 0.36491464 * (1.0 - c * c)));
+    return neural_mica(vec4<f32>(c, thick, c1 * thick, 1.0));
+}
+
+// Palette, brush and feed chips have no view vector. Use a fixed studio highlight.
+fn metal_chip(p: Pigments, base: vec3<f32>) -> vec3<f32> {
+    var out = base;
+    let total = amount(p);
+    if (any(p.material.zw > vec2<f32>(0.0))) {
+        let m = metal_fraction(p);
+        let f = min(1.0, m.x + m.y) * min(1.0, total * 1.5);
+        let lit = mix(metal_fresnel(1u, 1.0), metal_fresnel(2u, 1.0), m.y / max(0.000001, m.x + m.y));
+        out = mix(out, lit * 0.78, f);
+    }
+    if (p.latent.x > 0.000001) {
+        let mf = mica_fraction(p) * min(1.0, total * 1.5);
+        let mt = eval_mica(0.85, mica_thickness(p));
+        out = mix(out, out * 0.55 + mt * 0.75, mf);
+    }
+    return out;
+}
 
 // Deterministic microsurface sample in paint coordinates. Narrow longitudinal
 // slopes and wider transverse slopes give a brushed, directional reflection.
@@ -1218,11 +1374,45 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                 (radiance * environment_fresnel + direct_specular * vec3<f32>(1.0,0.98,0.95));
             // Bound HDR reflection before the existing display conversion.
             sheen = sheen / (vec3<f32>(1.0) + sheen);
+            let preview_mode = dab.tubes.w & 255u;
             var metals = vec2<f32>(0.0);
-            if (dab.tubes.w != 0u) {
-                metals = select(vec2<f32>(0.0,1.0),vec2<f32>(1.0,0.0),dab.tubes.w == 1u);
-            } else if (any(wet_paint.material.zw > vec2<f32>(0.0)) || dry_paint.material.z < 0.0) {
+            if (preview_mode == 1u || preview_mode == 2u) {
+                metals = select(vec2<f32>(0.0,1.0),vec2<f32>(1.0,0.0),preview_mode == 1u);
+            } else if (preview_mode == 0u && (any(wet_paint.material.zw > vec2<f32>(0.0)) || dry_paint.material.z < 0.0)) {
                 metals = visible_metals(wet_paint, dry_paint);
+            }
+            var mica_frac = 0.0;
+            var mica_thick = 0.5;
+            if (preview_mode == 3u) {
+                mica_frac = 1.0;
+                mica_thick = f32((dab.tubes.w >> 8u) & 255u) / 255.0;
+            } else if (preview_mode == 0u && (wet_paint.latent.x > 0.000001 || dry_paint.latent.x > 0.000001)) {
+                let vm = visible_mica(wet_paint, dry_paint);
+                mica_frac = vm.x;
+                mica_thick = vm.y;
+            }
+            if (mica_frac > 0.0 && coverage > 0.0) {
+                let vh = dot(V, H);
+                let direct_mica = oil_specular(reflection_N, L, V, H, roughness, 1.0);
+                let tint_env = eval_mica(nv, mica_thick);
+                let tint_dir = eval_mica(vh, mica_thick);
+                let reflected = sheen_scale * (
+                    radiance * tint_env
+                    + direct_mica * tint_dir * vec3<f32>(1.0, 0.98, 0.95));
+                let peak = max(reflected.r, max(reflected.g, reflected.b));
+                var mica_glaze = reflected / (1.0 + peak);
+                let axis = visible_axis(dry_substrate[cat].r3.w, wet_paint, dry_paint);
+                let flake = flake_sample(pixel, axis, reflection_N);
+                let ray = reflect(-V, flake.xyz);
+                let world = vec3<f32>(dot(ray, camera_right), dot(ray, camera_down), dot(ray, center_V));
+                let grain = clamp(roughness * 0.55, 0.12, 0.45);
+                let flake_direct = oil_specular(flake.xyz, L, V, H, grain, 1.0);
+                let light = studio_environment(world, grain) + vec3<f32>(flake_direct);
+                let sparkle = light * tint_env * sheen_scale;
+                let response = sparkle / (1.0 + max(sparkle.r, max(sparkle.g, sparkle.b)));
+                mica_glaze = mix(mica_glaze, response, (0.20 + 0.45 * flake.w) * (1.0 - roughness));
+                sheen = mix(sheen, coverage * mica_glaze, 0.95 * mica_frac);
+                diffuse_factor *= 1.0 - coverage * mica_frac * (0.45 + 0.35 * max(tint_env.r, max(tint_env.g, tint_env.b)));
             }
             let fraction = min(1.0, metals.x + metals.y);
             if (fraction > 0.0 && coverage > 0.0) {
@@ -1234,7 +1424,7 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
                     + direct_metal * mix(metal_fresnel(1u,vh),metal_fresnel(2u,vh),weight) * vec3<f32>(1.0,0.98,0.95));
                 let peak = max(reflected.r, max(reflected.g, reflected.b));
                 var metallic = reflected / (1.0 + peak);
-                if (dab.tubes.w == 0u) {
+                if (preview_mode == 0u) {
                     let axis = visible_axis(dry_substrate[cat].r3.w,wet_paint,dry_paint);
                     let flake = flake_sample(pixel,axis,reflection_N);
                     let ray = reflect(-V,flake.xyz);
@@ -1331,6 +1521,11 @@ fn incoming_service_paint(paint: Pigments) -> Pigments {
     } else if (dab.sweep.w == 2.0) {
         result = add(scale(pure(3u,1.0),0.95),scale(pure(7u,1.0),0.05));
         result.material = vec4<f32>(1.0,0.20,0.0,1.0);
+    } else if (dab.sweep.w >= 3.0) {
+        let thick = select(select(0.63333333, 0.43333333, dab.sweep.w == 4.0), 0.23333333, dab.sweep.w == 3.0);
+        result = pure(3u, 1.0);
+        result.material = vec4<f32>(1.0, 0.16, 0.0, 0.0);
+        result.latent = vec4<f32>(1.0, thick, 0.0, 0.0);
     }
     if (dab.sweep.z == 1.0) {
         result.material = vec4<f32>(dab.sweep.xy * amount(result), result.material.zw);

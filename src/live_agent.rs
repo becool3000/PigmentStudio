@@ -268,7 +268,7 @@ impl LiveSession {
                 }
             }
         }
-        let commands = prepare_batch(&mut events, &name, self.dims, self.tile, |id| {
+        let (commands, _) = prepare_batch(&mut events, &name, self.dims, self.tile, |id| {
             self.ids.contains(id)
         })?;
         let (complete, result) = mpsc::sync_channel(1);

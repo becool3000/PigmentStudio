@@ -10,9 +10,14 @@ pub const HISTORY: usize = 8;
 pub const MAX_COMMANDS: usize = 1024;
 pub const BRUSH_COUNT: usize = 6;
 pub const BRUSH_LANES: usize = 14;
-pub const BRUSH_LOAD_BYTES: usize = BRUSH_LANES * 48;
-pub const PRE_FLOW_BRUSH_BYTES: u64 = BRUSH_LOAD_BYTES as u64 + 192;
-pub const BRUSH_BYTES: u64 = PRE_FLOW_BRUSH_BYTES + 6 * 64;
+pub const PIGMENT_BYTES: usize = 64;
+pub const AUTO_FLOW_BYTES: usize = 80;
+pub const BRUSH_LOAD_BYTES: usize = BRUSH_LANES * PIGMENT_BYTES;
+/// Pigment mass that fills a brush, summed over its lanes. Matches `capacity` in `paint.wgsl`.
+pub const BRUSH_CAPACITY: f32 = 184_000.0;
+pub const PRE_FLOW_BRUSH_BYTES: u64 = BRUSH_LOAD_BYTES as u64 + 3 * PIGMENT_BYTES as u64 + 48;
+pub const STATE_DIMS_OFFSET: usize = PRE_FLOW_BRUSH_BYTES as usize - 12;
+pub const BRUSH_BYTES: u64 = PRE_FLOW_BRUSH_BYTES + 6 * AUTO_FLOW_BYTES as u64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CanvasDims {
@@ -57,11 +62,11 @@ impl CanvasDims {
     }
 
     pub fn paint_bytes(self) -> u64 {
-        self.atlas_width() as u64 * self.atlas_height() as u64 * 48
+        self.atlas_width() as u64 * self.atlas_height() as u64 * PIGMENT_BYTES as u64
     }
 
     pub fn dry_bytes(self) -> u64 {
-        self.width as u64 * self.height as u64 * 48
+        self.width as u64 * self.height as u64 * PIGMENT_BYTES as u64
     }
 
     pub fn substrate_bytes(self) -> u64 {
@@ -878,6 +883,9 @@ impl Export16 {
 pub enum Metal {
     Gold,
     Silver,
+    PearlGold,
+    InterferenceViolet,
+    PeacockTeal,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -886,10 +894,12 @@ pub enum MetalPreview {
     Off = 0,
     Gold = 1,
     Silver = 2,
+    Mica = 3,
 }
 
 pub struct PaintGpu {
     pub metal_preview: MetalPreview,
+    pub mica_thickness_nm: f32,
     may_have_flakes: bool,
     pub dims: CanvasDims,
     export16: std::sync::OnceLock<Export16>,
@@ -989,11 +999,9 @@ impl PaintGpu {
         );
         let history = std::collections::VecDeque::with_capacity(HISTORY);
         let mut init_state = vec![0u8; BRUSH_BYTES as usize];
-        init_state[852..864].copy_from_slice(bytemuck::cast_slice(&[
-            dims.width,
-            dims.height,
-            dims.atlas_width(),
-        ]));
+        init_state[STATE_DIMS_OFFSET..STATE_DIMS_OFFSET + 12].copy_from_slice(
+            bytemuck::cast_slice(&[dims.width, dims.height, dims.atlas_width()]),
+        );
         let state = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Brush loads and transfer"),
             contents: &init_state,
@@ -1183,6 +1191,7 @@ impl PaintGpu {
             neural_gloss: false,
             reflection_only: false,
             metal_preview: MetalPreview::Off,
+            mica_thickness_nm: 135.0,
             may_have_flakes: false,
             canvas_tilt: egui::Vec2::ZERO,
             layers: Layers::default(),
@@ -1252,11 +1261,9 @@ impl PaintGpu {
             BufferUsage::STORAGE,
         );
         let mut init_state = vec![0u8; BRUSH_BYTES as usize];
-        init_state[852..864].copy_from_slice(bytemuck::cast_slice(&[
-            dims.width,
-            dims.height,
-            dims.atlas_width(),
-        ]));
+        init_state[STATE_DIMS_OFFSET..STATE_DIMS_OFFSET + 12].copy_from_slice(
+            bytemuck::cast_slice(&[dims.width, dims.height, dims.atlas_width()]),
+        );
         let state = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -1454,10 +1461,10 @@ impl PaintGpu {
             UndoLayer::Paint => (
                 &self.canvas,
                 dims.atlas_height(),
-                u64::from(dims.atlas_width()) * 48,
+                u64::from(dims.atlas_width()) * PIGMENT_BYTES as u64,
             ),
             UndoLayer::Ink => (&self.ink_canvas, dims.height, width * 8),
-            UndoLayer::Dry => (&self.dry_canvas, dims.height, width * 48),
+            UndoLayer::Dry => (&self.dry_canvas, dims.height, width * PIGMENT_BYTES as u64),
             UndoLayer::Substrate => (&self.dry_substrate, dims.height, width * 64),
             UndoLayer::Sketch => (&self.sketch_canvas, dims.height, width * 4),
         }
@@ -1555,7 +1562,7 @@ impl PaintGpu {
             ]),
             usage: wgpu::BufferUsages::COPY_SRC,
         });
-        encoder.copy_buffer_to_buffer(&staging, 0, &self.state, 852, 12);
+        encoder.copy_buffer_to_buffer(&staging, 0, &self.state, STATE_DIMS_OFFSET as u64, 12);
     }
 
     pub fn encode(
@@ -1691,7 +1698,11 @@ impl PaintGpu {
                     encoder.clear_buffer(
                         &self.canvas,
                         0,
-                        Some(u64::from(self.dims.atlas_width()) * u64::from(self.dims.height) * 48),
+                        Some(
+                            u64::from(self.dims.atlas_width())
+                                * u64::from(self.dims.height)
+                                * PIGMENT_BYTES as u64,
+                        ),
                     );
                     encoder.clear_buffer(&self.dry_canvas, 0, None);
                     encoder.clear_buffer(&self.ink_canvas, 0, None);
@@ -1832,6 +1843,9 @@ impl PaintGpu {
                             dab.sweep[3] = match metal {
                                 Metal::Gold => 1.,
                                 Metal::Silver => 2.,
+                                Metal::PearlGold => 3.,
+                                Metal::InterferenceViolet => 4.,
+                                Metal::PeacockTeal => 5.,
                             };
                         }
                         BrushService::Dip(tube) => {
@@ -2136,7 +2150,9 @@ impl PaintGpu {
             basis[1][0].to_bits(),
             basis[2][0].to_bits(),
             if export_mode == 0 {
-                self.metal_preview as u32
+                let thick = (((self.mica_thickness_nm - 70.0) / 150.0).clamp(0.0, 1.0) * 255.0)
+                    .round() as u32;
+                (self.metal_preview as u32) | (thick << 8)
             } else {
                 0
             },
@@ -2251,8 +2267,9 @@ impl PaintGpu {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
     ) -> wgpu::Buffer {
-        let size = (crate::workbench::CUSTOM_JAR_COUNT * 48) as u64;
-        let offset = ((self.dims.height * self.dims.atlas_width() + 544) as u64) * 48;
+        let size = (crate::workbench::CUSTOM_JAR_COUNT * PIGMENT_BYTES) as u64;
+        let offset =
+            ((self.dims.height * self.dims.atlas_width() + 544) as u64) * PIGMENT_BYTES as u64;
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Custom jars readback"),
             size,
@@ -2273,9 +2290,9 @@ impl PaintGpu {
         queue.submit(Some(encoder.finish()));
         Self::map_readback(device, &staging, |bytes| {
             bytes
-                .chunks_exact(48)
+                .chunks_exact(PIGMENT_BYTES)
                 .map(|paint| {
-                    let values = bytemuck::pod_read_unaligned::<[f32; 12]>(paint);
+                    let values = bytemuck::pod_read_unaligned::<[f32; 16]>(paint);
                     let mass: f32 = values[..8].iter().sum();
                     (
                         mass,
@@ -2655,6 +2672,51 @@ impl PaintGpu {
         Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, dims))
     }
 
+    /// Buffer for `count` brush states written by [`PaintGpu::copy_brush_loads`].
+    pub fn brush_load_log(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Brush load log"),
+            size: (count * BRUSH_LOAD_BYTES) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        })
+    }
+
+    pub fn copy_brush_loads(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        log: &wgpu::Buffer,
+        index: usize,
+    ) {
+        let size = BRUSH_LOAD_BYTES as u64;
+        encoder.copy_buffer_to_buffer(&self.state, 0, log, index as u64 * size, size);
+    }
+
+    /// Reads the pigment mass on `brushes[i]` from entry `i` of a brush load log.
+    pub fn read_brush_loads(
+        device: &wgpu::Device,
+        log: &wgpu::Buffer,
+        brushes: &[Brush],
+    ) -> Result<Vec<f32>, String> {
+        Self::map_readback(device, log, |bytes| {
+            brushes
+                .iter()
+                .zip(bytes.chunks_exact(BRUSH_LOAD_BYTES))
+                .map(|(brush, state)| {
+                    brush
+                        .load_lanes()
+                        .map(|lane| {
+                            let at = lane as usize * PIGMENT_BYTES;
+                            bytemuck::pod_read_unaligned::<[f32; 8]>(&state[at..at + 32])
+                                .iter()
+                                .sum::<f32>()
+                        })
+                        .sum()
+                })
+                .collect()
+        })
+    }
+
     pub fn readback_palette_pixel(
         &self,
         device: &wgpu::Device,
@@ -2663,7 +2725,7 @@ impl PaintGpu {
         y: u32,
     ) -> Result<([f32; 8], [u8; 3]), String> {
         let y = y + self.dims.height;
-        let mass_offset = u64::from(y * self.dims.atlas_width() + x) * 48;
+        let mass_offset = u64::from(y * self.dims.atlas_width() + x) * PIGMENT_BYTES as u64;
         const COLOR_OFFSET: u64 = 256;
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Palette pixel readback"),
@@ -2762,22 +2824,22 @@ impl PaintGpu {
     }
 
     #[cfg(test)]
-    pub fn reference_material(&self, queue: &wgpu::Queue, colors: &[[f32; 12]]) {
+    pub fn reference_material(&self, queue: &wgpu::Queue, colors: &[[f32; 16]]) {
         queue.write_buffer(&self.canvas, 0, bytemuck::cast_slice(colors));
     }
 
     #[cfg(test)]
-    pub fn write_test_wet_pixel(&self, queue: &wgpu::Queue, x: u32, y: u32, paint: [f32; 12]) {
-        let offset = u64::from(y * self.dims.atlas_width() + x) * 48;
+    pub fn write_test_wet_pixel(&self, queue: &wgpu::Queue, x: u32, y: u32, paint: [f32; 16]) {
+        let offset = u64::from(y * self.dims.atlas_width() + x) * PIGMENT_BYTES as u64;
         queue.write_buffer(&self.canvas, offset, bytemuck::bytes_of(&paint));
     }
 
     #[cfg(test)]
     pub fn reference_swatches(&self, queue: &wgpu::Queue, colors: &[[f32; 8]]) {
-        let data: Vec<[f32; 12]> = colors
+        let data: Vec<[f32; 16]> = colors
             .iter()
             .map(|color| {
-                let mut value = [0.0; 12];
+                let mut value = [0.0; 16];
                 value[..8].copy_from_slice(color);
                 let mass: f32 = color.iter().sum();
                 value[8] = mass * 0.42;
@@ -2825,28 +2887,44 @@ impl PaintGpu {
     ) -> wgpu::Buffer {
         let x = x.min(self.dims.width - 1);
         let y = y.min(self.dims.height - 1);
-        let offset = (y * self.dims.atlas_width() + x) as u64 * 48;
-        let dry_offset = (y * self.dims.width + x) as u64 * 48;
+        let offset = (y * self.dims.atlas_width() + x) as u64 * PIGMENT_BYTES as u64;
+        let dry_offset = (y * self.dims.width + x) as u64 * PIGMENT_BYTES as u64;
         let sub_offset = (y * self.dims.width + x) as u64 * 64;
         let ink_offset = (y * self.dims.width + x) as u64 * 8;
 
+        const LOAD_END: usize = 72 + BRUSH_LOAD_BYTES;
+        const SUBSTRATE_END: usize = LOAD_END + 64;
+        const PIXEL_START: usize = SUBSTRATE_END.next_multiple_of(256);
+        const FLOW_START: usize = PIXEL_START + 256;
+        const SHEEN_START: usize = FLOW_START + 6 * AUTO_FLOW_BYTES;
+        const STAGING_SIZE: u64 = (SHEEN_START + 24).next_multiple_of(256) as u64;
+
         let staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Diagnostic sample staging"),
-            size: 1792,
+            size: STAGING_SIZE,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
 
-        encoder.copy_buffer_to_buffer(&self.canvas, offset + 32, &staging, 1664, 8);
-        encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset + 32, &staging, 1672, 16);
+        encoder.copy_buffer_to_buffer(&self.canvas, offset + 32, &staging, SHEEN_START as u64, 8);
+        encoder.copy_buffer_to_buffer(
+            &self.dry_canvas,
+            dry_offset + 32,
+            &staging,
+            (SHEEN_START + 8) as u64,
+            16,
+        );
         encoder.copy_buffer_to_buffer(&self.canvas, offset, &staging, 0, 32);
         encoder.copy_buffer_to_buffer(&self.dry_canvas, dry_offset, &staging, 32, 32);
         encoder.copy_buffer_to_buffer(&self.ink_canvas, ink_offset, &staging, 64, 8);
-        const LOAD_END: usize = 72 + BRUSH_LOAD_BYTES;
-        const SUBSTRATE_END: usize = LOAD_END + 64;
-        const PIXEL_START: usize = SUBSTRATE_END.next_multiple_of(256);
         encoder.copy_buffer_to_buffer(&self.state, 0, &staging, 72, BRUSH_LOAD_BYTES as u64);
-        encoder.copy_buffer_to_buffer(&self.state, PRE_FLOW_BRUSH_BYTES, &staging, 1280, 384);
+        encoder.copy_buffer_to_buffer(
+            &self.state,
+            PRE_FLOW_BRUSH_BYTES,
+            &staging,
+            FLOW_START as u64,
+            (6 * AUTO_FLOW_BYTES) as u64,
+        );
         encoder.copy_buffer_to_buffer(
             &self.dry_substrate,
             sub_offset,
@@ -2882,12 +2960,15 @@ impl PaintGpu {
         const LOAD_END: usize = 72 + BRUSH_LOAD_BYTES;
         const SUBSTRATE_END: usize = LOAD_END + 64;
         const PIXEL_START: usize = SUBSTRATE_END.next_multiple_of(256);
+        const FLOW_START: usize = PIXEL_START + 256;
+        const SHEEN_START: usize = FLOW_START + 6 * AUTO_FLOW_BYTES;
         let wet_channels: [f32; 8] = *bytemuck::from_bytes(&slice[0..32]);
         let dry_channels: [f32; 8] = *bytemuck::from_bytes(&slice[32..64]);
         let ink: [f32; 2] = *bytemuck::from_bytes(&slice[64..72]);
         let auto_flow = std::array::from_fn(|i| {
             u32::from_le_bytes(
-                slice[1280 + i * 64 + 48..1280 + i * 64 + 52]
+                slice[FLOW_START + i * AUTO_FLOW_BYTES + PIGMENT_BYTES
+                    ..FLOW_START + i * AUTO_FLOW_BYTES + PIGMENT_BYTES + 4]
                     .try_into()
                     .unwrap(),
             ) != 0
@@ -2895,14 +2976,15 @@ impl PaintGpu {
         let feed_recipes = std::array::from_fn(|i| {
             std::array::from_fn(|c| {
                 f32::from_le_bytes(
-                    slice[1280 + i * 64 + c * 4..1280 + i * 64 + c * 4 + 4]
+                    slice[FLOW_START + i * AUTO_FLOW_BYTES + c * 4
+                        ..FLOW_START + i * AUTO_FLOW_BYTES + c * 4 + 4]
                         .try_into()
                         .unwrap(),
                 )
             })
         });
         let brush_loads = slice[72..LOAD_END]
-            .chunks_exact(48)
+            .chunks_exact(PIGMENT_BYTES)
             .map(|chunk| bytemuck::pod_read_unaligned::<[f32; 8]>(&chunk[..32]))
             .collect();
         let substrate_words: [u32; 16] = *bytemuck::from_bytes(&slice[LOAD_END..SUBSTRATE_END]);
@@ -2934,7 +3016,7 @@ impl PaintGpu {
             })
         };
         let brush_sheen = slice[72..LOAD_END]
-            .chunks_exact(48)
+            .chunks_exact(PIGMENT_BYTES)
             .map(|paint| {
                 let mass: f32 = paint[..32]
                     .chunks_exact(4)
@@ -2945,7 +3027,8 @@ impl PaintGpu {
             .collect();
         let feed_sheen = (0..6)
             .map(|i| {
-                let paint = &slice[1280 + i * 64..1280 + i * 64 + 48];
+                let paint = &slice[FLOW_START + i * AUTO_FLOW_BYTES
+                    ..FLOW_START + i * AUTO_FLOW_BYTES + PIGMENT_BYTES];
                 let mass: f32 = paint[..32]
                     .chunks_exact(4)
                     .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
@@ -2953,9 +3036,10 @@ impl PaintGpu {
                 material(&paint[32..40], mass)
             })
             .collect();
-        let wet_sheen = material(&slice[1664..1672], wet_total);
-        let mut dry_sheen = material(&slice[1672..1680], dry_total);
-        let [strength, marker] = bytemuck::pod_read_unaligned::<[f32; 2]>(&slice[1680..1688]);
+        let wet_sheen = material(&slice[SHEEN_START..SHEEN_START + 8], wet_total);
+        let mut dry_sheen = material(&slice[SHEEN_START + 8..SHEEN_START + 16], dry_total);
+        let [strength, marker] =
+            bytemuck::pod_read_unaligned::<[f32; 2]>(&slice[SHEEN_START + 16..SHEEN_START + 24]);
         if dry_sheen.is_some() && strength < 0.0 {
             dry_sheen = Some([
                 (-strength - 1.0).div_euclid(4096.) / 4095.,
@@ -3251,7 +3335,7 @@ pub fn export_palette(
             std::thread::spawn(move || {
                 let bytes = mapped_buffer.slice(..).get_mapped_range();
                 let channels: Vec<[f32; 8]> = bytes
-                    .chunks_exact(48)
+                    .chunks_exact(PIGMENT_BYTES)
                     .map(|chunk| bytemuck::pod_read_unaligned(&chunk[..32]))
                     .collect();
                 let result = write_palette(&path, &channels, &occupied).map(|()| path);

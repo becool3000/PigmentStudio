@@ -308,7 +308,7 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
         Command::EquipRack(0, recipe),
         Command::Service(Brush::Round, BrushService::DipRack(0)),
     ]);
-    let sample = |bytes: &[u8]| -> [f32; 12] { bytemuck::pod_read_unaligned(&bytes[..48]) };
+    let sample = |bytes: &[u8]| -> [f32; 16] { bytemuck::pod_read_unaligned(&bytes[..64]) };
     let loaded = sample(&brush);
     let mass: f32 = loaded[..8].iter().sum();
     assert!((loaded[8] / mass - 0.56).abs() < 0.001);
@@ -328,7 +328,7 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
         Brush::Round,
         0.,
     ))]);
-    let at = (64 * rig.paint.dims.atlas_width() as usize + 64) * 48;
+    let at = (64 * rig.paint.dims.atlas_width() as usize + 64) * 64;
     let deposited = sample(&paint[at..]);
     let diagnostics = rig
         .paint
@@ -355,9 +355,9 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
     );
     let dry = rig.dry_state();
     // Dry stores resolved strength and offset roughness in the wet metal slots.
-    let cured = sample(&dry[(64 * 128 + 64) * 48..]);
+    let cured = sample(&dry[(64 * 128 + 64) * 64..]);
     assert_eq!(cured[..10], deposited[..10]);
-    assert_eq!(deposited[10..], [0., 0.]);
+    assert_eq!(deposited[10..], [0.; 6]);
     assert!((cured[10] - sheen[0]).abs() < 0.00001);
     assert!((cured[11] - 1. - sheen[1]).abs() < 0.00001);
     let raw = rig
@@ -378,7 +378,7 @@ fn dx12_sheen_travels_with_loaded_and_mixed_paint() {
     rig.state(&[Command::Initialize, Command::LoadProject(saved)]);
     assert_eq!(rig.dry_state(), dry);
     let (_, clean) = rig.state(&[Command::Service(Brush::Round, BrushService::Wipe(0.))]);
-    assert_eq!(sample(&clean), [0.; 12]);
+    assert_eq!(sample(&clean), [0.; 16]);
     let (_, custom) = rig.state(&[
         Command::SaveSwatch(0, Surface::Canvas, [64, 64]),
         Command::Service(Brush::Round, BrushService::DipCustom(0)),
@@ -487,7 +487,7 @@ fn dx12_studio_environment_small_stroke_tilt_sweep() {
     .into_iter()
     .enumerate()
     {
-        let mut paint = vec![[0f32; 12]; 1024 * 128];
+        let mut paint = vec![[0f32; 16]; 1024 * 128];
         for y in 30..47 {
             for x in 44..61 {
                 if ((x as f32 - 52.) / 8.).powi(2) + ((y as f32 - 38.) / 8.).powi(2) <= 1. {
@@ -603,8 +603,8 @@ fn dx12_agent_material_loading_mixing_and_recording_replay() {
         recording::compile_events_dims(events, &mut false, None, gpu::CanvasDims::new(128, 128))
             .unwrap()
     };
-    let sample = |bytes: &[u8]| -> [f32; 12] { bytemuck::pod_read_unaligned(&bytes[..48]) };
-    let profile = |p: [f32; 12]| {
+    let sample = |bytes: &[u8]| -> [f32; 16] { bytemuck::pod_read_unaligned(&bytes[..64]) };
+    let profile = |p: [f32; 16]| {
         let m: f32 = p[..8].iter().sum();
         [p[8] / m, p[9] / m]
     };
@@ -637,7 +637,7 @@ fn dx12_agent_material_loading_mixing_and_recording_replay() {
         )),
         Command::SaveSwatch(0, Surface::Canvas, [64, 64]),
     ]);
-    let at = (64 * 1024 + 64) * 48;
+    let at = (64 * 1024 + 64) * 64;
     assert!((profile(sample(&paint[at..]))[0] - 0.78).abs() < 0.001);
     let custom: Vec<RecordedEvent>=serde_json::from_value(json!([
         {"type":"service","brush":"round","action":{"kind":"wipe","fraction":0}},
@@ -661,9 +661,9 @@ fn dx12_agent_material_loading_mixing_and_recording_replay() {
     recording::equip_cabinet(&mut commands);
     commands.extend(compile(&lanes));
     let (_, flat) = rig.state(&commands);
-    assert!((profile(sample(&flat[48..]))[0] - 1.).abs() < 0.001);
-    assert_eq!(sample(&flat[96..]), [0.; 12]);
-    assert!((profile(sample(&flat[144..]))[0] - 0.12).abs() < 0.001);
+    assert!((profile(sample(&flat[64..]))[0] - 1.).abs() < 0.001);
+    assert_eq!(sample(&flat[128..]), [0.; 16]);
+    assert!((profile(sample(&flat[192..]))[0] - 0.12).abs() < 0.001);
     let basic: Vec<RecordedEvent> = serde_json::from_value(json!([
         {"type":"service","brush":"round","action":{"kind":"load","tube":7},"material":{"reflection_strength":0.35,"roughness":0.6}}
     ])).unwrap();
@@ -744,7 +744,7 @@ impl Rig {
 }
 
 fn values(bytes: &[u8]) -> impl Iterator<Item = [f32; 8]> + '_ {
-    bytes.chunks_exact(48).map(|pixel| {
+    bytes.chunks_exact(64).map(|pixel| {
         std::array::from_fn(|i| f32::from_le_bytes(pixel[i * 4..i * 4 + 4].try_into().unwrap()))
     })
 }
@@ -877,7 +877,7 @@ fn dx12_thin_phthalo_lighting_hiding_and_transparent_export() {
 }
 
 fn paint_at(bytes: &[u8], x: usize, y: usize) -> [f32; 8] {
-    values(&bytes[(y * SIDE as usize + x) * 48..])
+    values(&bytes[(y * SIDE as usize + x) * 64..])
         .next()
         .unwrap()
 }
@@ -2741,7 +2741,7 @@ fn dx12_swept_knife_lays_even_height_at_different_sample_rates() {
     }
     let (paint, _) = rig.state(&commands);
     let row = |y| {
-        values(&paint[y * SIDE as usize * 48..])
+        values(&paint[y * SIDE as usize * 64..])
             .skip(240)
             .take(360)
             .map(|pigment| pigment[0])
@@ -2818,7 +2818,7 @@ fn dx12_swept_soft_mop_lays_even_coverage_at_different_sample_rates() {
     }
     let (paint, _) = rig.state(&commands);
     let row = |y| {
-        values(&paint[y * SIDE as usize * 48..])
+        values(&paint[y * SIDE as usize * 64..])
             .skip(240)
             .take(360)
             .map(|pigment| pigment[0])
@@ -2901,8 +2901,8 @@ fn dx12_directional_mop_keeps_curved_blending_narrow_and_conservative() {
     let stride = rig.paint.dims.atlas_width() as usize;
     for y in 44..212 {
         for x in 328..472 {
-            let at = (y * stride + x) * 48;
-            let pixel = |image: &[u8]| values(&image[at..at + 48]).next().unwrap();
+            let at = (y * stride + x) * 64;
+            let pixel = |image: &[u8]| values(&image[at..at + 64]).next().unwrap();
             let baseline = pixel(&before);
             let oval_pixel = pixel(&oval);
             let change = delta(baseline, oval_pixel);
@@ -3028,7 +3028,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
     let load_mass = |loads: &[u8], brush: Brush| {
         let start = brush.load_start() as usize;
         let lanes = if brush.is_directional() { 3 } else { 1 };
-        values(&loads[start * 48..(start + lanes) * 48])
+        values(&loads[start * 64..(start + lanes) * 64])
             .flatten()
             .sum::<f32>()
     };
@@ -3043,8 +3043,8 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
 
     let stride = rig.paint.dims.atlas_width() as usize;
     for y in 44..212 {
-        let row = y * stride * 48;
-        let seam = row + 168 * 48..row + 312 * 48;
+        let row = y * stride * 64;
+        let seam = row + 168 * 64..row + 312 * 64;
         assert_eq!(&before[seam.clone()], &deposited[seam]);
     }
     let sum = |atlas: &[u8], loads: &[u8]| {
@@ -5086,6 +5086,100 @@ fn dx12_serve_batches_reject_retry_and_undo_atomically() {
 }
 
 #[test]
+fn editing_a_stroke_brush_keeps_the_current_contact_model() {
+    use crate::recording::{BrushKind, StrokeEdit};
+    let mut recording: Recording = serde_json::from_value(serde_json::json!({
+        "format": "pigment-studio-recording-v3", "events": [
+            {"type": "stroke", "id": "new", "surface": "canvas", "brush": "round",
+             "round_pressure": true, "samples": [{"x": 1, "y": 1, "pressure": 1}]},
+            {"type": "stroke", "id": "old", "surface": "canvas", "brush": "round",
+             "samples": [{"x": 1, "y": 1, "pressure": 1}]}
+        ]
+    }))
+    .unwrap();
+    let edit = StrokeEdit {
+        brush: Some(BrushKind::Fan),
+        ..Default::default()
+    };
+    recording.edit_stroke("new", &edit).unwrap();
+    recording.edit_stroke("old", &edit).unwrap();
+    let events = serde_json::to_value(&recording.events).unwrap();
+    assert_eq!(events[0]["fan_sweep"], true);
+    assert_eq!(events[1]["fan_sweep"], false);
+}
+
+#[test]
+fn dx12_serve_apply_is_atomic_and_reports_strokes() {
+    use crate::serve::{ServeRequest, ServeSession};
+    use serde_json::json;
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = ServeSession::new().unwrap();
+    let mut call = |r| session.handle_request(serde_json::from_value::<ServeRequest>(r).unwrap());
+    assert!(call(json!({"op": "set_canvas_size", "width": 1024, "height": 256})).ok);
+    let mix = json!({"type": "set_mix", "brush": "round", "recipe": [0, 0.5, 0, 0.5, 0, 0, 0, 0]});
+    let line = |id: &str, y: f32| {
+        json!({"type": "stroke", "id": id, "surface": "canvas", "brush": "round", "diameter": 50,
+        "samples": [{"x": 60, "y": y, "pressure": 0.8}, {"x": 960, "y": y, "pressure": 0.8}]})
+    };
+
+    // A failure after valid events leaves everything untouched and the session usable.
+    let before = call(json!({"op": "ping"})).data.unwrap();
+    let bad = json!({"type": "service", "brush": "round",
+        "action": {"kind": "dip_rack", "slot": 0, "lane": "left"}});
+    let rejected = call(json!({"op": "apply", "events": [mix, line("lost", 40.0), bad]}));
+    assert!(rejected.error.unwrap().starts_with("events[2]:"));
+    assert_eq!(call(json!({"op": "ping"})).data.unwrap(), before);
+    let brush = call(json!({"op": "brush_state", "brush": "round"}));
+    assert_eq!(brush.data.unwrap()["brushes"][0]["load_pct"], 0.0);
+
+    let dry = call(json!({"op": "apply", "events": [line("dry", 40.0)]}));
+    let dry = dry.data.unwrap();
+    assert_eq!(dry["warnings"].as_array().unwrap().len(), 1);
+    assert!(dry["warnings"][0].as_str().unwrap().contains("empty brush"));
+
+    let painted = call(json!({"op": "apply", "events": [
+        mix, line("one", 40.0), line("two", 100.0), line("three", 160.0), line("off", 900.0)
+    ]}))
+    .data
+    .unwrap();
+    let strokes = painted["strokes"].as_array().unwrap();
+    assert_eq!(strokes.len(), 4);
+    assert_eq!(strokes[0]["id"], "one");
+    assert_eq!(strokes[0]["bounds"], json!([35, 15, 950, 50]));
+    assert!((strokes[0]["load_before_pct"].as_f64().unwrap() - 25.0).abs() < 0.01);
+    assert_eq!(strokes[0]["load_after_pct"], strokes[1]["load_before_pct"]);
+    assert_eq!(strokes[3]["bounds"], json!(null));
+    let warnings = painted["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[0].as_str().unwrap().contains("'three' ran out"));
+    assert!(warnings[1].as_str().unwrap().contains("'off' is outside"));
+
+    // Batches carry the same report, and measuring strokes does not change the paint.
+    let revision = painted["revision"].clone();
+    let batch = call(json!({"op": "apply_batch", "id": "b", "name": "Fan",
+    "expected_revision": revision, "events": [
+        {"type": "set_mix", "brush": "fan", "recipe": [0, 0, 0, 0, 0, 1, 0, 0]},
+        {"type": "stroke", "id": "fan", "surface": "canvas", "brush": "fan",
+         "samples": [{"x": 100, "y": 200, "pressure": 0.4}, {"x": 400, "y": 120, "pressure": 1}]}
+    ]}))
+    .data
+    .unwrap();
+    assert_eq!(batch["strokes"][0]["id"], "fan");
+    assert!(batch.get("warnings").is_none());
+    let capture = |name: &str| json!({"op": "capture", "out": temp.path().join(name)});
+    let saved = temp.path().join("recording.json");
+    assert!(call(capture("live.png")).ok);
+    assert!(call(json!({"op": "save_recording", "path": saved})).ok);
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert!(text.contains("\"round_pressure\": true") && text.contains("\"fan_sweep\": true"));
+    assert!(call(json!({"op": "load_recording", "path": saved})).ok);
+    assert!(call(capture("replay.png")).ok);
+    let read = |name: &str| std::fs::read(temp.path().join(name)).unwrap();
+    assert!(read("live.png") == read("replay.png"));
+}
+
+#[test]
 fn dx12_serve_visual_feedback_matches_canvas_and_palette_pixels() {
     use crate::serve::{ServeRequest, ServeSession};
     use serde_json::json;
@@ -5770,7 +5864,7 @@ fn dx12_auto_flow_preserves_dirty_pickup_and_independent_supplies() {
         assert_eq!(restored, full);
         // A newly dipped color changes only the selected brush's remembered supply.
         let (_, changed) = rig.state(&[Command::Service(brush, BrushService::Dip(0))]);
-        let feed = gpu::PRE_FLOW_BRUSH_BYTES as usize + brush.index() * 64;
+        let feed = gpu::PRE_FLOW_BRUSH_BYTES as usize + brush.index() * gpu::AUTO_FLOW_BYTES;
         assert!(f32::from_le_bytes(changed[feed..feed + 4].try_into().unwrap()) > 0.99);
     }
 }
@@ -6624,7 +6718,7 @@ fn dx12_layered_finish_survives_drying() {
         };
         // A thin film of the same pigment and finish must let the ground show through.
         let opaque = sample(&rig);
-        let mut glaze = [0.0; 12];
+        let mut glaze = [0.0; 16];
         glaze[7] = opaque.wet_total * 0.01;
         glaze[8] = coat[0] * glaze[7];
         glaze[9] = coat[1] * glaze[7];
@@ -6680,7 +6774,7 @@ fn dx12_layered_finish_tilt_sweep() {
     {
         rig.canvas(&[Command::Initialize]);
         let write_patch = |rig: &Rig, finish: [f32; 2], mass| {
-            let mut atlas = vec![[0.0; 12]; 1024 * 128];
+            let mut atlas = vec![[0.0; 16]; 1024 * 128];
             for y in 48..80 {
                 for x in 48..80 {
                     atlas[y * 1024 + x][7] = mass;
@@ -7268,8 +7362,8 @@ fn dx12_metal_transport() {
         .into_iter()
         .enumerate()
     {
-        let j = (64 * 1024 + 16 + i * 32) * 48;
-        let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&state[j..j + 48]);
+        let j = (64 * 1024 + 16 + i * 32) * 64;
+        let v = bytemuck::pod_read_unaligned::<[f32; 16]>(&state[j..j + 64]);
         let mass = v[..8].iter().sum::<f32>();
         assert!(
             mass > 0.01 && (v[10] / mass - g).abs() < 0.001 && (v[11] / mass - s).abs() < 0.001,
@@ -7311,14 +7405,14 @@ fn dx12_metal_transport() {
         Command::AutoFlow(Brush::Round, true),
     ]);
     let (_, brush) = rig.state(&[]);
-    let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&brush[..48]);
+    let v = bytemuck::pod_read_unaligned::<[f32; 16]>(&brush[..64]);
     assert!((v[10] - 184000.).abs() < 2., "{v:?}");
 
     let events:Vec<RecordedEvent>=serde_json::from_str(r#"[{"type":"service","brush":"flat","action":{"kind":"dip_metal","metal":"silver","lane":"right"}}]"#).unwrap();
     let cmds = recording::compile_events_dims(&events, &mut false, None, rig.paint.dims).unwrap();
     let (_, brush) = rig.state(&cmds);
     for lane in 1..=3 {
-        let v = bytemuck::pod_read_unaligned::<[f32; 12]>(&brush[lane * 48..lane * 48 + 48]);
+        let v = bytemuck::pod_read_unaligned::<[f32; 16]>(&brush[lane * 64..lane * 64 + 64]);
         assert_eq!(v[11] > 0., lane == 3);
     }
 }
@@ -7526,4 +7620,142 @@ fn dx12_metal_crossed_strokes() {
     let rx = gif_export::save_async("target/Brushed metals.gif".into(), settings, frames);
     let _ = rig.device.poll(wgpu::Maintain::Wait);
     rx.recv().unwrap().unwrap();
+}
+
+#[test]
+fn dx12_mica_preview() {
+    use gpu::MetalPreview::*;
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(128, 128));
+    rig.paint.lighting.enabled = true;
+    rig.paint.neural_gloss = true;
+    let mut commands = vec![
+        Command::Initialize,
+        Command::ServiceMaterial(Brush::Round, BrushService::Dip(7), [1., 0.22]),
+        Command::AutoFlow(Brush::Round, true),
+    ];
+    for y in (30..105).step_by(12) {
+        commands.extend(line(
+            [23., y as f32],
+            [104., y as f32],
+            Surface::Canvas,
+            Brush::Round,
+        ));
+    }
+    rig.canvas(&commands);
+    let before = rig.export(gpu::ExportKind::Color);
+    let albedo = rig.export(gpu::ExportKind::Albedo);
+    rig.paint.metal_preview = Mica;
+    assert_eq!(rig.export(gpu::ExportKind::Albedo), albedo);
+    let mut thickness_samples = Vec::new();
+    for thickness in [105., 165.] {
+        rig.paint.mica_thickness_nm = thickness;
+        let mut samples = Vec::new();
+        for yaw in [-30., 0., 22.] {
+            let rgba = rig
+                .paint
+                .readback_tilt_view(
+                    &rig.device,
+                    &rig.queue,
+                    [0, 0, 128, 128],
+                    egui::vec2(yaw, 0.),
+                    false,
+                )
+                .unwrap();
+            let i = (64 * 128 + 64) * 4;
+            samples.push(rgba[i..i + 3].to_vec());
+        }
+        println!("mica {thickness} nm: {samples:?}");
+        assert_ne!(samples[0], samples[1]);
+        thickness_samples.push(samples[1].clone());
+    }
+    assert_ne!(thickness_samples[0], thickness_samples[1]);
+    rig.paint.metal_preview = Off;
+    let shade = Command::Dab(Dab::operation(rig.paint.dims.canvas_bounds(), 1));
+    assert!(rig.canvas(&[shade]) == before);
+}
+
+#[test]
+fn dx12_mica_transport() {
+    use gpu::Metal::*;
+    let mut rig = Rig::new();
+    rig.paint.lighting.enabled = true;
+    rig.paint.neural_gloss = true;
+    let mut cmds = vec![
+        Command::Initialize,
+        Command::Service(Brush::Round, BrushService::DipMetal(PearlGold, None)),
+        Command::AutoFlow(Brush::Round, true),
+    ];
+    cmds.extend(line([20., 64.], [60., 64.], Surface::Canvas, Brush::Round));
+    cmds.push(Command::Service(Brush::Round, BrushService::Wipe(0.)));
+    cmds.push(Command::Service(
+        Brush::Round,
+        BrushService::DipMetal(PeacockTeal, None),
+    ));
+    cmds.extend(line(
+        [20., 128.],
+        [60., 128.],
+        Surface::Canvas,
+        Brush::Round,
+    ));
+    // 50/50 Pearl Gold + Peacock Teal -> middle thickness (~0.433 = 135 nm)
+    cmds.push(Command::Service(
+        Brush::Round,
+        BrushService::DipMetal(PearlGold, None),
+    ));
+    cmds.extend(line(
+        [20., 192.],
+        [60., 192.],
+        Surface::Canvas,
+        Brush::Round,
+    ));
+
+    let (state, _) = rig.state(&cmds);
+    let sample_at = |y: usize| {
+        let j = (y * 1024 + 40) * 64;
+        bytemuck::pod_read_unaligned::<[f32; 16]>(&state[j..j + 64])
+    };
+    let pearl = sample_at(64);
+    let teal = sample_at(128);
+    let mix = sample_at(192);
+    let pearl_mass: f32 = pearl[..8].iter().sum();
+    let teal_mass: f32 = teal[..8].iter().sum();
+    let mix_mass: f32 = mix[..8].iter().sum();
+    assert!(pearl_mass > 0.01 && (pearl[12] / pearl_mass - 1.0).abs() < 0.001);
+    assert!((pearl[13] / pearl[12] - 0.23333333).abs() < 0.002);
+    assert!(teal_mass > 0.01 && (teal[12] / teal_mass - 1.0).abs() < 0.001);
+    assert!((teal[13] / teal[12] - 0.633_333_3).abs() < 0.002);
+    let mix_thick = mix[13] / mix[12];
+    assert!(
+        mix_mass > 0.01 && mix_thick > 0.25 && mix_thick < 0.62,
+        "mix_thick={mix_thick}"
+    );
+
+    let wet = rig.export(gpu::ExportKind::Color);
+    let rgb_at = |y: usize| -> [u8; 3] {
+        let idx = (y * 1024 + 40) * 4;
+        [wet[idx], wet[idx + 1], wet[idx + 2]]
+    };
+    let pearl_rgb = rgb_at(64);
+    let teal_rgb = rgb_at(128);
+    let mix_rgb = rgb_at(192);
+    println!("mica on white: pearl={pearl_rgb:?} teal={teal_rgb:?} mix={mix_rgb:?}");
+    assert_ne!(pearl_rgb, [255, 255, 255]);
+    assert_ne!(teal_rgb, [255, 255, 255]);
+    assert_ne!(pearl_rgb, teal_rgb);
+
+    // Dry, save as PIGMENT4, and reload pixel-identically.
+    let dry = rig.canvas(&[Command::DryCanvas]);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("mica.pigment");
+    recording::save_live_project(
+        &rig.device,
+        &rig.queue,
+        &rig.paint,
+        &Recording::default(),
+        &path,
+    )
+    .unwrap();
+    let (_, paint) = project::read_project(&path).unwrap();
+    assert!(rig.canvas(&[Command::Initialize, Command::LoadProject(paint)]) == dry);
 }
