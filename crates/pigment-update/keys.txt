@@ -1,0 +1,4 @@
+# Public keys that Pigment Studio trusts for updates, one per line.
+# `pigment-release keygen` adds them here. Studio never checks for updates while
+# this list is empty. See docs/RELEASING.md before removing a key: people whose
+# Studio trusts only that key can no longer update.

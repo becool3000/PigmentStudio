@@ -27,6 +27,7 @@ mod startup_splash;
 mod stroke;
 mod studio_style;
 mod texture_set;
+mod updates;
 mod window_placement;
 mod workbench;
 mod workbench_art;
@@ -74,6 +75,7 @@ enum DocumentAction {
     Open(PathBuf),
     Demo,
     UhdDemo,
+    Update,
     Exit,
 }
 
@@ -453,7 +455,17 @@ fn run(
         ..Default::default()
     };
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
-    app.error.map_or(Ok(()), Err)
+    let update = app.studio.as_mut().and_then(|studio| {
+        let staged = studio.installing_update.take()?;
+        Some((staged, studio.current_project.take()))
+    });
+    let error = app.error.take();
+    // Free the GPU before the next version needs it.
+    drop(app);
+    if let Some((staged, painting)) = update {
+        return updates::install_and_restart(staged, painting);
+    }
+    error.map_or(Ok(()), Err)
 }
 
 enum StartupFile {
@@ -538,6 +550,9 @@ impl ApplicationHandler for App {
                 studio.default_neural_gloss = self.neural_gloss;
                 studio.paint.neural_gloss = self.neural_gloss;
                 studio.mark_document_clean();
+                if self.benchmark.is_none() {
+                    studio.updates = Some(updates::Updates::new(studio.window.clone()));
+                }
                 match self.open.take() {
                     Some(StartupFile::Project(path, meta, bytes)) => {
                         let status = format!("Opened {}", path.display());
@@ -864,6 +879,13 @@ impl ApplicationHandler for App {
                 };
                 studio.window.request_redraw();
             }
+        }
+        if studio
+            .updates
+            .as_mut()
+            .is_some_and(|updates| updates.poll())
+        {
+            studio.request_document_action(DocumentAction::Update);
         }
         if studio.document_action.is_some() && !studio.document_action_busy() {
             if studio.run_document_action() {
@@ -1198,6 +1220,8 @@ struct Studio {
     exporting_project: Option<document::SaveStamp>,
     export_path: Option<PendingExport>,
     exporting: Option<ExportResult>,
+    updates: Option<updates::Updates>,
+    installing_update: Option<pigment_update::Staged>,
     status: String,
     started: Instant,
 }
@@ -1415,6 +1439,8 @@ impl Studio {
             exporting_project: None,
             export_path: None,
             exporting: None,
+            updates: None,
+            installing_update: None,
             status: String::new(),
             started: Instant::now(),
         })
@@ -2670,6 +2696,11 @@ impl Studio {
             DocumentAction::Open(path) => self.open_project_path(path),
             DocumentAction::Demo => self.load_mixing_matrix_demo(),
             DocumentAction::UhdDemo => self.load_uhd_mixing_matrix_demo(),
+            DocumentAction::Update => {
+                self.installing_update =
+                    self.updates.as_mut().and_then(updates::Updates::take_ready);
+                return self.installing_update.is_some();
+            }
             DocumentAction::Exit => return true,
         }
         self.window.request_redraw();
@@ -3279,13 +3310,22 @@ impl Studio {
         if showing_unsaved_prompt {
             self.unsaved_prompt_ui(ctx);
         }
+        let mut showing_dialog = showing_unsaved_prompt;
+        if let Some(updates) = self.updates.as_mut().filter(|_| !showing_unsaved_prompt) {
+            showing_dialog |= updates.dialog_is_open();
+            // Like an open menu, the dialog keeps the pen off the canvas.
+            menu_open |= updates.dialog_is_open();
+            if updates.dialog(ctx) {
+                self.request_document_action(DocumentAction::Update);
+            }
+        }
         if self.restoring_undo {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.centered_and_justified(|ui| ui.label("Restoring painting…"));
             });
             return;
         }
-        if !showing_unsaved_prompt
+        if !showing_dialog
             && !ctx.wants_keyboard_input()
             && ctx.input_mut(|input| {
                 let mut toggle = false;
@@ -3321,7 +3361,7 @@ impl Studio {
                 self.agent_controls(ui);
                 return;
             }
-            let typing = showing_unsaved_prompt || ctx.wants_keyboard_input();
+            let typing = showing_dialog || ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
             let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
@@ -3958,6 +3998,9 @@ impl Studio {
                         self.codex_exe = codex_chat::find_codex();
                     }
                 }
+                if let Some(updates) = &mut self.updates {
+                    updates.toolbar_button(ui);
+                }
             });
             if !self.agent_status.is_empty() {
                 ui.label(&self.agent_status);
@@ -4007,7 +4050,7 @@ impl Studio {
                 .resizable(false)
                 .open(&mut self.show_about)
                 .show(ctx, |ui| {
-                    ui.strong("Pigment Studio");
+                    ui.strong(concat!("Pigment Studio ", env!("CARGO_PKG_VERSION")));
                     ui.label("Authentic spectral Kubelka-Munk oil painting, charcoal sketching, and fluid ink workbench on Direct3D 12.");
                     ui.add_space(4.0);
                     ui.label("License: GPL-3.0-only");
@@ -6507,6 +6550,9 @@ impl Studio {
         self.window.pre_present_notify();
         let present_started = Instant::now();
         frame.present();
+        if let Some(updates) = &mut self.updates {
+            updates.frame_presented();
+        }
         let presented = Instant::now();
         if measure {
             let _ = self

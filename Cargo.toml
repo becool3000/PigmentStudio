@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/pigment-engine", "crates/pigment-blender"]
+members = [".", "crates/pigment-engine", "crates/pigment-blender", "crates/pigment-update"]
 
 [package]
 name = "pigment-prototype"
@@ -14,6 +14,8 @@ name = "pigment-studio-ink"
 path = "src/main.rs"
 
 [dependencies]
+pigment-update = { path = "crates/pigment-update" }
+semver = "1"
 pigment-engine = { path = "crates/pigment-engine" }
 bytemuck = { version = "1", features = ["derive"] }
 egui = "0.31"

@@ -1,0 +1,28 @@
+[package]
+name = "pigment-update"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Signed in-place updates for Pigment Studio, and the tool that packages releases"
+
+[features]
+release-tool = ["dep:minisign"]
+
+[[bin]]
+name = "pigment-release"
+path = "src/bin/pigment-release.rs"
+required-features = ["release-tool"]
+
+[dependencies]
+minisign = { version = "0.11", optional = true }
+minisign-verify = "0.3"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+minisign = "0.11"
