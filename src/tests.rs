@@ -7799,3 +7799,32 @@ fn dx12_mica_transport() {
     let (_, paint) = project::read_project(&path).unwrap();
     assert!(rig.canvas(&[Command::Initialize, Command::LoadProject(paint)]) == dry);
 }
+
+#[test]
+fn dx12_new_painting_does_not_keep_dried_paint() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(256, 256));
+    let whole = |rig: &Rig| {
+        rig.paint
+            .readback_project_bytes(&rig.device, &rig.queue)
+            .unwrap()
+    };
+    let blank = rig.canvas(&[Command::Initialize]);
+    let start = whole(&rig);
+    let mut recipe = [0.; 8];
+    recipe[4] = 1.;
+    let painted = rig.canvas(&[
+        Command::EquipRack(19, recipe),
+        Command::Service(Brush::Round, BrushService::DipRack(19)),
+        mark(120., 120., Surface::Canvas, Brush::Round),
+        Command::DryCanvas,
+    ]);
+    assert_ne!(blank, painted);
+    let dried = whole(&rig);
+
+    let again = rig.canvas(&[Command::Snapshot, Command::Initialize]);
+    assert!(again == blank, "the old painting must not show through");
+    assert!(whole(&rig) == start);
+    rig.canvas(&[Command::Undo]);
+    assert!(whole(&rig) == dried);
+}

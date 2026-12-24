@@ -1528,6 +1528,23 @@ impl PaintGpu {
         }
     }
 
+    /// Makes the ground under dried paint white again, without a full-size upload.
+    fn clear_substrate(&self, encoder: &mut wgpu::CommandEncoder) {
+        const CHUNK: u64 = 1 << 20;
+        let white = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("White ground"),
+                contents: &[0xFF; CHUNK as usize],
+                usage: wgpu::BufferUsages::COPY_SRC,
+            });
+        let size = self.dims.substrate_bytes();
+        for offset in (0..size).step_by(CHUNK as usize) {
+            let length = CHUNK.min(size - offset);
+            encoder.copy_buffer_to_buffer(&white, 0, &self.dry_substrate, offset, length);
+        }
+    }
+
     fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
         use UndoLayer::*;
         let layers: &[UndoLayer] = match dab.mode[0] {
@@ -1596,10 +1613,12 @@ impl PaintGpu {
                     self.save_undo_rows(encoder, UndoLayer::Paint, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Dry, 0, u32::MAX);
+                    self.save_undo_rows(encoder, UndoLayer::Substrate, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     self.ink = None;
                     encoder.clear_buffer(&self.canvas, 0, None);
                     encoder.clear_buffer(&self.dry_canvas, 0, None);
+                    self.clear_substrate(encoder);
                     encoder.clear_buffer(&self.state, 0, None);
                     self.stamp_state_dims(device, encoder);
                     encoder.clear_buffer(&self.ink_canvas, 0, None);
