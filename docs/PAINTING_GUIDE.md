@@ -27,12 +27,12 @@ Size the canvas first, because resizing replays the painting. 768 to 1536 px per
 {"op":"undo_batch","id":"sky-1","expected_revision":2}
 ```
 
-`apply_batch` takes up to 64 events and 2,048 samples, and every sample must be on the canvas. Only the latest retained batches can be undone. `apply` has no undo, but takes any number of events, lets strokes run off the edge, and is required for `charcoal`, `ink` and `splatter`. Give strokes a `group` so you can find them later. Generate events with a short script instead of typing coordinates.
+`apply_batch` takes up to 64 events and 2,048 samples, and every sample must be on the canvas. Only the latest retained batches can be undone. `apply` has no undo, but lets strokes run off the edge and is required for `charcoal`, `ink` and `splatter`. Keep it to 64 events per request too: longer requests copy the whole canvas as they go, which is about ten times slower and can run out of memory. Give strokes a `group` so you can find them later. Generate events with a short script instead of typing coordinates.
 
 ## Paint
 
 - **Recipe order:** Hansa yellow, phthalo blue, quinacridone magenta, titanium white, ultramarine, burnt sienna, cadmium red, bone black. Parts are relative.
-- **What you mix is what you get.** One firm pass covers what is under it, and the flat view shows the mixed color. Trust `mix`. It says so when a color is out of reach.
+- **What you mix is what you get over a light ground.** One firm pass on white matches `mix`, which also says when a color is out of reach. Over dark paint the same color dries duller and greener. For glowing gold, gems or fire, lay cream or white there first, dry it, then paint the color once.
 - **The canvas is already white.** Leave it bare for the lightest lights, or lay white over darker, dry paint, where it covers well.
 - **Darks need black.** Equal ultramarine and burnt sienna make a mid grey. Tint bone black with a color for a rich dark.
 - **Brush load:** `set_mix` adds 25% of a full brush. That covers about 135,000 px² (stroke length × `diameter`) at full pressure. Send it again with `"clean":false` to load more. Turn on `auto_flow` after `set_mix` for backgrounds and long passes so the brush refills itself.
@@ -87,7 +87,7 @@ The default view is flat, which is best for judging color. Turn on studio light 
 {"op":"set_lighting","lighting":null}
 ```
 
-Lighting is saved with the painting and does not change the paint. It lifts the darks, so lower `specular_sheen` to about 0.35 for dark or low-key scenes. `dip_metal` takes `gold`, `silver`, `pearl_gold`, `interference_violet` or `peacock_teal`. The last three are mica: transparent, invisible in the flat view, and strongest over dry black. Straight on under the light above they read rose, blue and green. Their color shifts with the angle, so check with `tilt_sweep`.
+Lighting is saved with the painting and does not change the paint. It lifts the darks, so lower `specular_sheen` to about 0.35 for dark scenes, and to 0.05 to keep Old Master blacks. Paint relief fades with the sheen, so raise `impasto_depth` to about 1.7 to compensate. `dip_metal` takes `gold`, `silver`, `pearl_gold`, `interference_violet` or `peacock_teal`. The last three are mica: transparent, invisible in the flat view, and strongest over dry black. Straight on under the light above they read rose, blue and green. Their color shifts with the angle, so check with `tilt_sweep`.
 
 `"material"` on `set_mix` sets the finish, such as `"matte"` or `"high_gloss"`.
 

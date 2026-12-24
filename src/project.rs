@@ -155,35 +155,34 @@ fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
 /// `header < 0`: copy next `-header` literal `u32` words.
 pub(crate) fn rle_encode_u32(bytes: &[u8]) -> Vec<u8> {
     assert_eq!(bytes.len() % 4, 0);
-    let words: Vec<u32> = bytes
-        .chunks_exact(4)
-        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
-        .collect();
-    let mut out = Vec::with_capacity(words.len() / 8);
+    // Read words in place: a large canvas is hundreds of megabytes, so avoid a second copy.
+    let len = bytes.len() / 4;
+    let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+    let mut out = Vec::with_capacity(len / 8);
     let mut i = 0;
     let max_run = i32::MAX as usize;
 
-    while i < words.len() {
+    while i < len {
         let mut run = 1;
-        while i + run < words.len() && words[i + run] == words[i] && run < max_run {
+        while i + run < len && word(i + run) == word(i) && run < max_run {
             run += 1;
         }
         if run >= 3 {
             out.extend_from_slice(&(run as i32).to_le_bytes());
-            out.extend_from_slice(&words[i].to_le_bytes());
+            out.extend_from_slice(&word(i).to_le_bytes());
             i += run;
         } else {
             let start = i;
             i += run;
-            while i < words.len() && (i - start) < max_run {
-                if i + 2 < words.len() && words[i] == words[i + 1] && words[i] == words[i + 2] {
+            while i < len && (i - start) < max_run {
+                if i + 2 < len && word(i) == word(i + 1) && word(i) == word(i + 2) {
                     break;
                 }
                 i += 1;
             }
             let lit_len = i - start;
             out.extend_from_slice(&(-(lit_len as i32)).to_le_bytes());
-            out.extend_from_slice(bytemuck::cast_slice(&words[start..i]));
+            out.extend_from_slice(&bytes[start * 4..i * 4]);
         }
     }
     out

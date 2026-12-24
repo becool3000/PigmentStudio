@@ -117,9 +117,18 @@ def connect(folder):
 
 def start(folder):
     if client := connect(folder):
-        client.send_bytes(b"bye")
-        print("Already running.")
-        return
+        try:
+            with client:
+                client.send_bytes(b'{"op":"ping"}')
+                client.recv_bytes()
+                client.send_bytes(b"bye")
+            print("Already running.")
+            return
+        except (EOFError, OSError):  # Studio crashed, and this ping made its session close
+            for _ in range(80):
+                if not (folder / "session.json").is_file():
+                    break
+                time.sleep(0.25)
     find_studio()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / ".gitignore").write_text("*\n")

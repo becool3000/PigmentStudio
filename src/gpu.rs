@@ -612,6 +612,7 @@ impl Dab {
     }
 }
 
+#[derive(Clone)]
 pub enum Command {
     Dab(Dab),
     Snapshot,
@@ -640,6 +641,8 @@ pub enum Command {
     ClearSketch,
     ClearReference,
     LoadProject(std::sync::Arc<Vec<u8>>),
+    /// Copies the brush loads into entry `usize` of a [`PaintGpu::brush_load_log`].
+    LogBrushLoads(std::sync::Arc<wgpu::Buffer>, usize),
 }
 
 impl Command {
@@ -649,6 +652,7 @@ impl Command {
             Self::Snapshot
             | Self::Initialize
             | Self::LoadProject(_)
+            | Self::LogBrushLoads(..)
             | Self::CheckTubes(_)
             | Self::SeedBenchmark
             | Self::EquipRack(..)
@@ -1582,6 +1586,10 @@ impl PaintGpu {
             let dab = match *command {
                 Command::Snapshot => {
                     self.snapshot(encoder);
+                    continue;
+                }
+                Command::LogBrushLoads(ref log, index) => {
+                    self.copy_brush_loads(encoder, log, index);
                     continue;
                 }
                 Command::Initialize => {
@@ -2682,7 +2690,7 @@ impl PaintGpu {
         })
     }
 
-    pub fn copy_brush_loads(
+    fn copy_brush_loads(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         log: &wgpu::Buffer,

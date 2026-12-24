@@ -48,7 +48,7 @@ From the folder containing the Windows executable, an artist or agent can read t
 
 ## Build from source
 
-Install Rust with the Windows MSVC toolchain and the Visual Studio C++ build tools. From the repository root:
+Install Rust with the Windows MSVC toolchain and the Visual Studio C++ build tools. If you cannot install those, see [Building without Visual Studio](TESTING.md#building-without-visual-studio). From the repository root:
 
 ```powershell
 cargo run --release --locked

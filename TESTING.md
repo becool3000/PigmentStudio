@@ -143,3 +143,25 @@ Run `cargo test --locked dx12_metal -- --test-threads=1`. The alignment test ren
 Run `python calibration/train_flakes.py` from the repository root with NumPy to fit and regenerate the embedded WGSL weights. The training target averages a compressed GGX distribution over 384 facet orientations. The held-out check compares estimates with that synthetic average, excluding visibility, tint, environment and final image processing.
 
 Run `cargo test --locked dx12_metal -- --test-threads=1 --nocapture`. The crossed-stroke test checks unchanged albedo and a visible response to Neural Gloss. Inspect `target/flake-comparison.png` with Neural Gloss off on the left and on on the right. Compare the silver glints near the upper ends of the strokes.
+
+## Building without Visual Studio
+
+Rust includes a linker, so it only needs Microsoft's libraries. [xwin](https://github.com/Jake-Shadle/xwin) downloads them to any drive without administrator rights. Read [Microsoft's license](https://go.microsoft.com/fwlink/?LinkId=2086102) first, because `--accept-license` accepts it for you:
+
+```powershell
+xwin --accept-license --cache-dir D:\xwin\cache splat --disable-symlinks --use-winsysroot-style --copy --output D:\xwin\winsysroot
+```
+
+Then add this to `%USERPROFILE%\.cargo\config.toml`, using the version folders that xwin created:
+
+```toml
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = [
+    '-Lnative=D:\xwin\winsysroot\VC\Tools\MSVC\14.44.17.14\lib\x86_64',
+    '-Lnative=D:\xwin\winsysroot\Windows Kits\10\Lib\10.0.26100\ucrt\x86_64',
+    '-Lnative=D:\xwin\winsysroot\Windows Kits\10\Lib\10.0.26100\um\x86_64',
+]
+```
+
+The usual `cargo` commands then work unchanged. The libraries take about 650 MB, and the cache can be deleted afterwards.

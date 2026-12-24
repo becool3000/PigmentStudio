@@ -3,7 +3,7 @@
 use super::{gpu, CanvasDims, Command, PaintGpu, RecordedEvent, Recording, ServeSession};
 use crate::gpu::{Brush, BRUSH_CAPACITY};
 use serde_json::json;
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 /// Loads below this mass leave no useful mark.
 const EMPTY: f32 = BRUSH_CAPACITY * 0.0005;
@@ -86,23 +86,25 @@ pub(crate) fn percent(load: f32) -> f64 {
 
 impl ServeSession {
     /// Paints `commands`, recording the brush load on either side of each marked stroke.
-    /// The copies run on the GPU timeline and are read back once at the end.
+    /// The copies travel with the strokes and are read back once at the end. Submitting them
+    /// separately would leave hundreds of command buffers in flight, and wgpu never frees those.
     pub(super) fn submit_reported(&mut self, commands: &[Command], marks: &mut [StrokeMark]) {
         if marks.is_empty() {
             self.submit_commands(commands);
             return;
         }
-        let log = PaintGpu::brush_load_log(&self.device, marks.len() * 2);
+        let log = Arc::new(PaintGpu::brush_load_log(&self.device, marks.len() * 2));
+        let mut logged = Vec::with_capacity(commands.len() + marks.len() * 2);
         let mut done = 0;
         for (index, mark) in marks.iter().enumerate() {
-            self.submit(&commands[done..mark.commands.start]);
-            self.log_brush_loads(&log, index * 2);
-            self.submit(&commands[mark.commands.clone()]);
-            self.log_brush_loads(&log, index * 2 + 1);
+            logged.extend_from_slice(&commands[done..mark.commands.start]);
+            logged.push(Command::LogBrushLoads(log.clone(), index * 2));
+            logged.extend_from_slice(&commands[mark.commands.clone()]);
+            logged.push(Command::LogBrushLoads(log.clone(), index * 2 + 1));
             done = mark.commands.end;
         }
-        self.submit(&commands[done..]);
-        self.settle_ink();
+        logged.extend_from_slice(&commands[done..]);
+        self.submit_commands(&logged);
 
         let brushes: Vec<_> = marks.iter().flat_map(|mark| [mark.brush; 2]).collect();
         // The paint is already committed, so a failed readback only omits the loads.
@@ -111,12 +113,6 @@ impl ServeSession {
                 mark.loads = Some([load[0], load[1]]);
             }
         }
-    }
-
-    fn log_brush_loads(&self, log: &wgpu::Buffer, index: usize) {
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.paint.copy_brush_loads(&mut encoder, log, index);
-        self.queue.submit([encoder.finish()]);
     }
 
     /// Adds `strokes`, and `warnings` when a stroke probably missed its intent.

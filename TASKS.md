@@ -463,4 +463,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Add the `/pigment` skill with a helper that keeps one headless session open between shell commands.
 - A five-pass lighthouse scene was painted through the skill, and its lessons on blending, brush loads and glows went into the guide.
 - All 122 tests passed on the RX 5700 XT in small groups, because the full run exhausted system memory twice. The 120 Hz release benchmark measured 3.93 ms p95 (1161/1200 frames). Hands-on pen tablet and display scaling checks remain pending.
+- [x] Fix memory growth in long serve sessions. Reading brush loads used four GPU submissions per stroke, and wgpu keeps every command buffer it has needed. Loads now travel with the strokes. Studio stayed at 3.7 to 3.8 GB over 2,348 requests, where it had passed 5.5 GB after 800. 84 requests painted with the old and new builds matched pixel for pixel.
+- [x] Encode `.pigment` files without a second full-canvas copy, and let the skill's `start` replace a session whose Studio has crashed.
+- A 1920×1080 treasure still life of 209,600 strokes was painted through the skill and tested both fixes.
+- [x] Build without Visual Studio, using Rust's linker and the libraries from xwin. See [TESTING.md](TESTING.md#building-without-visual-studio).
+- The 32 affected tests passed on the RX 5700 XT. Chrome was using about half the GPU during the benchmark, so both the fixed build (21.6 to 25.1 ms p95) and the earlier one (23.3 ms) missed the 16.7 ms target.
+- [ ] Rerun the 120 Hz benchmark for the memory fix on an idle GPU.
 - [ ] Next candidates: compare a painting with a reference image, and check the mica names. Under studio light at normal incidence, Pearl Gold reads rose and Interference Violet reads blue.
