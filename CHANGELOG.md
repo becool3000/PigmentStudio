@@ -2,9 +2,18 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-24
 
 - Added in-app updates. When a new version is out, **Update available** appears in the toolbar. Studio downloads it, checks its signature, offers to save your painting and restarts. If the new version does not start, the previous one comes back.
+- Added gold and silver paint under `Atelier Rack → Metallic & Interference`. It mixes with other pigments and catches the light along the direction of each brush stroke.
+- Added three interference mica pigments whose color changes with the light.
+- Added `File → Share Painting`: save a painting as an animated GIF with moving light, or as one offline HTML file that people can tilt in a browser.
+- Added a **Light** pad for placing the studio light, and gold, silver and mica previews of the whole canvas.
+- Added `File → Open Recent`. Studio now asks before an unsaved painting is replaced or closed, and restores canvas tilt and neural gloss when a painting opens.
+- Paintings from 0.5.0 open normally. Project files are now `PIGMENT4`, so 0.5.0 cannot open paintings saved in this version.
+- Fixed strokes painting behind floating windows and open menus, and brought back the 4K demo.
+- Agents: added a built-in painting guide, pigment recipes for screen colors with `mix`, a layered portrait workflow, tilt sweeps, lighting control and stroke reports. A batch with an invalid event now changes nothing, and unknown fields are rejected.
+- Fixed memory growing during long `--serve` sessions.
 - The About window shows the version number.
 
 ## [0.5.0] - 2026-12-11

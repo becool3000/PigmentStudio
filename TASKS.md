@@ -481,4 +481,4 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - `scripts/release.ps1` built, packaged and signed a practice 0.5.1 with a throwaway key. Uploading a draft has not been tried.
 - All 124 Studio tests passed on the RX 5700 XT, counting reruns. Two failed while several test processes were exhausting memory and passed on their own. Run one process per test, because memory grows with every test in a process.
 - [ ] Check the button and dialog with a pen and at 150% display scaling.
-- [ ] The user creates the main and spare update keys before the next release.
+- [x] The user creates the main and spare update keys before the next release.

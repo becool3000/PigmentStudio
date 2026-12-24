@@ -79,7 +79,7 @@ The renderer integrates bare-metal conductor Fresnel reflectance over 31 wavelen
 
 ### Painting with metals
 
-Under **Atelier Rack → Metallic paint**, click **Gold** or **Silver** to dip the current brush. A metal dip enables lighting and turns off the whole-canvas Metal preview. Wipe the brush and turn off Auto Flow before making equal-dose mixtures. Dip once in each metal for pale gold, or once in gold and once in cadmium red for a warm metallic red. Auto Flow replenishes from the latest dip. To feed a custom mixture, sample it into a jar and dip from that jar.
+Under **Atelier Rack → Metallic & Interference**, click **Gold** or **Silver** to dip the current brush. A metal dip enables lighting and turns off the whole-canvas Metal preview. Wipe the brush and turn off Auto Flow before making equal-dose mixtures. Dip once in each metal for pale gold, or once in gold and once in cadmium red for a warm metallic red. Auto Flow replenishes from the latest dip. To feed a custom mixture, sample it into a jar and dip from that jar.
 
 Gold and silver travel as separate mass fractions alongside the eight pigment channels. Their estimated base colors use yellow and sienna for gold, white and black for silver. The lighting model blends the two conductor responses and the ordinary paint response by concentration. The dry surface retains its visible metallic fractions. Project files and recordings preserve metallic paint in this build. Earlier builds cannot interpret these new materials. Dedicated metallic texture maps and HTML metallic shading are future work.
 
