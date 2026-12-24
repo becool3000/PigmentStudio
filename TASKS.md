@@ -478,7 +478,7 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - All 17 updater tests passed, and the 0.5.0 package downloaded from GitHub over HTTPS.
 - [x] Try the whole update in the desktop window with a mouse, using trial builds and a local feed. The button, dialog, tampered download, retry, Cancel, Save, restart with the saved painting, older-paintings warning, rollback and offline start all worked.
 - The 120 Hz release benchmark measured 1.97 ms p95 (1199/1200 frames) on the RX 5700 XT.
-- `scripts/release.ps1` built, packaged and signed a practice 0.5.1 with a throwaway key. Uploading a draft has not been tried.
+- `scripts/release.ps1` built, packaged and signed a practice 0.5.1 with a throwaway key. It then built, signed, uploaded and published 0.6.0, the first version that can update itself. The published copy starts, opens a 0.5.0 painting and reads the live update file without errors.
 - All 124 Studio tests passed on the RX 5700 XT, counting reruns. Two failed while several test processes were exhausting memory and passed on their own. Run one process per test, because memory grows with every test in a process.
 - [ ] Check the button and dialog with a pen and at 150% display scaling.
 - [x] The user creates the main and spare update keys before the next release.
