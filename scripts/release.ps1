@@ -17,6 +17,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 
 function Invoke-Checked([string] $Program, [string[]] $Arguments) {
+    # Cargo writes progress to stderr, which is not an error when output is logged.
+    $ErrorActionPreference = 'Continue'
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program $($Arguments[0]) failed." }
 }

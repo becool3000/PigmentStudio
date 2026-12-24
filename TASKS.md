@@ -475,7 +475,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Check GitHub Releases in the background, show **Update available**, verify a signed download and restart into it, with rollback when the new version does not start.
 - [x] Add the `pigment-release` tool and `scripts/release.ps1` to package, sign and draft a release. See [Releasing](docs/RELEASING.md).
-- All 17 updater tests passed, and the 0.5.0 package downloaded from GitHub over HTTPS. Studio builds in release mode. The first try of the whole update in a real window stopped during startup, because the PC ran out of memory.
-- [ ] Try the whole update in the desktop window with a pen and at 150% scaling: the button, dialog, unsaved-painting prompt, restart and rollback. See [TESTING.md](TESTING.md#updates).
-- [ ] Rerun the full DX12 suite and the 120 Hz benchmark with memory free.
+- All 17 updater tests passed, and the 0.5.0 package downloaded from GitHub over HTTPS.
+- [x] Try the whole update in the desktop window with a mouse, using trial builds and a local feed. The button, dialog, tampered download, retry, Cancel, Save, restart with the saved painting, older-paintings warning, rollback and offline start all worked.
+- The 120 Hz release benchmark measured 1.97 ms p95 (1199/1200 frames) on the RX 5700 XT.
+- `scripts/release.ps1` built, packaged and signed a practice 0.5.1 with a throwaway key. Uploading a draft has not been tried.
+- [ ] Finish the Studio test suite. 86 of 124 tests passed and the run was stopped before the other 38. `dx12_serve_texture_set_op_matches_the_profile_and_reports_errors` failed once while three test processes were exhausting memory and has not been rerun. The updater does not touch that code. Run one process per test, because memory grows with every test in a process.
+- [ ] Check the button and dialog with a pen and at 150% display scaling.
 - [ ] The user creates the main and spare update keys before the next release.
