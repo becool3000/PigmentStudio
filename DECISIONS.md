@@ -142,3 +142,13 @@ The user approved a `/pigment` skill for agents. Technique lives in the executab
 The session helper is Python, not a new Studio transport. Agents run one shell command at a time and Studio is slow to start, so something has to own the `--serve` process between commands. It listens on loopback with a random key per session, saves a backup recording on stop and closes after two idle hours.
 
 `mix` searches with the CPU version of the optics Studio paints with, so its predicted color matches an opaque stroke in the flat view.
+
+## Studio updates itself
+
+The user considered a separate launcher and approved updating inside Studio instead, because people choose when to update. A launcher earns its place when updates install unasked. Without one there is nothing extra to install, ZIP users get updates, and the program path that commands and the `/pigment` skill rely on stays the same.
+
+The user chose a click to install over automatic updates, one stable channel, and no paid code-signing certificate for now. A signed description names the oldest version whose paintings a release opens, so people who skipped versions still get the warning.
+
+A checksum beside the ZIP does not help if the GitHub account is taken over, so a minisign key held by the user signs each release. Studio trusts a list of public keys, which allows an offline spare. HTTPS uses Windows' own TLS, because the usual Rust alternative needs a C compiler to build.
+
+Rollback covers the moment of updating: the old process stays until the new one shows a window. A version that starts and fails later needs a manual download. If power fails during the file swap, the previous program may be left in `.pigment-update`, and extracting the ZIP again repairs it.

@@ -2,10 +2,11 @@
 
 Use standard Rust naming. Files, modules, functions, and fields use `snake_case`. Types and traits use `PascalCase`. Constants use `SCREAMING_SNAKE_CASE`.
 
-The repository is a Cargo workspace with three crates:
+The repository is a Cargo workspace with four crates:
 - `.` (`pigment-prototype` -> binary `pigment-studio-ink`, `GPL-3.0-only`)
 - `crates/pigment-engine` (`pigment-engine`, `MIT` — spectral Kubelka-Munk math & WGSL shaders)
 - `crates/pigment-blender` (`pigment-blender`, `MIT` — C-ABI native GPU bridge for Blender 4.2+)
+- `crates/pigment-update` (`pigment-update`, `GPL-3.0-only` — signed updates, plus the optional `pigment-release` publishing tool)
 
 | Path | Responsibility |
 | --- | --- |
@@ -22,6 +23,7 @@ The repository is a Cargo workspace with three crates:
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
 | `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |
 | `src/benchmark.rs` | 120 Hz synthetic stroke benchmark tracking p95 latency across acquire, encode, GPU submit, and present. |
+| `src/updates.rs` | Background update check, toolbar button, update dialog and restart. |
 | `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |
 | `src/tests.rs` | Unit and DX12 hardware integration tests. |
 

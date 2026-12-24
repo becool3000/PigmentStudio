@@ -6,6 +6,8 @@ Pigment Studio is a native Windows workbench for GPU-simulated wet oil painting.
 
 Get the Windows x64 ZIP from [GitHub Releases](https://github.com/becool3000/PigmentStudio/releases). Extract it and run `pigment-studio-ink.exe`. You need a Windows PC with a Direct3D 12-capable GPU. A mouse works, and Windows Ink (`WM_POINTER`) provides sub-pixel pressure input for compatible pen tablets.
 
+When a new version is out, **Update available** appears in the toolbar. Choose **Update and restart** when you are ready. Studio checks GitHub when its window opens and sends nothing about you or your paintings. Versions up to 0.5.0 cannot update themselves, so download the next one by hand. Keep Studio in a folder you can write to, not Program Files.
+
 Use **File → Open Recent** to reopen one of the last ten paintings you opened or saved. Studio remembers the list between launches.
 
 Use **File → Share Painting → Interactive Painting (HTML)** to share a painting as one offline file. Recipients can open it in a WebGL 2 browser, tilt it under the light, and switch to a reflection-only view.

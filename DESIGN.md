@@ -43,6 +43,12 @@ The workbench uses charcoal panels, bronze framing and teal active states. Pigme
 
 The executable embeds the [workflow registry](src/workflows.rs). The [painting guide](docs/PAINTING_GUIDE.md) is embedded too and covers technique for any subject. The portrait guide groups actions, tools and review questions into three checkpoints. The [CLI](docs/RECORDING_FORMAT.md#traditional-painting-workflows) exposes this guidance in readable and JSON forms. A checkpoint in this guide is a point for visual review. Saving a project or recording requires a separate operation.
 
+## Updates
+
+Studio checks GitHub Releases on a background thread after the desktop window presents its first frame. A newer version adds **Update available** to the toolbar. Its dialog lists the changes, warns when the new version cannot open current paintings, and offers **Update and restart** or **Later**. Commands, headless sessions, benchmarks and source builds never check.
+
+The download is unpacked beside the program and used only after its signature, size and SHA-256 pass. After the usual unsaved-painting prompt the window closes, the files are swapped and the new version starts with the saved painting. The old process waits until the new window has presented a frame, and otherwise restores the previous files and reopens. Paintings in the program folder are never replaced. See [Releasing](docs/RELEASING.md).
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) for completed milestones and remaining hardware tablet checks.

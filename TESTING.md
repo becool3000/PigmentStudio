@@ -144,6 +144,19 @@ Run `python calibration/train_flakes.py` from the repository root with NumPy to 
 
 Run `cargo test --locked dx12_metal -- --test-threads=1 --nocapture`. The crossed-stroke test checks unchanged albedo and a visible response to Neural Gloss. Inspect `target/flake-comparison.png` with Neural Gloss off on the left and on on the right. Compare the silver glints near the upper ends of the strokes.
 
+## Updates
+
+Run `cargo test --locked -p pigment-update` for version comparison, signatures, interrupted and altered downloads, file swapping and rollback. It uses a local server and no GPU. Add `-- --ignored` to download the real 0.5.0 package from GitHub.
+
+To try a whole update without publishing, make a throwaway key with `pigment-release keygen --throwaway`, set `PIGMENT_UPDATE_TEST_KEY` to the public half it prints, and build two versions. Such a build trusts only that key and reads the address in `PIGMENT_UPDATE_FEED`. Copy the older build outside the repository, because source builds never update. Serve the newer package at `/download/vX.Y.Z/` and its two description files at `/latest/download/`. Check these cases:
+
+1. The button appears after the window opens, the dialog lists the changes, and **Later** leaves everything alone.
+2. An unsaved painting prompts before the restart, **Cancel** keeps the window open, and a saved painting reopens in the new version.
+3. A package whose program exits at once brings the old version back with an explanation and is not offered again.
+4. With no server running, Studio opens and paints as usual.
+
+Clear `PIGMENT_UPDATE_TEST_KEY` afterwards.
+
 ## Building without Visual Studio
 
 Rust includes a linker, so it only needs Microsoft's libraries. [xwin](https://github.com/Jake-Shadle/xwin) downloads them to any drive without administrator rights. Read [Microsoft's license](https://go.microsoft.com/fwlink/?LinkId=2086102) first, because `--accept-license` accepts it for you:

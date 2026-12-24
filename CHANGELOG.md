@@ -2,6 +2,11 @@
 
 All notable changes to Pigment Studio are documented in this file.
 
+## [Unreleased]
+
+- Added in-app updates. When a new version is out, **Update available** appears in the toolbar. Studio downloads it, checks its signature, offers to save your painting and restarts. If the new version does not start, the previous one comes back.
+- The About window shows the version number.
+
 ## [0.5.0] - 2026-12-11
 
 - Added engine texture sets: `File → Export → Texture Set for Game Engine…`, `--texture-set` and the serve `texture_set` op write 16-bit albedo, normal, height and specular maps, a packed roughness file and a manifest for Unreal, Godot, three.js, Blender and Unity URP/HDRP.

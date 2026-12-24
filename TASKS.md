@@ -470,3 +470,12 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - The 32 affected tests passed on the RX 5700 XT. Chrome was using about half the GPU during the benchmark, so both the fixed build (21.6 to 25.1 ms p95) and the earlier one (23.3 ms) missed the 16.7 ms target.
 - [ ] Rerun the 120 Hz benchmark for the memory fix on an idle GPU.
 - [ ] Next candidates: compare a painting with a reference image, and check the mica names. Under studio light at normal incidence, Pearl Gold reads rose and Interference Violet reads blue.
+
+## In-app updates
+
+- [x] Check GitHub Releases in the background, show **Update available**, verify a signed download and restart into it, with rollback when the new version does not start.
+- [x] Add the `pigment-release` tool and `scripts/release.ps1` to package, sign and draft a release. See [Releasing](docs/RELEASING.md).
+- All 17 updater tests passed, and the 0.5.0 package downloaded from GitHub over HTTPS. Studio builds in release mode. The first try of the whole update in a real window stopped during startup, because the PC ran out of memory.
+- [ ] Try the whole update in the desktop window with a pen and at 150% scaling: the button, dialog, unsaved-painting prompt, restart and rollback. See [TESTING.md](TESTING.md#updates).
+- [ ] Rerun the full DX12 suite and the 120 Hz benchmark with memory free.
+- [ ] The user creates the main and spare update keys before the next release.
