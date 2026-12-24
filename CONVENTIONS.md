@@ -23,6 +23,8 @@ The repository is a Cargo workspace with four crates:
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
 | `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |
 | `src/benchmark.rs` | 120 Hz synthetic stroke benchmark tracking p95 latency across acquire, encode, GPU submit, and present. |
+| `src/stroke_move.rs` | Repaints a recording after one stroke moved, on a second canvas and over several frames. |
+| `src/move_tool.rs` | The Move Stroke tool: picking, dragging, its panel and undo. |
 | `src/agent_skill.rs` | Installs and refreshes the `/pigment` skill for Claude Code. |
 | `src/updates.rs` | Background update check, toolbar button, update dialog and restart. |
 | `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |

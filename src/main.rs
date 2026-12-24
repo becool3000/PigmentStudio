@@ -13,6 +13,7 @@ mod gif_export;
 mod gpu;
 mod html_viewer;
 mod live_agent;
+mod move_tool;
 mod notes;
 mod paint_material;
 mod pen;
@@ -26,6 +27,7 @@ mod splatter;
 #[cfg(windows)]
 mod startup_splash;
 mod stroke;
+mod stroke_move;
 mod studio_style;
 mod texture_set;
 mod updates;
@@ -773,6 +775,7 @@ impl ApplicationHandler for App {
                 ..
             } => {
                 if state == ElementState::Released {
+                    studio.drop_stroke(Source::Mouse);
                     if let Some(position) = studio.cursor {
                         studio.wipe_gesture(Source::Mouse, position);
                     }
@@ -1100,6 +1103,7 @@ const DRY_CANVAS_LABEL: &str = "Dry canvas";
 struct UndoMark {
     event_count: usize,
     label: Option<&'static str>,
+    moved: Option<move_tool::MoveUndo>,
 }
 
 struct Studio {
@@ -1178,6 +1182,9 @@ struct Studio {
     saving_note: Option<Receiver<Result<notes::Note, String>>>,
     adapter_info: wgpu::AdapterInfo,
     note_tool: bool,
+    move_tool: move_tool::MoveTool,
+    /// The recorded event that the current stroke will become.
+    stroke_event: usize,
     notes_manager_open: bool,
     show_shortcuts: bool,
     show_about: bool,
@@ -1394,6 +1401,8 @@ impl Studio {
             saving_note: None,
             adapter_info: adapter.get_info(),
             note_tool: false,
+            move_tool: Default::default(),
+            stroke_event: 0,
             notes_manager_open: false,
             show_shortcuts: false,
             show_about: false,
@@ -1558,6 +1567,7 @@ impl Studio {
         self.placement_pending = false;
         self.placement_result = None;
         self.paint.clear_undo_history();
+        self.move_tool.reset();
     }
 
     fn snapshot(&mut self) {
@@ -1573,6 +1583,7 @@ impl Studio {
         self.undo_marks.push(UndoMark {
             event_count: self.recording.events.len(),
             label,
+            moved: None,
         });
         self.gpu_undo_depth = (self.gpu_undo_depth + 1).min(limit);
         self.workbench.snapshot();
@@ -1593,6 +1604,11 @@ impl Studio {
         if self.restoring_undo || self.gpu_undo_depth == 0 || !self.replay_queue.is_empty() {
             return;
         }
+        if self.move_tool.is_busy() {
+            // The painting has not changed yet, so stopping is the undo.
+            self.set_move_tool(true);
+            return;
+        }
         if !self.workbench.undo() {
             return;
         }
@@ -1601,6 +1617,10 @@ impl Studio {
         self.workbench_status.clear();
         if let Some(mark) = self.undo_marks.pop() {
             self.recording.events.truncate(mark.event_count);
+            if let Some(moved) = mark.moved {
+                self.undo_move(moved);
+            }
+            self.move_tool.undone(mark.event_count);
             if mark.label == Some(DRY_CANVAS_LABEL) {
                 self.dry_notice_until = None;
             }
@@ -1809,7 +1829,7 @@ impl Studio {
         if pressure <= 0.0 {
             return;
         }
-        if self.restoring_undo || !self.replay_queue.is_empty() {
+        if self.restoring_undo || !self.replay_queue.is_empty() || self.move_tool.is_busy() {
             return;
         }
         if self.pan_drag.is_some()
@@ -1842,6 +1862,10 @@ impl Studio {
                 }
                 return;
             }
+            if self.move_tool.on {
+                self.grab_stroke(source, point);
+                return;
+            }
             if self.note_tool {
                 self.active_note_at = Some(point);
                 self.selected_note = None;
@@ -1858,6 +1882,9 @@ impl Studio {
         };
         self.pressure = pressure;
         self.snapshot();
+        self.stroke_event = self.recording.events.len();
+        let keep = self.move_tool.log.save(&self.device, self.stroke_event);
+        self.commands.push(keep);
         let sample = Sample {
             point,
             pressure,
@@ -1955,6 +1982,9 @@ impl Studio {
             "move source={source:?} point={position:?} pressure={pressure} existing={:?}",
             self.stroke.as_ref().map(|s| s.source)
         ));
+        if self.drag_stroke(source, position) {
+            return;
+        }
         if pressure <= 0.0 {
             self.end_stroke();
             return;
@@ -2015,6 +2045,7 @@ impl Studio {
             self.stroke.as_ref().map(|s| s.source)
         ));
         self.rag_gesture = None;
+        self.move_tool.cancel_drag();
         if let Some(stroke) = self.stroke.take() {
             let before = self.commands.len();
             let surface = stroke.surface;
@@ -2030,6 +2061,10 @@ impl Studio {
             stroke.finish(&mut self.commands);
             if !self.active_stroke_samples.is_empty() {
                 let samples = std::mem::take(&mut self.active_stroke_samples);
+                if self.stroke_event != self.recording.events.len() {
+                    // Another event came first, so the kept state is not this event's.
+                    self.move_tool.log.forget(self.stroke_event);
+                }
                 if splatter {
                     self.recording.events.push(RecordedEvent::Splatter {
                         id: None,
@@ -2210,6 +2245,7 @@ impl Studio {
                     self.end_pen_stroke();
                 }
                 Phase::Cancel => {
+                    self.move_tool.cancel_drag();
                     self.pen_pan_last = None;
                     self.end_pen_stroke();
                 }
@@ -2244,6 +2280,7 @@ impl Studio {
     }
 
     fn end_pen_stroke(&mut self) {
+        self.drop_stroke(Source::Pen);
         if self
             .rag_gesture
             .is_some_and(|(source, _)| source == Source::Pen)
@@ -3877,6 +3914,11 @@ impl Studio {
                     if ui.checkbox(&mut self.note_tool, "Pin Note Tool\tN").clicked() {
                         ui.close_menu();
                     }
+                    let mut moving = self.move_tool.on;
+                    if ui.checkbox(&mut moving, "Move Stroke (test)").clicked() {
+                        self.set_move_tool(moving);
+                        ui.close_menu();
+                    }
                 });
 
                 ui.menu_button("View", |ui| {
@@ -4163,6 +4205,8 @@ impl Studio {
                 });
                 if self.pan_drag.is_some() || self.pen_pan_last.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if self.move_tool.on {
+                    ctx.set_cursor_icon(egui::CursorIcon::Grab);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 } else if canvas_tip.is_some() {
@@ -4286,6 +4330,12 @@ impl Studio {
                         }
                     }
                 }
+                self.move_tool_overlay(
+                    &ui.painter().with_clip_rect(room),
+                    canvas,
+                    projection,
+                    canvas_tip,
+                );
                 let note_popup_rect = if self.agent_attachment.is_none() {
                     self.draw_note_pins(ui, room, canvas, projection)
                 } else {
@@ -4365,6 +4415,7 @@ impl Studio {
                 }
             });
         if self.agent_attachment.is_none() {
+            self.move_tool_ui(ctx);
             self.pigment_info_ui(ctx);
             self.sheen_menu_ui(ctx);
             self.guide_ui(ctx);
@@ -6361,6 +6412,7 @@ impl Studio {
             self.renderer
                 .update_texture(&self.device, &self.queue, *id, delta);
         }
+        self.advance_move();
         for _ in 0..14 {
             let Some(cmd) = self.replay_queue.pop_front() else {
                 break;

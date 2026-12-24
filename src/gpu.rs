@@ -267,6 +267,15 @@ pub struct BrushContact {
 }
 
 impl Dab {
+    pub fn bounds(&self) -> [u32; 4] {
+        self.bounds
+    }
+
+    /// Bounds past the edge continue on the opposite side of a tiled canvas.
+    pub fn wraps(&self) -> bool {
+        self.mode[3] != 0
+    }
+
     pub fn set_paint_transfer(&mut self, pickup: f32, laydown: f32) {
         // Oil dabs reuse the tube-operation payload without changing the GPU layout.
         self.tubes = [pickup.to_bits(), laydown.to_bits(), 1, self.tubes[3]];
@@ -643,6 +652,32 @@ pub enum Command {
     LoadProject(std::sync::Arc<Vec<u8>>),
     /// Copies the brush loads into entry `usize` of a [`PaintGpu::brush_load_log`].
     LogBrushLoads(std::sync::Arc<wgpu::Buffer>, usize),
+    /// Copies the whole brush state into slot `usize` of the buffer.
+    SaveBrushState(std::sync::Arc<wgpu::Buffer>, usize),
+    RestoreBrushState(std::sync::Arc<wgpu::Buffer>, usize),
+    Paste(std::sync::Arc<Patch>),
+}
+
+/// Part of another canvas of the same size.
+pub struct Patch {
+    canvas: wgpu::Buffer,
+    dry_canvas: wgpu::Buffer,
+    dry_substrate: wgpu::Buffer,
+    state: wgpu::Buffer,
+    /// Canvas areas to copy. `None` also copies the palette, jars and brushes.
+    rects: Option<Vec<[u32; 4]>>,
+}
+
+impl Patch {
+    pub fn new(source: &PaintGpu, rects: Option<Vec<[u32; 4]>>) -> Self {
+        Self {
+            canvas: source.canvas.clone(),
+            dry_canvas: source.dry_canvas.clone(),
+            dry_substrate: source.dry_substrate.clone(),
+            state: source.state.clone(),
+            rects,
+        }
+    }
 }
 
 impl Command {
@@ -653,6 +688,7 @@ impl Command {
             | Self::Initialize
             | Self::LoadProject(_)
             | Self::LogBrushLoads(..)
+            | Self::SaveBrushState(..)
             | Self::CheckTubes(_)
             | Self::SeedBenchmark
             | Self::EquipRack(..)
@@ -1213,9 +1249,67 @@ impl PaintGpu {
     }
 
     pub fn resize_canvas(&mut self, dims: CanvasDims) {
-        if self.dims == dims {
-            return;
+        if self.dims != dims {
+            self.allocate(dims);
         }
+    }
+
+    /// A second, blank canvas of the same size that shares the compiled shaders.
+    pub fn sibling(&self) -> Self {
+        let mut sibling = Self {
+            metal_preview: self.metal_preview,
+            mica_thickness_nm: self.mica_thickness_nm,
+            // Undo must cover flakes even when they arrive with a restored brush.
+            may_have_flakes: true,
+            dims: self.dims,
+            export16: std::sync::OnceLock::new(),
+            export_bits: self.export_bits,
+            bind_layout: self.bind_layout.clone(),
+            bands: self.bands.clone(),
+            ink: None,
+            ink_canvas: self.ink_canvas.clone(),
+            flow_ink: self.flow_ink.clone(),
+            flow_paint: self.flow_paint.clone(),
+            canvas: self.canvas.clone(),
+            dry_canvas: self.dry_canvas.clone(),
+            dry_substrate: self.dry_substrate.clone(),
+            reference_layer: self.reference_layer.clone(),
+            sketch_canvas: self.sketch_canvas.clone(),
+            state: self.state.clone(),
+            device: self.device.clone(),
+            history: Default::default(),
+            uniforms: self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Paint operations"),
+                size: self.uniforms.size(),
+                usage: self.uniforms.usage(),
+                mapped_at_creation: false,
+            }),
+            stride: self.stride,
+            bindings: self.bindings.clone(),
+            gather: self.gather.clone(),
+            apply: self.apply.clone(),
+            display: self.display.clone(),
+            choose_slots: self.choose_slots.clone(),
+            service: self.service.clone(),
+            preview: self.preview.clone(),
+            output: self.output.clone(),
+            display_atlas: None,
+            lighting: self.lighting,
+            neural_gloss: false,
+            reflection_only: false,
+            canvas_tilt: self.canvas_tilt,
+            layers: self.layers,
+            tile: self.tile,
+            smooth_height: self.smooth_height,
+            gl_normals: self.gl_normals,
+            rack_sheen: self.rack_sheen.clone(),
+        };
+        // Replaces every canvas buffer that is still shared.
+        sibling.allocate(self.dims);
+        sibling
+    }
+
+    fn allocate(&mut self, dims: CanvasDims) {
         use wgpu::{BufferUsages as BufferUsage, TextureUsages as TextureUsage};
         let buffer = |label, size, usage| {
             self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1545,6 +1639,62 @@ impl PaintGpu {
         }
     }
 
+    /// Copies the wet and dry paint of every `step`th canvas row into a new buffer.
+    pub fn sample_rows(&self, encoder: &mut wgpu::CommandEncoder, step: u32) -> wgpu::Buffer {
+        let rows = self.dims.height.div_ceil(step);
+        let layers = [UndoLayer::Paint, UndoLayer::Dry].map(|layer| self.undo_surface(layer));
+        let size = layers[1].2;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Canvas rows"),
+            size: size * u64::from(rows) * 2,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut target = 0;
+        for (source, _, row_bytes) in layers {
+            for row in 0..rows {
+                let offset = u64::from(row * step) * row_bytes;
+                encoder.copy_buffer_to_buffer(source, offset, &buffer, target, size);
+                target += size;
+            }
+        }
+        buffer
+    }
+
+    fn paste(&mut self, encoder: &mut wgpu::CommandEncoder, patch: &Patch) {
+        let layers = [
+            (UndoLayer::Paint, &patch.canvas),
+            (UndoLayer::Dry, &patch.dry_canvas),
+            (UndoLayer::Substrate, &patch.dry_substrate),
+        ];
+        let Some(rects) = &patch.rects else {
+            for (layer, source) in layers {
+                self.save_undo_rows(encoder, layer, 0, u32::MAX);
+                let target = self.undo_surface(layer).0;
+                encoder.copy_buffer_to_buffer(source, 0, target, 0, target.size());
+            }
+            encoder.copy_buffer_to_buffer(&patch.state, 0, &self.state, 0, BRUSH_BYTES);
+            return;
+        };
+        for (layer, source) in layers {
+            for &[_, y, _, height] in rects {
+                self.save_undo_rows(encoder, layer, y, height);
+            }
+            let (target, _, row_bytes) = self.undo_surface(layer);
+            let pixel_bytes = match layer {
+                UndoLayer::Paint => row_bytes / u64::from(self.dims.atlas_width()),
+                _ => row_bytes / u64::from(self.dims.width),
+            };
+            for &[x, y, width, height] in rects {
+                for row in y..y + height {
+                    let offset = u64::from(row) * row_bytes + u64::from(x) * pixel_bytes;
+                    let size = u64::from(width) * pixel_bytes;
+                    encoder.copy_buffer_to_buffer(source, offset, target, offset, size);
+                }
+            }
+        }
+    }
+
     fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
         use UndoLayer::*;
         let layers: &[UndoLayer] = match dab.mode[0] {
@@ -1607,6 +1757,36 @@ impl PaintGpu {
                 }
                 Command::LogBrushLoads(ref log, index) => {
                     self.copy_brush_loads(encoder, log, index);
+                    continue;
+                }
+                Command::SaveBrushState(ref buffer, slot) => {
+                    let offset = slot as u64 * BRUSH_BYTES;
+                    encoder.copy_buffer_to_buffer(&self.state, 0, buffer, offset, BRUSH_BYTES);
+                    continue;
+                }
+                Command::RestoreBrushState(ref buffer, slot) => {
+                    let offset = slot as u64 * BRUSH_BYTES;
+                    encoder.copy_buffer_to_buffer(buffer, offset, &self.state, 0, BRUSH_BYTES);
+                    preview_needed = true;
+                    continue;
+                }
+                Command::Paste(ref patch) => {
+                    self.paste(encoder, patch);
+                    if let Some(rects) = &patch.rects {
+                        dirty[0] = rects.iter().copied().chain(dirty[0]).reduce(union);
+                    } else {
+                        preview_needed = true;
+                        dirty = [
+                            Some(self.dims.canvas_bounds()),
+                            Some(self.dims.palette_bounds()),
+                            Some([
+                                544,
+                                self.dims.height,
+                                crate::workbench::CUSTOM_JAR_COUNT as u32 + 8,
+                                1,
+                            ]),
+                        ];
+                    }
                     continue;
                 }
                 Command::Initialize => {

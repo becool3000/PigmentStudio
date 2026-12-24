@@ -7828,3 +7828,368 @@ fn dx12_new_painting_does_not_keep_dried_paint() {
     rig.canvas(&[Command::Undo]);
     assert!(whole(&rig) == dried);
 }
+
+/// A red stroke, a blue one across it that keeps painting far away, a drying step,
+/// and yellow strokes on top.
+fn crossing_strokes() -> Recording {
+    let stroke = |from: [f32; 2], to: [f32; 2]| {
+        let samples: Vec<_> = (0..=16)
+            .map(|i| {
+                let share = i as f32 / 16.;
+                serde_json::json!({
+                    "x": from[0] + (to[0] - from[0]) * share,
+                    "y": from[1] + (to[1] - from[1]) * share,
+                    "pressure": 0.7,
+                    "timestamp_ms": i * 16
+                })
+            })
+            .collect();
+        serde_json::json!({"type": "stroke", "surface": "canvas", "brush": "round",
+            "diameter": 28, "round_pressure": true, "samples": samples})
+    };
+    let mix = |slot: usize| {
+        let mut recipe = [0.; 8];
+        recipe[slot] = 1.;
+        serde_json::json!({"type": "set_mix", "brush": "round", "recipe": recipe, "clean": true})
+    };
+    let recording = serde_json::json!({
+        "format": "pigment-studio-recording-v3",
+        "canvas_width": 256,
+        "canvas_height": 256,
+        "events": [
+            mix(6),
+            stroke([60., 40.], [60., 200.]),
+            mix(4),
+            stroke([30., 120.], [150., 120.]),
+            stroke([220., 30.], [220., 100.]),
+            {"type": "dry_canvas"},
+            mix(1),
+            stroke([190., 220.], [235., 220.]),
+            stroke([40., 180.], [90., 180.]),
+        ]
+    });
+    Recording::parse(&recording.to_string()).unwrap()
+}
+
+/// Paints the recording like the desktop does, keeping or using each brush state.
+fn paint_with_log(
+    rig: &mut Rig,
+    recording: &Recording,
+    log: &mut stroke_move::BrushLog,
+    restore: bool,
+) -> Vec<u8> {
+    let mut commands = vec![Command::Initialize];
+    recording::equip_cabinet(&mut commands);
+    let mut tile = false;
+    for (index, event) in recording.events.iter().enumerate() {
+        if matches!(event, recording::RecordedEvent::Stroke { .. }) {
+            commands.push(if restore {
+                log.restore(index).unwrap()
+            } else {
+                log.save(&rig.device, index)
+            });
+        }
+        let event = std::slice::from_ref(event);
+        commands.extend(
+            recording::compile_events_dims(event, &mut tile, None, rig.paint.dims).unwrap(),
+        );
+    }
+    for batch in commands.chunks(gpu::MAX_COMMANDS) {
+        rig.canvas(batch);
+    }
+    whole(rig)
+}
+
+fn whole(rig: &Rig) -> Vec<u8> {
+    rig.paint
+        .readback_project_bytes(&rig.device, &rig.queue)
+        .unwrap()
+}
+
+fn move_stroke(
+    rig: &mut Rig,
+    mover: &mut stroke_move::StrokeMover,
+    recording: &mut Recording,
+    log: &mut stroke_move::BrushLog,
+    index: usize,
+    by: egui::Vec2,
+    remix: bool,
+) -> Vec<u8> {
+    let recording::RecordedEvent::Stroke { samples, .. } = &recording.events[index] else {
+        panic!("not a stroke");
+    };
+    let samples = stroke_move::shifted(samples, by);
+    mover
+        .start(
+            &rig.device,
+            &rig.paint,
+            recording,
+            log,
+            (index, samples),
+            remix,
+        )
+        .unwrap();
+    let moved = loop {
+        if let Some(moved) = mover.step(&rig.device, &rig.queue, &rig.paint).unwrap() {
+            break moved;
+        }
+    };
+    rig.canvas(&[Command::Snapshot, moved.paste]);
+    let recording::RecordedEvent::Stroke { samples, .. } = &mut recording.events[index] else {
+        unreachable!();
+    };
+    *samples = moved.samples;
+    *log = moved.log;
+    whole(rig)
+}
+
+/// A pixel of a canvas that is 256 pixels wide.
+fn small_pixel(bytes: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let offset = (y * 256 + x) * 4;
+    bytes[offset..offset + 4].try_into().unwrap()
+}
+
+#[test]
+fn dx12_moved_stroke_changes_only_paint_it_touches() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(256, 256));
+    let original = crossing_strokes();
+    let mut log = stroke_move::BrushLog::default();
+    let before = paint_with_log(&mut rig, &original, &mut log, false);
+    let shown = rig.canvas(&[]);
+    let mut mover = stroke_move::StrokeMover::default();
+    let red = 1;
+    let mut close = original.clone();
+
+    let still = move_stroke(
+        &mut rig,
+        &mut mover,
+        &mut close,
+        &mut log,
+        red,
+        egui::Vec2::ZERO,
+        false,
+    );
+    assert!(still == before, "moving nowhere must change nothing");
+
+    let by = egui::vec2(34., 6.);
+    let moved = move_stroke(&mut rig, &mut mover, &mut close, &mut log, red, by, false);
+    let moved_shown = rig.canvas(&[]);
+    assert_ne!(
+        small_pixel(&shown, 60, 60),
+        small_pixel(&moved_shown, 60, 60)
+    );
+    assert_ne!(
+        small_pixel(&shown, 94, 60),
+        small_pixel(&moved_shown, 94, 60)
+    );
+    // The blue brush crossed the red stroke before it painted here.
+    assert_eq!(
+        small_pixel(&shown, 220, 60),
+        small_pixel(&moved_shown, 220, 60)
+    );
+    assert_eq!(
+        small_pixel(&shown, 210, 220),
+        small_pixel(&moved_shown, 210, 220)
+    );
+    let brushes = before.len() - gpu::BRUSH_BYTES as usize;
+    assert!(
+        moved[brushes..] == before[brushes..],
+        "brushes keep their paint"
+    );
+
+    // A painting with paint that is not in its recording is left alone.
+    rig.canvas(&[
+        Command::Snapshot,
+        mark(200., 160., Surface::Canvas, Brush::Round),
+    ]);
+    let recording::RecordedEvent::Stroke { samples, .. } = &close.events[red] else {
+        unreachable!();
+    };
+    let mut unsure = stroke_move::StrokeMover::default();
+    unsure
+        .start(
+            &rig.device,
+            &rig.paint,
+            &close,
+            &log,
+            (red, stroke_move::shifted(samples, by)),
+            false,
+        )
+        .unwrap();
+    let refused = loop {
+        match unsure.step(&rig.device, &rig.queue, &rig.paint) {
+            Ok(None) => {}
+            Ok(Some(_)) => break false,
+            Err(_) => break true,
+        }
+    };
+    assert!(refused);
+    rig.canvas(&[Command::Undo]);
+
+    // Going back restores the original, also when the scratch canvas is reused.
+    let back = move_stroke(&mut rig, &mut mover, &mut close, &mut log, red, -by, false);
+    assert!(back == before, "moving back must restore the painting");
+    for expected in [&moved, &before, &before] {
+        rig.canvas(&[Command::Undo]);
+        assert!(whole(&rig) == *expected, "undo must be exact");
+    }
+
+    // Repainting only what is affected equals repainting everything.
+    let mut fresh = stroke_move::StrokeMover::default();
+    let mut close = original.clone();
+    let limited = move_stroke(&mut rig, &mut fresh, &mut close, &mut log, red, by, false);
+    assert!(limited == moved);
+    let mut full = paint_with_log(&mut rig, &close, &mut log, true);
+    full[brushes..].copy_from_slice(&before[brushes..]);
+    assert!(full == moved, "the skipped strokes must not matter");
+}
+
+#[test]
+fn dx12_full_remix_equals_painting_the_stroke_there() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(256, 256));
+    let original = crossing_strokes();
+    let mut log = stroke_move::BrushLog::default();
+    let before = paint_with_log(&mut rig, &original, &mut log, false);
+    // Far enough that the blue stroke no longer crosses it.
+    let by = egui::vec2(122., 6.);
+
+    // An opened painting has no kept brush states and must give the same result.
+    let mut results = Vec::new();
+    for mut log in [log.clone(), stroke_move::BrushLog::default()] {
+        for remix in [false, true] {
+            let mut recording = original.clone();
+            let mut mover = stroke_move::StrokeMover::default();
+            results.push(move_stroke(
+                &mut rig,
+                &mut mover,
+                &mut recording,
+                &mut log,
+                1,
+                by,
+                remix,
+            ));
+            if remix {
+                // Later moves start from the brush states of the remixed painting.
+                let still = move_stroke(
+                    &mut rig,
+                    &mut mover,
+                    &mut recording,
+                    &mut log,
+                    3,
+                    egui::Vec2::ZERO,
+                    false,
+                );
+                assert!(still == results[results.len() - 1]);
+                rig.canvas(&[Command::Undo]);
+            }
+            rig.canvas(&[Command::Undo]);
+            assert!(whole(&rig) == before);
+        }
+    }
+    assert!(results[0] == results[2] && results[1] == results[3]);
+    // The blue brush carried red paint to this stroke, which a remix takes away.
+    let far = |bytes: &[u8]| {
+        // The stroke has dried, and the dry layer follows the wet one.
+        let pixel = rig.paint.dims.paint_bytes() as usize + (60 * 256 + 220) * 64;
+        bytes[pixel..pixel + 64].to_vec()
+    };
+    assert!(far(&before).iter().any(|byte| *byte != 0));
+    assert!(far(&results[0]) == far(&before));
+    assert!(far(&results[1]) != far(&before));
+
+    let mut edited = original.clone();
+    let recording::RecordedEvent::Stroke { samples, .. } = &mut edited.events[1] else {
+        unreachable!();
+    };
+    *samples = stroke_move::shifted(samples, by);
+    let painted = paint_with_log(&mut rig, &edited, &mut log, false);
+    assert!(painted == results[1], "a remix equals painting it there");
+}
+
+#[test]
+fn stroke_picking_finds_the_topmost_paint_under_the_pointer() {
+    let mut recording = crossing_strokes();
+    let at = |recording: &Recording, x, y| stroke_move::stroke_at(recording, egui::pos2(x, y));
+    assert_eq!(at(&recording, 60., 60.), Some(1));
+    assert_eq!(at(&recording, 60., 120.), Some(3));
+    assert_eq!(at(&recording, 60., 180.), Some(8));
+    assert_eq!(at(&recording, 120., 60.), None);
+    recording.events.push(recording::RecordedEvent::Clear {
+        surface: recording::SurfaceKind::Canvas,
+    });
+    assert_eq!(at(&recording, 60., 60.), None);
+}
+
+/// Reports how long moves take in a large painting. Run it with
+/// `PIGMENT_MOVE_RECORDING=<recording.json>` and `--ignored --nocapture`.
+#[test]
+#[ignore = "measures a recording given by the caller"]
+fn dx12_measure_moving_strokes() {
+    let path = std::env::var("PIGMENT_MOVE_RECORDING").unwrap();
+    let mut recording = Recording::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    // Paintings with these cannot be moved yet, but the rest still gives useful times.
+    recording.events.retain(|event| {
+        !matches!(
+            event,
+            recording::RecordedEvent::Stroke { ink: true, .. }
+                | recording::RecordedEvent::GravityStep { .. }
+        )
+    });
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(
+        recording.canvas_width.unwrap(),
+        recording.canvas_height.unwrap(),
+    ));
+    let mut log = stroke_move::BrushLog::default();
+    let started = Instant::now();
+    paint_with_log(&mut rig, &recording, &mut log, false);
+    println!("painting: {:?}", started.elapsed());
+    let strokes: Vec<_> = (0..recording.events.len())
+        .filter(|index| {
+            matches!(
+                &recording.events[*index],
+                recording::RecordedEvent::Stroke {
+                    surface: recording::SurfaceKind::Canvas,
+                    ink: false,
+                    charcoal: false,
+                    ..
+                }
+            )
+        })
+        .collect();
+    let mut mover = stroke_move::StrokeMover::default();
+    // The last stroke twice shows the first check and then a repeated move.
+    for (share, remix) in [
+        (100, false),
+        (100, false),
+        (90, false),
+        (50, false),
+        (50, true),
+    ] {
+        let index = strokes[(strokes.len() * share / 100).min(strokes.len() - 1)];
+        let before = whole(&rig);
+        let started = Instant::now();
+        let after = move_stroke(
+            &mut rig,
+            &mut mover,
+            &mut recording,
+            &mut log,
+            index,
+            egui::vec2(60., 20.),
+            remix,
+        );
+        let changed = before
+            .chunks_exact(64)
+            .zip(after.chunks_exact(64))
+            .filter(|(a, b)| a != b)
+            .count();
+        println!(
+            "stroke {index} of {}, remix {remix}: {:?}, {changed} of {} pixels changed",
+            recording.events.len(),
+            started.elapsed(),
+            before.len() / 64,
+        );
+    }
+}

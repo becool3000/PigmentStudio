@@ -149,6 +149,16 @@ The user approved installing the `/pigment` skill from Studio instead of asking 
 
 Studio installs the skill only when asked. `studio.json` beside it records Studio's path and a hash of each file written. After a start, Studio refreshes files that still match those hashes and leaves edited ones alone. A second copy of Studio leaves the skill to the first unless the first is gone.
 
+## Moving a stroke stays close by default
+
+The user asked for a test that drags one finished stroke, keeps the rest of the painting close to how it looked, and offers a full remix. The recording already holds every stroke's points, so moving a stroke means repainting.
+
+A plain replay changes far more than expected, because a brush that picked up less paint at one crossing carries that difference into every later stroke. Studio therefore keeps the brush state from the start of each stroke. By default a later stroke starts from its kept state, so only strokes that touch changed paint, directly or through each other, are repainted. Pixels outside that area, the palette and the brushes stay identical. This is not a physical history: pigment that a brush once picked up at the old place still appears where it was laid down. Full remix ignores the kept states and equals painting the stroke there in the first place.
+
+Repainting uses a second set of canvas buffers, spread over frames, so the window keeps responding and the painting changes in one undoable step. Before the first move the tool repaints the original and compares it with the canvas. If the recording does not reproduce the painting, the tool refuses.
+
+Kept brush states are not saved in the project. After a stroke was moved the default way, a reopened painting no longer matches its recording, and its strokes cannot be moved again.
+
 ## Studio updates itself
 
 The user considered a separate launcher and approved updating inside Studio instead, because people choose when to update. A launcher earns its place when updates install unasked. Without one there is nothing extra to install, ZIP users get updates, and the program path that commands and the `/pigment` skill rely on stays the same.
