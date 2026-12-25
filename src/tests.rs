@@ -7899,7 +7899,15 @@ fn moved_path(
     let recording::RecordedEvent::Stroke { samples, .. } = &recording.events[index] else {
         panic!("not a stroke");
     };
-    stroke_move::shifted(samples, by)
+    let mut path = samples.to_vec();
+    stroke_parts::Transform {
+        pivot: egui::Pos2::ZERO,
+        turn_deg: 0.,
+        scale: 1.,
+        by,
+    }
+    .path(&mut path);
+    path
 }
 
 fn with_path(

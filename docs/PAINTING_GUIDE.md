@@ -104,13 +104,14 @@ Lighting is saved with the painting and does not change the paint. It lifts the 
 
 ## Change finished strokes
 
-Find them first. `read_strokes` without a name lists the groups. A batch puts its strokes in a group with the batch's name unless you set `group`, so name parts you may want to pose: `tail`, `left-arm`.
+Find them first. `read_strokes` without a name lists the groups. A batch puts its strokes in a group with the batch's name unless you set `group`, so name parts you may want to pose: `tail`, `left-arm`. In the workbench such a group is called a part, and one click selects all of it.
 
 ```json
 {"op":"read_strokes"}
 {"op":"read_strokes","group":"tail"}
 {"op":"read_strokes","id":"tail-3","samples":true}
 {"op":"strokes_at","x":420,"y":310,"radius":12}
+{"op":"read_strokes","inside":[[380,250],[560,250],[560,380],[380,380]]}
 ```
 
 Then send everything one pose needs in one `change_strokes`. It applies all changes in order or none, repaints once, and one `undo_strokes` takes it back.
@@ -129,22 +130,37 @@ Then send everything one pose needs in one `change_strokes`. It applies all chan
 | `edit` | `diameter`, `angle_deg`, `pressure_scale`, `brush` or `set_group` |
 | `delete` | Removes the strokes |
 
-Name strokes with `id`, `ids` or `group`. Strokes that a person painted have none of these, so use `indexes`, the `index` that `read_strokes` and `strokes_at` report. `edit` with `set_group` gives them a name. To swing a limb, tail or branch, `move` with the joint as `pivot`, then `bend` the tip a little further so it does not look stiff. Several small bends look more natural than one large one: keep `dx` and `dy` below half of `reach`.
+Name strokes with `id`, `ids` or `group`. Strokes that a person painted have none of these, so use `indexes`, the `index` that `read_strokes` and `strokes_at` report, or `inside`, an outline of at least three points that takes every canvas stroke with half its path in it. To swing a limb, tail or branch, `move` with the joint as `pivot`, then `bend` the tip a little further so it does not look stiff. Several small bends look more natural than one large one: keep `dx` and `dy` below half of `reach`.
 
 Studio repaints the first changed stroke and everything after it. The result is what you would have if you had painted it that way from the start, so the recording always describes the painting. Changing an early stroke takes longer. The last 16 stroke changes can be undone, until you use `apply`, resize or load. Batches from before a stroke change can no longer be undone.
 
-### Change the stroke a person selected
+### Make and pose parts
 
-An agent attached to an open workbench can use all of these operations there. When the person says "this stroke", read what they selected, then change it with `selected`:
+Turn strokes into a part once, then use its name:
+
+```json
+{"op":"change_strokes","changes":[{"do":"edit","inside":[[380,250],[560,250],[560,380],[380,380]],"set_group":"tail"}]}
+{"op":"change_strokes","changes":[{"do":"move","group":"tail","rotate_deg":-15,"pivot":[400,300]}]}
+```
+
+- Check what `inside` finds with `read_strokes` before you name it. A part lies on one [glass plate](#glass-plates), so select that plate first.
+- Turn a part around its joint, not its middle. Use the same `pivot` every time, or the part drifts away from the body.
+- Turns add up. To swing from -15 to 15 degrees, send 30, or undo the first pose and send 15.
+- `scale` also scales the brush of each stroke. Splatters keep their drop size.
+- An empty `set_group` takes strokes out of their part.
+
+### Change the strokes a person selected
+
+An agent attached to an open workbench can use all of these operations there. When the person says "this stroke" or "these", read what they selected, then change it with `selected`:
 
 ```json
 {"op":"read_strokes","selected":true,"samples":true}
 {"op":"change_strokes","changes":[{"do":"bend","selected":true,"at":[210,140],"dx":0,"dy":-25,"reach":60}]}
 ```
 
-If nothing is selected, ask them to turn on **Move stroke** on the right side of the canvas and click the stroke. They can click another one while you are attached. Read the selection again before each change. Capture the canvas after a change and say what you did. `undo_strokes` takes back your changes one at a time, as long as nothing else was painted after them. The person can also undo them later. The workbench handles canvases up to 2048 × 2048, without ink or gravity.
+If nothing is selected, ask them to turn on **Move stroke** on the right side of the canvas and click the stroke. A click selects its whole part, and a second click only the stroke. They can select others while you are attached. Read the selection again before each change. Capture the canvas after a change and say what you did. `undo_strokes` takes back your changes one at a time, as long as nothing else was painted after them. The person can also undo them later. The workbench handles canvases up to 2048 × 2048, without ink or gravity.
 
-In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles one oil stroke at a time, on canvases up to 2048 × 2048, without ink or gravity.
+In the workbench, people do this with **Move stroke**. They click a stroke or draw a loop around several, and drag them. One stroke bends at its points, and **Add point** allows finer bends. Several strokes scale at the corners and turn at the ring around the cross, which they can drag to a joint. **Make part** gives them a name. Undo takes back every step. It works on canvases up to 2048 × 2048, without ink or gravity.
 
 ## Glass plates
 

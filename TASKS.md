@@ -495,7 +495,7 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Explain changing strokes and carried paint in the agent guide.
 - [x] Give agents `read_strokes`, `change_strokes` and `undo_strokes` in their own sessions. Checked through `--serve` on a 512 × 320 fish: undo, a repeated pose, a refused request and a saved pose all gave the exact pixels.
 - [x] Let an attached agent read and change the stroke selected in the workbench. Checked in a window on the 512 × 320 fish: select, bend, group swing, exact agent undo, a refused retry and desktop undo. The ten stroke and connection tests pass. The full suite has not run on this code.
-- [ ] Let people select and move several strokes at once.
+- [x] Let people select and move several strokes at once.
 - [ ] Give the Codex panel the stroke operations.
 - [ ] Try the tool with a pen and at 150% display scaling. The user tried it in the window and approved the faint dots.
 - [ ] Before a merge, run all tests on this branch, and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
@@ -511,7 +511,8 @@ The user chose separate glass plates as the base for animation. Each step brings
 - [ ] Give the Codex panel the plate operations, and allow ink with plates.
 - [ ] Before a merge, run all tests, measure the 120 Hz benchmark with plates in use, and try plates with a pen and at 150% scaling.
 - Validation of the plates: 25 targeted tests pass, including exact switching, sliding, saving, undo and stroke changes on glass. A 1024 × 576 scene with three plates gave exact pixels through `--serve` and from an attached agent. Hiding, renaming, reordering, sliding and painting on a slid plate were tried with a mouse in the window. The full suite has not run on this code. The 120 Hz benchmark without plates measured 1.95 ms and 1.76 ms p95, as before. A first run at 10.34 ms, while Chrome used 68% of the graphics card, was discarded.
-- [ ] Select several strokes on a plate, name them as a part, and move, turn or scale them.
+- [x] Select several strokes on a plate, name them as a part, and move, turn or scale them.
+- Validation of the parts: 24 targeted tests pass, two of them on the graphics card for changed strokes. Through `--serve`, an outline named a fish tail of 7 strokes; turning it took 0.5 s, and undo and a repeated turn gave the exact pixels. With a mouse in the window: loop, moving the cross to the joint, turning, scaling, splitting up, picking one stroke, Ctrl+click and deleting two strokes, with undo of the turn, scale and split. Not seen in the window yet: typing a new part name, undoing a delete of several strokes, and an attached agent changing several selected strokes. The full suite has not run on this code.
 - [ ] Frames for each plate: add, copy, reorder, hold and play.
 - [ ] Onion skin.
 - [ ] Export looping GIFs, numbered images and video.

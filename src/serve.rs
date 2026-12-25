@@ -194,7 +194,10 @@ pub enum ServeRequest {
         group: Option<String>,
         #[serde(default)]
         indexes: Vec<usize>,
-        /// The stroke selected in the workbench, for an attached agent.
+        /// An outline around strokes.
+        #[serde(default)]
+        inside: Vec<[f32; 2]>,
+        /// The strokes selected in the workbench, for an attached agent.
         #[serde(default)]
         selected: bool,
         #[serde(default)]
@@ -921,6 +924,7 @@ impl ServeSession {
                 ids,
                 group,
                 indexes,
+                inside,
                 selected,
                 samples,
             } => {
@@ -929,10 +933,11 @@ impl ServeSession {
                     ids,
                     group,
                     indexes,
+                    inside,
                     selected,
                 };
                 let mut reply =
-                    stroke_changes::read(&self.recording.events, &target, None, samples)?;
+                    stroke_changes::read(&self.recording.events, &target, &[], samples)?;
                 reply["revision"] = self.revision.into();
                 Ok(reply)
             }

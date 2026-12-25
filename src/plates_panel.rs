@@ -3,7 +3,7 @@
 use crate::{
     gpu::{self, Surface},
     live_agent::PlateJob,
-    move_tool::BendPoints,
+    move_tool::Handles,
     plates::{Easel, PerPlate, PlateChange, PlateRequest, BOARD},
     project, recording,
     stroke::Source,
@@ -21,7 +21,7 @@ pub struct WindowPlate {
     session_history: VecDeque<workbench::Session>,
     undo_marks: Vec<UndoMark>,
     undo_depth: usize,
-    bend_points: BendPoints,
+    handles: Handles,
 }
 
 impl PerPlate for WindowPlate {
@@ -188,7 +188,7 @@ impl Studio {
             session_history: std::mem::take(&mut self.workbench.history),
             undo_marks: std::mem::take(&mut self.undo_marks),
             undo_depth: self.gpu_undo_depth,
-            bend_points: self.move_tool.take_points(),
+            handles: self.move_tool.take_handles(),
         };
         let result = self.plates.run(
             request,
@@ -218,7 +218,7 @@ impl Studio {
                 self.slide_tool.on = false;
             }
         }
-        self.move_tool.put_points(plate.bend_points);
+        self.move_tool.put_handles(plate.handles);
         if changes && result.is_ok() {
             self.document.changed();
         }

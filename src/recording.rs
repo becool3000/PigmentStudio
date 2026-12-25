@@ -1335,11 +1335,13 @@ impl Recording {
 }
 
 pub fn edit_event(event: &mut RecordedEvent, edit: &StrokeEdit) {
+    if let Some(name) = &edit.group {
+        crate::stroke_parts::set_group(event, Some(name.as_str()).filter(|name| !name.is_empty()));
+    }
     if let RecordedEvent::Stroke {
         diameter,
         angle_deg,
         brush,
-        group,
         samples,
         round_pressure,
         bristle_sweep,
@@ -1370,9 +1372,6 @@ pub fn edit_event(event: &mut RecordedEvent, edit: &StrokeEdit) {
                 *flags[b as usize] = true;
             }
             *brush = b;
-        }
-        if let Some(ref g) = edit.group {
-            *group = Some(g.clone());
         }
         if let Some(ps) = edit.pressure_scale {
             for s in samples {

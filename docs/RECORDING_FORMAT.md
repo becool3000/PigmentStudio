@@ -96,7 +96,7 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "move_stroke", "id": "s1", "dx": 40.0, "dy": -20.0}`
 * `{"op": "edit_stroke", "id": "s1", "diameter": 64.0, "angle_deg": 45.0, "pressure_scale": 0.8}`
 * `{"op": "delete_stroke", "id": "s1"}` / `{"op": "reorder_stroke", "id": "s1", "before_id": "s0"}`
-* `{"op": "read_strokes"}` lists groups. Add `id`, `ids`, `group` or `indexes` to describe strokes, and `"samples": true` for their paths.
+* `{"op": "read_strokes"}` lists groups. Add `id`, `ids`, `group`, `indexes` or `inside` (an outline `[[x, y], …]` around most of their path) to describe strokes, and `"samples": true` for their paths.
 * `{"op": "change_strokes", "changes": [{"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}]}` applies up to 64 `move`, `bend`, `path`, `edit` or `delete` changes, or none, and repaints once.
 * `{"op": "undo_strokes"}` takes back the latest of the operations above that changed strokes, up to 16 in a row.
 * `{"op": "add_plate", "name": "Fish"}` lays clear glass over the active plate, or over `above`, and paints on it from then on. `select_plate`, `change_plate` (`name`, `visible`, `offset`, `above`), `delete_plate` and `restore_plate` work on the plates that `{"op": "plates"}` lists. All of them but `plates` accept `expected_revision`.
@@ -154,7 +154,7 @@ The agent holds the brush for the duration of the attachment. Pan and zoom remai
 
 ### Change strokes in an open workbench
 
-The stroke operations work as in a standalone session. `"selected": true` names the stroke that the person selected with **Move stroke**, and works only here. They can select another stroke while the agent is attached. Reading works while paused.
+The stroke operations work as in a standalone session. `"selected": true` names the strokes that the person selected with **Move stroke**, and works only here. They can select others while the agent is attached. Reading works while paused.
 
 A change repaints over several frames, shows on the canvas in one step and is answered then. It is one desktop undo step and advances the revision, so pass `expected_revision` to avoid applying a retried request twice. `undo_strokes` works only while an agent's stroke change is the latest change to the painting. **Cancel run** and **Disconnect agent** stop an unfinished change, and the painting stays as it was.
 

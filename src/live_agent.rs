@@ -318,6 +318,7 @@ impl LiveSession {
                 ids,
                 group,
                 indexes,
+                inside,
                 selected,
                 samples,
             } => {
@@ -326,6 +327,7 @@ impl LiveSession {
                     ids,
                     group,
                     indexes,
+                    inside,
                     selected,
                 };
                 return self.strokes(StrokeRequest::Read { target, samples }, stroke_send);

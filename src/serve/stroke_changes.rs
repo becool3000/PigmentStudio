@@ -4,6 +4,7 @@
 use super::ServeSession;
 use crate::recording::{BrushKind, RecordedEvent, RecordedSample, Recording, StrokeEdit};
 use crate::stroke_move::bent_around;
+use crate::stroke_parts::{bounds, mostly_inside, Transform};
 use egui::{Pos2, Vec2};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -24,7 +25,9 @@ pub struct Target {
     pub group: Option<String>,
     /// Places in the recording, as `read_strokes` reports them.
     pub indexes: Vec<usize>,
-    /// The stroke that the person selected in the workbench.
+    /// Canvas strokes that lie at least half inside this closed outline.
+    pub inside: Vec<[f32; 2]>,
+    /// The strokes that the person selected in the workbench.
     pub selected: bool,
 }
 
@@ -43,6 +46,8 @@ macro_rules! changes {
                 #[serde(default)]
                 indexes: Vec<usize>,
                 #[serde(default)]
+                inside: Vec<[f32; 2]>,
+                #[serde(default)]
                 selected: bool,
                 $($(#[$field_doc])* $field: $kind,)*
             },)*
@@ -51,11 +56,12 @@ macro_rules! changes {
         impl StrokeChange {
             fn target(&self) -> Target {
                 match self {
-                    $(Self::$name { id, ids, group, indexes, selected, .. } => Target {
+                    $(Self::$name { id, ids, group, indexes, inside, selected, .. } => Target {
                         id: id.clone(),
                         ids: ids.clone(),
                         group: group.clone(),
                         indexes: indexes.clone(),
+                        inside: inside.clone(),
                         selected: *selected,
                     },)*
                 }
@@ -177,17 +183,20 @@ fn samples_mut(event: &mut RecordedEvent) -> Option<&mut Vec<RecordedSample>> {
 fn find(
     events: &[RecordedEvent],
     target: &Target,
-    selected: Option<usize>,
+    selected: &[usize],
 ) -> Result<Vec<usize>, String> {
     let ids: Vec<_> = target.id.iter().chain(&target.ids).collect();
     let ways = [
         !ids.is_empty(),
         target.group.is_some(),
         !target.indexes.is_empty(),
+        !target.inside.is_empty(),
         target.selected,
     ];
     if ways.iter().filter(|used| **used).count() != 1 {
-        return Err("Name the strokes with one of id, ids, group, indexes or selected.".into());
+        return Err(
+            "Name the strokes with one of id, ids, group, indexes, inside or selected.".into(),
+        );
     }
     let marks = || {
         events
@@ -201,12 +210,29 @@ fn find(
             .map(|(index, _)| index)
             .collect()
     } else if target.selected {
-        vec![selected
-            .filter(|index| events.get(*index).and_then(mark).is_some())
-            .ok_or(
+        let still_there = |index: &&usize| events.get(**index).and_then(mark).is_some();
+        let selected: Vec<_> = selected.iter().filter(still_there).copied().collect();
+        if selected.is_empty() {
+            return Err(
                 "No stroke is selected. Ask the person to turn on Move stroke in Studio and \
-                 click one.",
-            )?]
+                 click one."
+                    .into(),
+            );
+        }
+        selected
+    } else if !target.inside.is_empty() {
+        if target.inside.len() < 3 || !target.inside.as_flattened().iter().all(|n| n.is_finite()) {
+            return Err("inside needs at least 3 points [x, y].".into());
+        }
+        let outline: Vec<_> = target.inside.iter().copied().map(Pos2::from).collect();
+        let found: Vec<_> = marks()
+            .filter(|(_, mark)| mark.on_canvas && mostly_inside(mark.samples, &outline))
+            .map(|(index, _)| index)
+            .collect();
+        if found.is_empty() {
+            return Err("No canvas strokes lie mostly inside that outline.".into());
+        }
+        found
     } else if ids.is_empty() {
         for index in &target.indexes {
             if events.get(*index).and_then(mark).is_none() {
@@ -236,7 +262,7 @@ fn find(
 }
 
 /// Keeps a change from asking for more paint than the graphics card can lay down.
-fn check_size(event: &RecordedEvent) -> Result<(), String> {
+pub(crate) fn check_size(event: &RecordedEvent) -> Result<(), String> {
     let samples = mark(event).map_or(&[][..], |mark| mark.samples);
     if samples
         .iter()
@@ -259,17 +285,10 @@ fn check_size(event: &RecordedEvent) -> Result<(), String> {
     }
 }
 
-fn bounds<'a>(samples: impl Iterator<Item = &'a RecordedSample>) -> egui::Rect {
-    samples.fold(egui::Rect::NOTHING, |mut bounds, sample| {
-        bounds.extend_with(Pos2::new(sample.x, sample.y));
-        bounds
-    })
-}
-
 fn apply(
     events: &mut [RecordedEvent],
     change: &StrokeChange,
-    selected: Option<usize>,
+    selected: &[usize],
 ) -> Result<Vec<usize>, String> {
     let targets = find(events, &change.target(), selected)?;
     let finite = |values: &[f32]| {
@@ -305,25 +324,14 @@ fn apply(
                 )
                 .center(),
             };
-            let turn = egui::emath::Rot2::from_angle(rotate_deg.to_radians());
+            let transform = Transform {
+                pivot,
+                turn_deg: *rotate_deg,
+                scale: *scale,
+                by: Vec2::new(*dx, *dy),
+            };
             for &index in &targets {
-                if let RecordedEvent::Stroke {
-                    diameter,
-                    angle_deg,
-                    ..
-                } = &mut events[index]
-                {
-                    *diameter = (*diameter * scale).max(1.);
-                    *angle_deg += rotate_deg;
-                }
-                for sample in samples_mut(&mut events[index]).into_iter().flatten() {
-                    let from = Pos2::new(sample.x, sample.y) - pivot;
-                    let to = pivot + turn * from * *scale + Vec2::new(*dx, *dy);
-                    (sample.x, sample.y) = (to.x, to.y);
-                    if let Some(angle) = &mut sample.angle_deg {
-                        *angle += rotate_deg;
-                    }
-                }
+                transform.apply(&mut events[index]);
             }
         }
         StrokeChange::Bend {
@@ -426,7 +434,7 @@ fn apply(
 pub(crate) fn apply_all(
     events: &mut [RecordedEvent],
     changes: &[StrokeChange],
-    selected: Option<usize>,
+    selected: &[usize],
 ) -> Result<Vec<usize>, String> {
     if changes.is_empty() || changes.len() > MAX_CHANGES {
         return Err(format!("Send 1 to {MAX_CHANGES} changes."));
@@ -453,7 +461,7 @@ pub(crate) fn changed_strokes(before: &[RecordedEvent], indexes: &[usize]) -> Va
 pub(crate) fn read(
     events: &[RecordedEvent],
     target: &Target,
-    selected: Option<usize>,
+    selected: &[usize],
     with_samples: bool,
 ) -> Result<Value, String> {
     let rect = |bounds: egui::Rect| {
@@ -463,6 +471,7 @@ pub(crate) fn read(
         && target.ids.is_empty()
         && target.group.is_none()
         && target.indexes.is_empty()
+        && target.inside.is_empty()
         && !target.selected;
     if names_none {
         let mut groups = BTreeMap::<&str, (usize, egui::Rect)>::new();
@@ -483,7 +492,7 @@ pub(crate) fn read(
             })
             .collect();
         return Ok(json!({
-            "groups": groups, "ungrouped_strokes": ungrouped, "selected_index": selected,
+            "groups": groups, "ungrouped_strokes": ungrouped, "selected_indexes": selected,
         }));
     }
     let strokes: Vec<_> = find(events, target, selected)?
@@ -525,7 +534,7 @@ impl ServeSession {
         let mut changed = Value::Null;
         let from = self.change_recording(|recording| {
             let before = recording.events.clone();
-            let indexes = apply_all(&mut recording.events, changes, None)?;
+            let indexes = apply_all(&mut recording.events, changes, &[])?;
             changed = changed_strokes(&before, &indexes);
             Ok(indexes[0])
         })?;
@@ -617,7 +626,7 @@ mod tests {
     fn change(events: &mut [RecordedEvent], changes: Value) -> Result<Vec<usize>, String> {
         let changes: Vec<StrokeChange> =
             serde_json::from_value(changes).map_err(|err| err.to_string())?;
-        apply_all(events, &changes, Some(3))
+        apply_all(events, &changes, &[3])
     }
 
     fn at(events: &[RecordedEvent], index: usize) -> Vec<[f32; 2]> {
@@ -664,7 +673,7 @@ mod tests {
         assert_eq!(changed.len(), 4);
         assert!(mark(&changed[3]).is_none());
         assert_eq!(at(&changed, 1)[0], [5., 0.]);
-        let selected = |selected| {
+        let selected = |selected: &[usize]| {
             find(
                 &changed,
                 &Target {
@@ -674,7 +683,26 @@ mod tests {
                 selected,
             )
         };
-        assert!(selected(Some(3)).is_err() && selected(None).is_err());
+        assert!(selected(&[3]).is_err() && selected(&[]).is_err());
+        assert_eq!(selected(&[1, 2, 3]).unwrap(), [1, 2]);
+    }
+
+    #[test]
+    fn an_outline_can_name_a_new_part() {
+        let mut changed = events();
+        let around = json!([[-5, 10], [110, 10], [110, 50], [-5, 50]]);
+        let changes = json!([
+            {"do": "edit", "inside": around, "set_group": "fin"},
+            {"do": "edit", "id": "c", "set_group": ""},
+            {"do": "move", "group": "fin", "dx": 5},
+        ]);
+        assert_eq!(change(&mut changed, changes).unwrap(), [2, 3]);
+        let group = |index: usize| mark(&changed[index]).unwrap().group.cloned();
+        assert_eq!(
+            [group(1), group(2), group(3)],
+            [Some("tail".into()), Some("fin".into()), None]
+        );
+        assert_eq!(at(&changed, 2)[0], [5., 20.]);
     }
 
     #[test]

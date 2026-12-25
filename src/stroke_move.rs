@@ -9,6 +9,7 @@
 use crate::{
     gpu::{CanvasDims, Command, Desk, PaintGpu, Patch, MAX_COMMANDS},
     recording::{compile_events_dims, RecordedEvent, RecordedSample, Recording, SurfaceKind},
+    stroke_parts::movable,
 };
 use egui::Pos2;
 use std::{
@@ -314,24 +315,15 @@ impl StrokeMover {
 
 /// The topmost movable paint stroke within reach of `point`.
 pub fn stroke_at(recording: &Recording, point: Pos2) -> Option<usize> {
-    for (index, event) in recording.events.iter().enumerate().rev() {
-        match event {
-            RecordedEvent::Clear {
-                surface: SurfaceKind::Canvas,
-            }
-            | RecordedEvent::ImportUnderlayer { .. } => return None,
+    movable(recording)
+        .rev()
+        .find(|(_, event)| match event {
             RecordedEvent::Stroke {
-                surface: SurfaceKind::Canvas,
-                ink: false,
-                charcoal: false,
-                diameter,
-                samples,
-                ..
-            } if distance(samples, point) <= diameter * 0.5 => return Some(index),
-            _ => {}
-        }
-    }
-    None
+                samples, diameter, ..
+            } => distance(samples, point) <= diameter * 0.5,
+            _ => false,
+        })
+        .map(|(index, _)| index)
 }
 
 fn distance(samples: &[RecordedSample], point: Pos2) -> f32 {
@@ -345,17 +337,6 @@ fn distance(samples: &[RecordedSample], point: Pos2) -> f32 {
         let share = ((point - from).dot(along) / along.length_sq().max(1e-6)).clamp(0., 1.);
         nearest.min((from + along * share).distance(point))
     })
-}
-
-pub fn shifted(samples: &[RecordedSample], by: egui::Vec2) -> Vec<RecordedSample> {
-    samples
-        .iter()
-        .map(|sample| RecordedSample {
-            x: sample.x + by.x,
-            y: sample.y + by.y,
-            ..*sample
-        })
-        .collect()
 }
 
 /// The distance along the path from its start to every sample.

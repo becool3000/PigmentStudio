@@ -30,6 +30,7 @@ mod splatter;
 mod startup_splash;
 mod stroke;
 mod stroke_move;
+mod stroke_parts;
 mod studio_style;
 mod texture_set;
 mod updates;
@@ -4005,7 +4006,7 @@ impl Studio {
                         ui.close_menu();
                     }
                     let mut moving = self.move_tool.on;
-                    if ui.checkbox(&mut moving, "Move Stroke (test)").clicked() {
+                    if ui.checkbox(&mut moving, "Move Strokes").clicked() {
                         self.set_move_tool(moving);
                         ui.close_menu();
                     }

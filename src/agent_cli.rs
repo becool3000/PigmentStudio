@@ -341,7 +341,7 @@ fn serve_capabilities(example: &Value) -> Value {
         },
         "glass_plates": glass_plates(),
         "stroke_changes": {
-            "find": "read_strokes lists groups, or describes strokes named by id, ids, group or indexes. strokes_at finds them by place.",
+            "find": "read_strokes lists groups, or describes strokes named by id, ids, group, indexes or inside (an outline [[x, y], ...]). strokes_at finds them by place. change_strokes edit with set_group names a part.",
             "change": "change_strokes applies up to 64 changes to finished strokes, or none, and repaints once. do is move, bend, path, edit or delete.",
             "undo": "undo_strokes takes back the latest stroke change, up to 16 in a row, until apply, a resize or a load. Batches from before a stroke change can't be undone.",
             "behavior": "Repaints the first changed stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
@@ -435,7 +435,7 @@ fn capabilities() -> Value {
             "attach": "Click Attach agent in the workbench and copy the live command.",
             "arguments": ["live", "--session", "<address/token>"],
             "operations": LIVE_OPERATIONS,
-            "selected_stroke": "The person turns on Move stroke and clicks a stroke. Name it with \"selected\": true instead of an id in read_strokes and change_strokes.",
+            "selected_stroke": "The person turns on Move stroke and clicks strokes or parts. Name them with \"selected\": true instead of an id in read_strokes and change_strokes.",
             "capture_examples": [
                 {"op": "capture", "out": "overview.png", "max_edge": 256},
                 {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}}
