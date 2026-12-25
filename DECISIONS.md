@@ -139,7 +139,11 @@ The user approved fixing the agent protocol before writing a painting skill. Rec
 
 The user approved a `/pigment` skill for agents. Technique lives in the executable, in `docs/PAINTING_GUIDE.md` and the workflow registry, so any agent gets the same guidance that matches the installed version. The skill holds only what depends on the agent: finding Studio, keeping a session open, looking at captures and reporting to the user. A test parses every request in the guide with the current protocol.
 
-The session helper is Python, not a new Studio transport. Agents run one shell command at a time and Studio is slow to start, so something has to own the `--serve` process between commands. It listens on loopback with a random key per session, saves a backup recording on stop and closes after two idle hours.
+The session helper is Python, not a new Studio transport. Agents run one shell command at a time and a painting has to stay open between them, so something has to own the `--serve` process between commands. It listens on loopback with a random key per session, saves a backup recording on stop and closes after two idle hours.
+
+Studio keeps compiled shaders on disk. Compiling them took 28 of the 30 seconds of a start, and wgpu 24 has no pipeline cache for Direct3D 12. wgpu calls the Windows shader compiler through an import pointer, so Studio defines that pointer itself and answers with the saved result. That avoids a changed copy of wgpu in the repository. The file name is a hash of the generated source, entry point, target and flags, so a changed shader or a new wgpu never finds an old result. Each file has a checksum, because a damaged shader would keep Studio from opening. Releases ship the files too. A newer wgpu may offer its own cache, which should replace this.
+
+wgpu clears workgroup memory before each compute shader runs. The brush pickup shader has 4 KB of it, and that clearing made it compile in 13 seconds instead of 2. The paint shaders fill that memory before reading it, so they switch the clearing off. Keep that in mind when adding workgroup variables to `paint.wgsl`.
 
 `mix` searches with the CPU version of the optics Studio paints with, so its predicted color matches an opaque stroke in the flat view.
 

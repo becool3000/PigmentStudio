@@ -453,7 +453,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Reject unknown request and sample fields. Report each stroke's extent and brush load, with warnings for an empty brush, running out of paint and strokes outside the surface.
 - All 119 tests passed on the RX 5700 XT, counting reruns. Two tests that failed while the GPU was short of memory passed when run alone. The Soft Mop curve test still read 48-byte pixels after the 64-byte `Pigments` change and passed once corrected. A headless release session confirmed the errors, stroke reports and warnings. Applying 32 strokes took a median 122 ms, against 190 ms in the December 14 build made with a different compiler.
 - Three 120 Hz release benchmark runs measured 8.86 to 12.19 ms p95, inside the 16.7 ms target. The December 14 build measured 7.88 and 9.05 ms in the same session. These builds used the GNU Rust toolchain because the MSVC linker was not found. Hands-on pen tablet and display scaling checks remain pending.
-- [ ] Next candidates: startup time, the canvas size limit for project readback, sketch events in batches, and stroke reports for the live attachment.
+- [x] Start in about 2 seconds instead of 25 by keeping compiled shaders on disk and shipping them with releases.
+- Validation of the start, on the i5-4590 with the RX 5700 XT: the window opened in 1.3 to 2.6 s, against 23.8 s before and 28.0 s for 0.6.0. `--serve` answered in 1.7 s, against 28.9 s. With nothing saved or shipped the window took 12.7 s. Two recordings render exactly like 0.6.0. Four tests of the store and ten graphics tests pass. The 120 Hz benchmark measured 3.30 ms p95. The new step of the release script works on its own. The whole script and an update from 0.6.0 to such a package have not run yet.
+- [ ] Next candidates: the canvas size limit for project readback, sketch events in batches, and stroke reports for the live attachment.
 
 ## Painting skill for agents
 

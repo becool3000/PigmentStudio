@@ -1362,10 +1362,31 @@ impl PaintGpu {
                 layout: Some(&pipeline_layout),
                 module: &shader,
                 entry_point: Some(entry),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    // Every shader here fills its workgroup memory before reading it.
+                    // Clearing it as well makes `gather` compile six times as long.
+                    zero_initialize_workgroup_memory: false,
+                    ..Default::default()
+                },
                 cache: None,
             })
         };
+        // Compiling takes seconds when the shader cache is empty, so share the work.
+        let [flow_ink, flow_paint, gather, apply, display, choose_slots, service, preview] =
+            std::thread::scope(|scope| {
+                [
+                    "flow_ink",
+                    "flow_paint",
+                    "gather",
+                    "apply",
+                    "display",
+                    "choose_slots",
+                    "service",
+                    "preview",
+                ]
+                .map(|entry| scope.spawn(move || pipeline(entry)))
+                .map(|thread| thread.join().expect("compile a paint shader"))
+            });
         Self {
             dims,
             export16: std::sync::OnceLock::new(),
@@ -1382,20 +1403,20 @@ impl PaintGpu {
             touched: None,
             changes: Changes::default(),
             ink_canvas,
-            flow_ink: pipeline("flow_ink"),
-            flow_paint: pipeline("flow_paint"),
+            flow_ink,
+            flow_paint,
             state,
             device: device.clone(),
             history,
             uniforms,
             stride,
             bindings,
-            gather: pipeline("gather"),
-            apply: pipeline("apply"),
-            display: pipeline("display"),
-            choose_slots: pipeline("choose_slots"),
-            service: pipeline("service"),
-            preview: pipeline("preview"),
+            gather,
+            apply,
+            display,
+            choose_slots,
+            service,
+            preview,
             output,
             display_atlas: None,
             lighting: Lighting {
@@ -4243,6 +4264,15 @@ pub fn write_png16_channels(
     writer.finish().map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Builds every pipeline of the app, including those that are normally built on first use.
+pub fn compile_everything(device: &wgpu::Device) {
+    PaintGpu::new(device);
+    Export16::new(device);
+    crate::lens::Lens::new(device);
+    crate::plates::onion::compile(device);
+    egui_wgpu::Renderer::new(device, wgpu::TextureFormat::Bgra8Unorm, None, 1, false);
 }
 
 pub async fn device(

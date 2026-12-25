@@ -14,7 +14,7 @@
 
 mod file;
 mod film;
-mod onion;
+pub mod onion;
 
 pub use file::PlatesMeta;
 pub use film::{DrawingChange, FASTEST};

@@ -25,6 +25,7 @@ The repository is a Cargo workspace with four crates:
 | `src/plates/film.rs` | The drawings of each plate one after another, holds, frames and shared copies. |
 | `src/in_betweens.rs` | Works out and paints the drawings between two poses, for the window and `--serve`. |
 | `src/camera.rs` | The camera of a film: its keys, the way between them, shaking, and where a plate shows. |
+| `src/shader_cache.rs` | Keeps compiled shaders on disk, answers wgpu's calls to the Windows shader compiler and compiles all of them for a release. |
 | `src/lens.rs`, `lens.wgsl` | Lays films of paint enlarged and shifted by parts of a pixel, as the camera sees them. |
 | `src/film_export.rs` | Writes a film as GIF or numbered images, picture by picture on another thread. |
 | `src/film_export/video.rs` | MP4 videos with the encoder of Windows. |

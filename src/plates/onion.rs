@@ -13,6 +13,7 @@ use wgpu::util::DeviceExt;
 const BEFORE: usize = 0;
 const HERE: usize = 2;
 const SCREEN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const CAPTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -131,6 +132,16 @@ fn target(
         usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     })
+}
+
+fn for_capture(device: &wgpu::Device, shader: &wgpu::ShaderModule) -> wgpu::RenderPipeline {
+    let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+    pipeline(device, shader, "for_capture", CAPTURE, over)
+}
+
+/// Builds the pipelines without tracing anything.
+pub fn compile(device: &wgpu::Device) {
+    for_capture(device, &Onion::new(device, CanvasDims::default()).shader);
 }
 
 impl Onion {
@@ -335,7 +346,7 @@ impl<E: PerPlate> Plates<E> {
         let picture = target(
             device,
             [width, height],
-            wgpu::TextureFormat::Rgba8Unorm,
+            CAPTURE,
             wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
         );
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -343,10 +354,7 @@ impl<E: PerPlate> Plates<E> {
             .copy_picture(&mut encoder, [x, y], &picture);
         self.show_onion(before);
         let onion = self.onion.as_ref().expect("the tracing was just drawn");
-        let capture = onion.capture.get_or_init(|| {
-            let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-            pipeline(device, &onion.shader, "for_capture", picture.format(), over)
-        });
+        let capture = (onion.capture).get_or_init(|| for_capture(device, &onion.shader));
         let part = [0, 0, width, height];
         onion.draw(device, &mut encoder, capture, &picture, [x, y], part);
         let dims = CanvasDims { width, height };

@@ -18,6 +18,8 @@ cargo run --release --locked
 
 For a cold desktop launch, confirm the loading splash appears before the workbench, drag it by its body, and check that it dismisses when the workbench window opens. Repeat at a higher Windows display scale. CLI commands and the benchmark should open without the splash.
 
+Studio keeps compiled shaders in `%LOCALAPPDATA%\Pigment Studio\shaders`. After a shader changes, the next start compiles it again, which takes up to 13 seconds. To time such a start, point `LOCALAPPDATA` at an empty folder for that run.
+
 The automated suite (`cargo test --locked`) exercises both CPU math and GPU Direct3D 12 compute shaders:
 
 - **`tests::canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view`**: Verifies viewport projection, zoom cursor stability, and clamped pan limits.

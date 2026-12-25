@@ -38,6 +38,8 @@ powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Key D:\keys\pigmen
 
 5. Open the draft on GitHub, download the ZIP and try it. Then choose **Publish release** and leave **Set as the latest release** on. Studio offers whichever release GitHub marks as latest.
 
+The script also runs the new build once to compile its shaders and packs them in a `shaders` folder. That takes about 20 seconds and makes the first start on another computer as quick as later ones.
+
 Leave out `-Draft` to build and sign without uploading anything. Results go to `release\vX.Y.Z`, which Git ignores.
 
 `-OpensPaintingsFrom` is the oldest version whose saved paintings the release can open. Raise it only when a release drops an older `.pigment` format. People on earlier versions then see a warning before they update.

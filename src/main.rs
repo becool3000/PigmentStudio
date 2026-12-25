@@ -30,6 +30,7 @@ mod project;
 mod recent_paintings;
 mod recording;
 mod serve;
+mod shader_cache;
 mod splatter;
 #[cfg(windows)]
 mod startup_splash;
@@ -122,6 +123,7 @@ fn main() -> std::process::ExitCode {
                 || arg == "--batch"
                 || arg == "--export-palette"
                 || arg == "--serve"
+                || arg == "--compile-shaders"
                 || arg == "--compare-brushes"
         });
     #[cfg(windows)]
@@ -330,6 +332,18 @@ fn main() -> std::process::ExitCode {
                 return std::process::ExitCode::FAILURE;
             }
         }
+    }
+
+    if let Some(at) = args.iter().position(|arg| arg == "--compile-shaders") {
+        let result = args
+            .get(at + 1)
+            .ok_or("Usage: pigment-studio-ink --compile-shaders <folder>".to_owned())
+            .and_then(|folder| shader_cache::fill(std::path::Path::new(folder)));
+        if let Err(err) = result {
+            eprintln!("{err}");
+            return std::process::ExitCode::FAILURE;
+        }
+        return std::process::ExitCode::SUCCESS;
     }
 
     if args.iter().any(|arg| arg == "--serve") {

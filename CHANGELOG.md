@@ -4,6 +4,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Studio opens in about 2 seconds, down from about 25. It now keeps its compiled shaders instead of compiling them at every start. Agent sessions start as fast.
 - Fixed the window redrawing nonstop. An untouched painting used almost a full processor core and now uses close to none.
 - Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
 - Added a **Move stroke** tool below the canvas tilt and light controls: drag a finished paint stroke, bend it by its points, add points for finer bends, or delete it, and Studio repaints everything after it as if you had painted it that way.
