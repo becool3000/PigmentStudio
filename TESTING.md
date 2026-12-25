@@ -49,6 +49,16 @@ Use `cargo run --release --locked -- --benchmark-fan` for the Fan.
 - Enforces a **p95 total frame latency target of <= 16.7 ms** (consistent 60+ FPS).
 - Reports stage percentiles: acquire, encode, GPU and submit, and present.
 
+## Idle processor use
+
+Open the release build on an untouched painting, move the pointer off the window and wait a few seconds. Then run this, which should print close to zero:
+
+```powershell
+$studio = Get-Process pigment-studio-ink; $before = $studio.CPU; Start-Sleep 10; $studio.Refresh(); $studio.CPU - $before
+```
+
+Nothing redraws the window unless something asks for it. After changing anything that updates without input, such as a notice, a preview or a background job, check that it still appears while the mouse is still.
+
 ## Standalone agent portrait acceptance
 
 Copy the built executable and a reference image into a fresh folder outside the repository. Run the agent against that executable and use its built-in help, capability response, and portrait workflow.

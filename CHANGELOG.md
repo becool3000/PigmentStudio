@@ -4,6 +4,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Fixed the window redrawing nonstop. An untouched painting used almost a full processor core and now uses close to none.
 - Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
 
 ## [0.6.0] - 2026-12-24
