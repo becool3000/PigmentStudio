@@ -631,11 +631,17 @@ fn lengths(samples: &[RecordedSample]) -> Vec<f32> {
         .collect()
 }
 
-/// The path length between neighboring handles, and the number of such gaps.
-fn handle_gap(lengths: &[f32], diameter: f32) -> Option<(f32, usize)> {
-    let total = lengths.last().copied().filter(|total| *total >= 4.)?;
+/// Evenly spaced places for points that `bent` can pull, as distances along the path.
+/// A dot has none.
+pub fn default_points(samples: &[RecordedSample], diameter: f32) -> Vec<f32> {
+    let total = lengths(samples).last().copied().unwrap_or(0.);
+    if total < 4. {
+        return Vec::new();
+    }
     let gaps = (total / (diameter * 2.).max(30.)).round().clamp(2., 8.);
-    Some((total / gaps, gaps as usize))
+    (0..=gaps as usize)
+        .map(|point| total * point as f32 / gaps)
+        .collect()
 }
 
 fn between(a: &RecordedSample, b: &RecordedSample, share: f32) -> RecordedSample {
@@ -654,17 +660,17 @@ fn between(a: &RecordedSample, b: &RecordedSample, share: f32) -> RecordedSample
     }
 }
 
-/// Evenly spaced points along a stroke that `bent` can pull. A dot has none.
-pub fn handles(samples: &[RecordedSample], diameter: f32) -> Vec<Pos2> {
-    let lengths = lengths(samples);
-    let Some((gap, gaps)) = handle_gap(&lengths, diameter) else {
+/// Where the points lie on the canvas.
+pub fn positions(samples: &[RecordedSample], points: &[f32]) -> Vec<Pos2> {
+    if samples.len() < 2 {
         return Vec::new();
-    };
-    (0..=gaps)
-        .map(|handle| {
-            let along = gap * handle as f32;
+    }
+    let lengths = lengths(samples);
+    points
+        .iter()
+        .map(|along| {
             let next = lengths
-                .partition_point(|length| *length < along)
+                .partition_point(|length| length < along)
                 .clamp(1, samples.len() - 1);
             let (from, to) = (lengths[next - 1], lengths[next]);
             let share = ((along - from) / (to - from).max(1e-6)).clamp(0., 1.);
@@ -674,20 +680,53 @@ pub fn handles(samples: &[RecordedSample], diameter: f32) -> Vec<Pos2> {
         .collect()
 }
 
-/// The path with one handle pulled by `by`. It bends smoothly up to the next handles.
+/// The distance along the path to its place nearest to `point`, and how far off that is.
+pub fn nearest_along(samples: &[RecordedSample], point: Pos2) -> Option<(f32, f32)> {
+    let lengths = lengths(samples);
+    samples
+        .windows(2)
+        .zip(lengths.windows(2))
+        .map(|(pair, length)| {
+            let from = Pos2::new(pair[0].x, pair[0].y);
+            let along = Pos2::new(pair[1].x, pair[1].y) - from;
+            let share = ((point - from).dot(along) / along.length_sq().max(1e-6)).clamp(0., 1.);
+            (
+                length[0] + (length[1] - length[0]) * share,
+                (from + along * share).distance(point),
+            )
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// The path with one of its sorted points pulled by `by`, and the places of all points
+/// on the new path. It bends smoothly up to the neighboring points.
 pub fn bent(
     samples: &[RecordedSample],
-    diameter: f32,
-    handle: usize,
+    points: &[f32],
+    pulled: usize,
     by: egui::Vec2,
-) -> Vec<RecordedSample> {
-    let lengths = lengths(samples);
-    let Some((gap, _)) = handle_gap(&lengths, diameter) else {
-        return samples.to_vec();
+) -> (Vec<RecordedSample>, Vec<f32>) {
+    let Some(&center) = points.get(pulled) else {
+        return (samples.to_vec(), points.to_vec());
     };
-    let center = gap * handle as f32;
-    let mut path = Vec::with_capacity(samples.len() + 32);
+    let before = pulled
+        .checked_sub(1)
+        .map(|point| (center - points[point]).max(1e-3));
+    let after = points
+        .get(pulled + 1)
+        .map(|point| (point - center).max(1e-3));
+    let old = lengths(samples);
+    // An outer point has a neighbor on one side only, and the stroke ends on the other.
+    let (left, right) = (before.or(after), after.or(before));
+    let (Some(left), Some(right)) = (left, right) else {
+        return (samples.to_vec(), points.to_vec());
+    };
+    let spacing = (left.min(right) / 12.).max(0.5);
+
+    let mut path = Vec::with_capacity(samples.len() + 64);
+    let mut places = Vec::with_capacity(samples.len() + 64);
     let mut push = |sample: RecordedSample, along: f32| {
+        let gap = if along < center { left } else { right };
         let near = (1. - (along - center).abs() / gap).max(0.);
         let by = by * (near * near * (3. - 2. * near));
         path.push(RecordedSample {
@@ -695,13 +734,14 @@ pub fn bent(
             y: sample.y + by.y,
             ..sample
         });
+        places.push(along);
     };
     for (index, sample) in samples.iter().enumerate() {
         if index > 0 {
             // Widely spaced samples need more points to show the bend.
-            let (from, to) = (lengths[index - 1], lengths[index]);
-            if to > center - gap && from < center + gap {
-                let parts = ((to - from) / (gap / 12.)).ceil() as usize;
+            let (from, to) = (old[index - 1], old[index]);
+            if to > center - left && from < center + right {
+                let parts = ((to - from) / spacing).ceil() as usize;
                 for part in 1..parts {
                     let share = part as f32 / parts as f32;
                     push(
@@ -711,7 +751,20 @@ pub fn bent(
                 }
             }
         }
-        push(*sample, lengths[index]);
+        push(*sample, old[index]);
     }
-    path
+
+    let new = lengths(&path);
+    let points = points
+        .iter()
+        .map(|point| {
+            let next = places
+                .partition_point(|place| place < point)
+                .clamp(1, places.len() - 1);
+            let (from, to) = (places[next - 1], places[next]);
+            let share = ((point - from) / (to - from).max(1e-6)).clamp(0., 1.);
+            new[next - 1] + (new[next] - new[next - 1]) * share
+        })
+        .collect();
+    (path, points)
 }

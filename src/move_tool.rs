@@ -6,10 +6,14 @@ use crate::{
     physical_rect,
     recording::{RecordedEvent, RecordedSample},
     stroke::Source,
-    stroke_move::{bent, handles, shifted, stroke_at, BrushLog, Moved, StrokeMover},
+    stroke_move::{
+        bent, default_points, nearest_along, positions, shifted, stroke_at, BrushLog, Moved,
+        StrokeMover,
+    },
     studio_style, CanvasProjection, Studio,
 };
 use egui::{Pos2, Rect, Vec2};
+use std::collections::HashMap;
 
 /// Shorter drags, in screen pixels, only select the stroke.
 const SMALLEST_MOVE: f32 = 4.;
@@ -25,6 +29,13 @@ pub struct MoveTool {
     selected: Option<usize>,
     drag: Option<Drag>,
     mover: StrokeMover,
+    /// A click on the selected stroke adds a point.
+    adding: bool,
+    /// The bending points of strokes that were bent or got more points, as distances
+    /// along the path. Other strokes have evenly spaced ones.
+    points: HashMap<usize, Vec<f32>>,
+    /// The points that belong to the running recalculation.
+    new_points: Option<Vec<f32>>,
     /// The number of events the running recalculation knows about.
     known_events: usize,
 }
@@ -42,14 +53,16 @@ struct Drag {
 pub struct MoveUndo {
     index: usize,
     samples: Vec<RecordedSample>,
+    points: Option<Vec<f32>>,
     log: BrushLog,
 }
 
 impl Drag {
-    fn path(&self, samples: &[RecordedSample], diameter: f32) -> Vec<RecordedSample> {
+    /// The changed path and the places of its points.
+    fn apply(&self, samples: &[RecordedSample], points: &[f32]) -> (Vec<RecordedSample>, Vec<f32>) {
         match self.handle {
-            Some(handle) => bent(samples, diameter, handle, self.by),
-            None => shifted(samples, self.by),
+            Some(handle) => bent(samples, points, handle, self.by),
+            None => (shifted(samples, self.by), points.to_vec()),
         }
     }
 }
@@ -77,6 +90,7 @@ impl MoveTool {
         self.log.truncate(event_count);
         self.mover.invalidate_from(event_count);
         self.selected = self.selected.filter(|index| *index < event_count);
+        self.points.retain(|index, _| *index < event_count);
     }
 }
 
@@ -88,6 +102,7 @@ impl Studio {
             on,
             log: std::mem::take(&mut self.move_tool.log),
             remix: self.move_tool.remix,
+            points: std::mem::take(&mut self.move_tool.points),
             ..Default::default()
         };
         if on {
@@ -103,18 +118,19 @@ impl Studio {
 
     pub(crate) fn grab_stroke(&mut self, source: Source, point: Pos2) {
         let reach = HANDLE_REACH * self.window.scale_factor() as f32 / self.canvas_zoom();
-        let handle = (self.move_tool.selected)
-            .and_then(|index| self.path(index))
-            .and_then(|(samples, diameter)| {
-                let distances = handles(samples, diameter)
-                    .into_iter()
-                    .map(|handle| handle.distance(point));
-                distances
-                    .enumerate()
-                    .filter(|(_, distance)| *distance <= reach)
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
-                    .map(|(handle, _)| handle)
-            });
+        let mut handle = self.move_tool.selected.and_then(|index| {
+            let (samples, _) = self.path(index)?;
+            positions(samples, &self.points(index))
+                .into_iter()
+                .map(|position| position.distance(point))
+                .enumerate()
+                .filter(|(_, distance)| *distance <= reach)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(handle, _)| handle)
+        });
+        if handle.is_none() && self.move_tool.adding {
+            handle = self.add_point(point, reach);
+        }
         if handle.is_none() {
             self.move_tool.selected = stroke_at(&self.recording, point);
         }
@@ -128,6 +144,21 @@ impl Studio {
             self.workbench_status = "There is no movable paint stroke there.".into();
         }
         self.window.request_redraw();
+    }
+
+    /// Adds a point where `point` meets the selected stroke. Returns its number.
+    fn add_point(&mut self, point: Pos2, reach: f32) -> Option<usize> {
+        let index = self.move_tool.selected?;
+        let (samples, diameter) = self.path(index)?;
+        let (along, distance) = nearest_along(samples, point)?;
+        if distance > reach.max(diameter * 0.5) {
+            return None;
+        }
+        let mut points = self.points(index);
+        let place = points.partition_point(|other| *other < along);
+        points.insert(place, along);
+        self.move_tool.points.insert(index, points);
+        Some(place)
     }
 
     /// Returns true when the pointer is dragging a stroke.
@@ -152,10 +183,11 @@ impl Studio {
         if drag.by.length() * self.canvas_zoom() < SMALLEST_MOVE {
             return;
         }
-        if let Some((index, samples)) = self.move_tool.selected.and_then(|index| {
-            let (samples, diameter) = self.path(index)?;
-            Some((index, drag.path(samples, diameter)))
+        if let Some((index, (samples, points))) = self.move_tool.selected.and_then(|index| {
+            let (samples, _) = self.path(index)?;
+            Some((index, drag.apply(samples, &self.points(index))))
         }) {
+            self.move_tool.new_points = drag.handle.map(|_| points);
             self.recalculate(index, samples);
         }
     }
@@ -167,7 +199,7 @@ impl Studio {
         })
     }
 
-    fn can_delete_stroke(&self) -> bool {
+    fn can_edit_stroke(&self) -> bool {
         self.move_tool.on
             && self.move_tool.selected.is_some()
             && self.move_tool.drag.is_none()
@@ -180,7 +212,8 @@ impl Studio {
     ///
     /// Its event stays in the recording without a path, so later events keep their places.
     fn delete_stroke(&mut self) {
-        if let Some(index) = self.move_tool.selected.filter(|_| self.can_delete_stroke()) {
+        if let Some(index) = self.move_tool.selected.filter(|_| self.can_edit_stroke()) {
+            self.move_tool.new_points = None;
             self.recalculate(index, Vec::new());
         }
     }
@@ -197,8 +230,18 @@ impl Studio {
         {
             self.set_move_tool(!self.move_tool.on);
         }
+        let mut adding = self.move_tool.adding;
+        ui.add_enabled_ui(adding || self.can_edit_stroke(), |ui| {
+            ui.toggle_value(&mut adding, "Add point")
+                .on_hover_text(
+                    "While this is on, click the selected stroke to put a point there. Close \
+                     points bend a small part of the stroke.",
+                )
+                .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.");
+        });
+        self.move_tool.adding = adding;
         if ui
-            .add_enabled(self.can_delete_stroke(), egui::Button::new("Delete stroke"))
+            .add_enabled(self.can_edit_stroke(), egui::Button::new("Delete stroke"))
             .on_hover_text("Remove the selected stroke. Undo brings it back.")
             .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.")
             .clicked()
@@ -214,6 +257,15 @@ impl Studio {
                 samples, diameter, ..
             } => Some((samples, *diameter)),
             _ => None,
+        }
+    }
+
+    /// The bending points of a stroke, as distances along its path.
+    fn points(&self, index: usize) -> Vec<f32> {
+        match (self.move_tool.points.get(&index), self.path(index)) {
+            (Some(points), _) => points.clone(),
+            (None, Some((samples, diameter))) => default_points(samples, diameter),
+            (None, None) => Vec::new(),
         }
     }
 
@@ -272,9 +324,15 @@ impl Studio {
         else {
             return;
         };
+        let tool = &mut self.move_tool;
+        let points = tool.points.get(&index).cloned();
+        if let Some(new) = tool.new_points.take() {
+            tool.points.insert(index, new);
+        }
         let undo = MoveUndo {
             index,
             samples: std::mem::replace(path, samples),
+            points,
             log: std::mem::replace(&mut self.move_tool.log, log),
         };
         if let Some(mark) = self.undo_marks.last_mut() {
@@ -292,6 +350,10 @@ impl Studio {
         {
             *samples = undo.samples;
         }
+        match undo.points {
+            Some(points) => self.move_tool.points.insert(undo.index, points),
+            None => self.move_tool.points.remove(&undo.index),
+        };
         self.move_tool.log = undo.log;
         self.move_tool.mover.invalidate_from(undo.index);
     }
@@ -340,11 +402,15 @@ impl Studio {
         {
             draw(samples, outline, width(diameter) * 0.5);
         }
-        let Some((samples, diameter)) = tool.selected.and_then(|index| self.path(index)) else {
+        let Some((index, (samples, diameter))) = tool
+            .selected
+            .and_then(|index| Some((index, self.path(index)?)))
+        else {
             return;
         };
         let width = width(diameter);
-        let mut points = handles(samples, diameter);
+        let places = self.points(index);
+        let mut points = positions(samples, &places);
         let changed = tool.drag.map(|drag| {
             for (index, point) in points.iter_mut().enumerate() {
                 if drag.handle.is_none_or(|handle| handle == index) {
@@ -353,7 +419,7 @@ impl Studio {
             }
             let before = egui::Stroke::new(1.5, egui::Color32::GRAY);
             draw(samples, before, width * 0.5);
-            drag.path(samples, diameter)
+            drag.apply(samples, &places).0
         });
         let samples = changed.as_deref().unwrap_or(samples);
         let shade = studio_style::TEAL.gamma_multiply(0.35);
@@ -385,7 +451,7 @@ impl Studio {
                 ui.set_width(230.);
                 ui.label(
                     "Drag a paint stroke to move it. Click one to select it, then pull a point \
-                     to bend it or choose Delete stroke. Undo puts it back.",
+                     to bend it. Add point puts more points where you click. Undo puts it back.",
                 );
                 ui.add_enabled(
                     progress.is_none(),
