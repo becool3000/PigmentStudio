@@ -4,6 +4,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Fixed the window redrawing nonstop. An untouched painting used almost a full processor core and now uses close to none.
 - Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
 - Added a **Move stroke** tool below the canvas tilt and light controls: drag a finished paint stroke, bend it by its points, add points for finer bends, or delete it, and Studio repaints everything after it as if you had painted it that way.
 - Added parts: draw a loop around several strokes, give them a name, and move, turn, scale or delete them together. One click selects a whole part. Agents can find strokes with an `inside` outline and name parts too.

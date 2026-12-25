@@ -653,7 +653,8 @@ impl ApplicationHandler for App {
             }
         }
         let response = studio.egui_state.on_window_event(&studio.window, &event);
-        redraw |= response.repaint;
+        // Egui also answers yes to the redraw itself, which would never end.
+        redraw |= response.repaint && !matches!(event, WindowEvent::RedrawRequested);
         if matches!(
             &event,
             WindowEvent::MouseInput {
@@ -843,7 +844,8 @@ impl ApplicationHandler for App {
             }
             _ => {}
         }
-        if redraw || !studio.commands.is_empty() {
+        // A minimized window draws again when it gets its size back.
+        if studio.drawable && (redraw || !studio.commands.is_empty()) {
             studio.window.request_redraw();
         }
     }
@@ -853,6 +855,10 @@ impl ApplicationHandler for App {
             return;
         };
         if studio.drain_pen() {
+            studio.window.request_redraw();
+        }
+        if studio.repaint_at.is_some_and(|due| due <= Instant::now()) {
+            studio.repaint_at = None;
             studio.window.request_redraw();
         }
         studio.poll_agent_attachment();
@@ -1077,6 +1083,7 @@ impl ApplicationHandler for App {
         } else if let Some(deadline) = studio
             .dry_notice_until
             .into_iter()
+            .chain(studio.repaint_at)
             .chain(previewing.then_some(studio.gif_preview.next))
             .chain(studio.film.next.filter(|_| can_animate))
             .min()
@@ -1139,6 +1146,8 @@ struct Studio {
     film: frames_panel::FilmPanel,
     plate_request: Option<(plates::PlateRequest, Option<live_agent::PlateReply>)>,
     drawable: bool,
+    /// When egui wants its next frame, for example to blink a text cursor.
+    repaint_at: Option<Instant>,
     canvas: Option<Rect>,
     viewport: Option<Rect>,
     canvas_projection: Option<CanvasProjection>,
@@ -1365,6 +1374,7 @@ impl Studio {
             selected_dossier: None,
             sheen_menu: None,
             drawable: true,
+            repaint_at: None,
             canvas: None,
             viewport: None,
             canvas_projection: None,
@@ -3166,6 +3176,8 @@ impl Studio {
                 }
                 codex_chat::Activity::Finished(finished) => result = Some(finished),
             }
+            // The transcript scrolls to its new end one frame after the text arrives.
+            self.egui_state.egui_ctx().request_repaint();
             self.window.request_redraw();
         }
         if let Some(result) = result {
@@ -6534,6 +6546,12 @@ impl Studio {
         if std::mem::take(&mut self.pen_waits_for_ui) && self.drain_pen() {
             self.window.request_redraw();
         }
+        let repaint_delay = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(Duration::MAX, |viewport| viewport.repaint_delay);
+        // Egui answers `Duration::MAX` when it can wait for input, which has no deadline.
+        self.repaint_at = Instant::now().checked_add(repaint_delay);
         let paint_pointer = output.platform_output.cursor_icon == egui::CursorIcon::Crosshair;
         self.egui_state
             .handle_platform_output(&self.window, output.platform_output);
@@ -6575,6 +6593,7 @@ impl Studio {
                     Ok(_) => format!("Exported texture set to {}", dir.display()),
                     Err(err) => format!("Texture set export failed: {err}"),
                 };
+                self.window.request_redraw();
             }
         } else if self.pending_texture_set.is_some() {
             self.window.request_redraw();
@@ -6612,6 +6631,10 @@ impl Studio {
             self.document.changed();
         }
         self.commands.drain(..count);
+        if count > 0 && self.commands.is_empty() && self.stroke.is_none() {
+            // Some buttons wait for paint work, and this frame's layout still saw it.
+            self.window.request_redraw();
+        }
         if self.loading_uhd_demo && self.replay_queue.is_empty() && self.commands.is_empty() {
             self.loading_uhd_demo = false;
             self.mark_document_clean();
