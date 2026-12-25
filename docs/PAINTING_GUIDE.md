@@ -129,9 +129,20 @@ Then send everything one pose needs in one `change_strokes`. It applies all chan
 | `edit` | `diameter`, `angle_deg`, `pressure_scale`, `brush` or `set_group` |
 | `delete` | Removes the strokes |
 
-Name strokes with `id`, `ids` or `group`. To swing a limb, tail or branch, `move` with the joint as `pivot`, then `bend` the tip a little further so it does not look stiff. Several small bends look more natural than one large one: keep `dx` and `dy` below half of `reach`.
+Name strokes with `id`, `ids` or `group`. Strokes that a person painted have none of these, so use `indexes`, the `index` that `read_strokes` and `strokes_at` report. `edit` with `set_group` gives them a name. To swing a limb, tail or branch, `move` with the joint as `pivot`, then `bend` the tip a little further so it does not look stiff. Several small bends look more natural than one large one: keep `dx` and `dy` below half of `reach`.
 
 Studio repaints the first changed stroke and everything after it. The result is what you would have if you had painted it that way from the start, so the recording always describes the painting. Changing an early stroke takes longer. The last 16 stroke changes can be undone, until you use `apply`, resize or load. Batches from before a stroke change can no longer be undone.
+
+### Change the stroke a person selected
+
+An agent attached to an open workbench can use all of these operations there. When the person says "this stroke", read what they selected, then change it with `selected`:
+
+```json
+{"op":"read_strokes","selected":true,"samples":true}
+{"op":"change_strokes","changes":[{"do":"bend","selected":true,"at":[210,140],"dx":0,"dy":-25,"reach":60}]}
+```
+
+If nothing is selected, ask them to turn on **Move stroke** on the right side of the canvas and click the stroke. They can click another one while you are attached. Read the selection again before each change. Capture the canvas after a change and say what you did. `undo_strokes` takes back your changes one at a time, as long as nothing else was painted after them. The person can also undo them later. The workbench handles canvases up to 2048 × 2048, without ink or gravity.
 
 In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles one oil stroke at a time, on canvases up to 2048 × 2048, without ink or gravity.
 

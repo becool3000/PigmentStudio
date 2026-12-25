@@ -6,6 +6,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 - Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
 - Added a **Move stroke** test tool below the canvas tilt and light controls: drag a finished paint stroke, bend it by its points, add points for finer bends, or delete it, and Studio repaints everything after it as if you had painted it that way.
+- An attached agent can read and change the stroke you clicked with **Move stroke**, or any other, on your open canvas. Undo takes it back.
 - Agents can read, move, rotate, bend, redraw and delete finished strokes, alone or as a named group, in one undoable step with `change_strokes`, `read_strokes` and `undo_strokes`.
 - Explained in the agent painting guide how to change finished strokes, and how to stop or use the paint that brushes carry between them.
 - Fixed a new painting showing dried paint from the previous one when both had the same size.

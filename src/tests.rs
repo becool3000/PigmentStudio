@@ -7901,6 +7901,19 @@ fn moved_path(
     stroke_move::shifted(samples, by)
 }
 
+fn with_path(
+    recording: &Recording,
+    index: usize,
+    path: Vec<recording::RecordedSample>,
+) -> recording::RecordedEvent {
+    let mut event = recording.events[index].clone();
+    let recording::RecordedEvent::Stroke { samples, .. } = &mut event else {
+        panic!("not a stroke");
+    };
+    *samples = path;
+    event
+}
+
 fn repaint_stroke(
     rig: &mut Rig,
     mover: &mut stroke_move::StrokeMover,
@@ -7908,17 +7921,17 @@ fn repaint_stroke(
     index: usize,
     samples: Vec<recording::RecordedSample>,
 ) -> Vec<u8> {
-    mover.start(&rig.paint, recording, index, samples).unwrap();
+    let changes = vec![(index, with_path(recording, index, samples))];
+    mover.start(&rig.paint, recording, changes).unwrap();
     let moved = loop {
         if let Some(moved) = mover.step(&rig.device, &rig.queue, &rig.paint).unwrap() {
             break moved;
         }
     };
     rig.canvas(&[Command::Snapshot, moved.paste]);
-    let recording::RecordedEvent::Stroke { samples, .. } = &mut recording.events[index] else {
-        unreachable!();
-    };
-    *samples = moved.samples;
+    for (index, event) in moved.changes {
+        recording.events[index] = event;
+    }
     whole(rig)
 }
 
@@ -7989,7 +8002,8 @@ fn dx12_stroke_changes_refuse_unrecorded_paint() {
     rig.canvas(&[mark(200., 160., Surface::Canvas, Brush::Round)]);
     let mut mover = stroke_move::StrokeMover::default();
     let path = moved_path(&recording, 1, egui::vec2(34., 6.));
-    mover.start(&rig.paint, &recording, 1, path).unwrap();
+    let changes = vec![(1, with_path(&recording, 1, path))];
+    mover.start(&rig.paint, &recording, changes).unwrap();
     let refused = loop {
         match mover.step(&rig.device, &rig.queue, &rig.paint) {
             Ok(None) => {}

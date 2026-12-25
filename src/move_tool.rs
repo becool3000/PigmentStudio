@@ -3,8 +3,10 @@
 
 use crate::{
     gpu::Surface,
+    live_agent::{StrokeJob, StrokeRequest},
     physical_rect,
     recording::{RecordedEvent, RecordedSample},
+    serve::stroke_changes::{self, StrokeChange},
     stroke::Source,
     stroke_move::{
         bent, default_points, nearest_along, positions, shifted, stroke_at, Moved, StrokeMover,
@@ -12,7 +14,10 @@ use crate::{
     CanvasProjection, Studio,
 };
 use egui::{Pos2, Rect, Vec2};
-use std::collections::HashMap;
+use serde_json::{json, Value};
+use std::{collections::HashMap, sync::mpsc::SyncSender};
+
+const AGENT_CHANGE_LABEL: &str = "agent change";
 
 /// Shorter drags, in screen pixels, only select the stroke.
 const SMALLEST_MOVE: f32 = 4.;
@@ -36,6 +41,14 @@ pub struct MoveTool {
     new_points: Option<Vec<f32>>,
     /// The number of events the running recalculation knows about.
     known_events: usize,
+    /// The agent waiting for the running recalculation.
+    agent: Option<AgentChange>,
+}
+
+struct AgentChange {
+    /// Names the changed strokes.
+    reply: Value,
+    complete: SyncSender<Result<Value, String>>,
 }
 
 #[derive(Clone, Copy)]
@@ -47,10 +60,12 @@ struct Drag {
     by: Vec2,
 }
 
-/// What undoing a move brings back besides the canvas.
-pub struct MoveUndo {
+/// What undoing a change brings back besides the canvas.
+pub struct MoveUndo(Vec<Unchanged>);
+
+struct Unchanged {
     index: usize,
-    samples: Vec<RecordedSample>,
+    event: RecordedEvent,
     points: Option<Vec<f32>>,
 }
 
@@ -77,6 +92,23 @@ impl MoveTool {
         self.mover.progress().is_some()
     }
 
+    pub fn is_busy_for_agent(&self) -> bool {
+        self.agent.is_some()
+    }
+
+    /// Stops an unfinished change by an agent that lost the brush. The painting stays as it was.
+    pub fn release_agent(&mut self) {
+        if let Some(agent) = self.agent.take() {
+            self.mover.invalidate_from(usize::MAX);
+            let _ = agent.complete.send(Err(
+                "Studio took the brush back first. Nothing was changed.".into(),
+            ));
+        }
+        if !self.on {
+            self.mover = Default::default();
+        }
+    }
+
     pub fn cancel_drag(&mut self) {
         self.drag = None;
     }
@@ -101,8 +133,11 @@ impl Studio {
         if on {
             self.note_tool = false;
             self.workbench.sampling = false;
-            self.workbench_status =
-                "Drag a paint stroke to move it. Click one to select it.".into();
+            self.workbench_status = if self.agent_attachment.is_some() {
+                "Click a paint stroke to show it to your agent.".into()
+            } else {
+                "Drag a paint stroke to move it. Click one to select it.".into()
+            };
         } else {
             self.workbench_status.clear();
         }
@@ -137,6 +172,17 @@ impl Studio {
             self.workbench_status = "There is no movable paint stroke there.".into();
         }
         self.window.request_redraw();
+    }
+
+    /// Shows an attached agent which stroke the person means, without changing it.
+    pub(crate) fn point_out_stroke(&mut self, position: Pos2) {
+        if !self.move_tool.on || self.move_tool.is_busy() {
+            return;
+        }
+        if let Some(point) = self.to_surface(Surface::Canvas, position) {
+            self.move_tool.selected = stroke_at(&self.recording, point);
+            self.window.request_redraw();
+        }
     }
 
     /// Adds a point where `point` meets the selected stroke. Returns its number.
@@ -197,6 +243,7 @@ impl Studio {
             && self.move_tool.selected.is_some()
             && self.move_tool.drag.is_none()
             && !self.move_tool.is_busy()
+            && self.agent_attachment.is_none()
             && !self.restoring_undo
             && self.replay_queue.is_empty()
     }
@@ -213,12 +260,18 @@ impl Studio {
 
     /// The buttons below the canvas tilt and light controls.
     pub(crate) fn move_tool_buttons(&mut self, ui: &mut egui::Ui) {
+        let help = if self.agent_attachment.is_some() {
+            "Click a finished paint stroke to show your agent which one you mean."
+        } else {
+            "Drag a finished paint stroke to a new place. Click one to select it, then pull \
+             its points to bend it."
+        };
         if ui
-            .selectable_label(self.move_tool.on, "Move stroke")
-            .on_hover_text(
-                "Drag a finished paint stroke to a new place. Click one to select it, then \
-                 pull its points to bend it.",
+            .add_enabled(
+                !self.move_tool.is_busy_for_agent(),
+                egui::SelectableLabel::new(self.move_tool.on, "Move stroke"),
             )
+            .on_hover_text(help)
             .clicked()
         {
             self.set_move_tool(!self.move_tool.on);
@@ -264,13 +317,83 @@ impl Studio {
         }
     }
 
-    fn recalculate(&mut self, index: usize, samples: Vec<RecordedSample>) {
+    fn recalculate(&mut self, index: usize, path: Vec<RecordedSample>) {
+        let mut event = self.recording.events[index].clone();
+        if let RecordedEvent::Stroke { samples, .. } = &mut event {
+            *samples = path;
+        }
+        let started = self.start_change(vec![(index, event)]);
+        self.workbench_status = started.err().unwrap_or_default();
+    }
+
+    fn start_change(&mut self, changes: Vec<(usize, RecordedEvent)>) -> Result<(), String> {
         let tool = &mut self.move_tool;
         tool.known_events = self.recording.events.len();
-        let started = tool
-            .mover
-            .start(&self.paint, &self.recording, index, samples);
-        self.workbench_status = started.err().unwrap_or_default();
+        tool.mover.start(&self.paint, &self.recording, changes)
+    }
+
+    /// Tells the person, or the agent that asked, why a change failed.
+    fn change_failed(&mut self, message: String) {
+        if let Some(agent) = self.move_tool.agent.take() {
+            self.agent_status = "Agent stroke change refused.".into();
+            let _ = agent.complete.send(Err(message));
+        } else {
+            self.workbench_status = message;
+        }
+    }
+
+    /// Answers an attached agent. A change is answered once it shows on the canvas.
+    pub(crate) fn run_stroke_job(&mut self, job: StrokeJob) {
+        let result = match job.request {
+            StrokeRequest::Read { target, samples } => {
+                let selected = self.move_tool.selected;
+                stroke_changes::read(&self.recording.events, &target, selected, samples)
+            }
+            StrokeRequest::At { x, y, radius } => {
+                Ok(json!({"hits": self.recording.strokes_at(x, y, radius)}))
+            }
+            StrokeRequest::Change(changes) => match self.start_agent_change(&changes) {
+                Ok(reply) => {
+                    self.move_tool.agent = Some(AgentChange {
+                        reply,
+                        complete: job.complete,
+                    });
+                    self.agent_status = "Agent is changing strokes…".into();
+                    self.window.request_redraw();
+                    return;
+                }
+                Err(message) => Err(message),
+            },
+            StrokeRequest::Undo => self.undo_agent_change(),
+        };
+        let _ = job.complete.send(result);
+    }
+
+    fn start_agent_change(&mut self, changes: &[StrokeChange]) -> Result<Value, String> {
+        let mut events = self.recording.events.clone();
+        let indexes = stroke_changes::apply_all(&mut events, changes, self.move_tool.selected)?;
+        let reply = json!({
+            "changed": stroke_changes::changed_strokes(&self.recording.events, &indexes),
+        });
+        let changed = indexes
+            .into_iter()
+            .map(|index| (index, events[index].clone()))
+            .collect();
+        self.move_tool.new_points = None;
+        self.start_change(changed)?;
+        Ok(reply)
+    }
+
+    fn undo_agent_change(&mut self) -> Result<Value, String> {
+        if self.undo_marks.last().and_then(|mark| mark.label) != Some(AGENT_CHANGE_LABEL)
+            || self.gpu_undo_depth == 0
+        {
+            return Err("The last change to this painting is not an agent's stroke change.".into());
+        }
+        self.perform_undo();
+        self.agent_status = "Agent took back its last stroke change.".into();
+        self.window.request_redraw();
+        Ok(json!({}))
     }
 
     /// Does a frame's share of the recalculation.
@@ -287,67 +410,72 @@ impl Studio {
         let moved = match step {
             Ok(Some(moved)) => moved,
             Ok(None) => return,
-            Err(message) => {
-                self.workbench_status = message;
-                return;
-            }
+            Err(message) => return self.change_failed(message),
         };
         if self.move_tool.known_events != self.recording.events.len() {
             // The painting changed meanwhile, for example because it was dried.
-            self.recalculate(moved.index, moved.samples);
+            if let Err(message) = self.start_change(moved.changes) {
+                self.change_failed(message);
+            }
             return;
         }
         self.finish_move(moved);
     }
 
     fn finish_move(&mut self, moved: Moved) {
-        let Moved {
-            index,
-            samples,
-            paste,
-        } = moved;
-        let deleted = samples.is_empty();
-        self.snapshot_with_label(Some(if deleted { "delete" } else { "move" }));
-        let Some(RecordedEvent::Stroke { samples: path, .. }) =
-            self.recording.events.get_mut(index)
-        else {
-            return;
-        };
+        let deleted = |event: &RecordedEvent| matches!(event, RecordedEvent::Stroke { samples, .. } if samples.is_empty());
+        let agent = self.move_tool.agent.take();
+        self.snapshot_with_label(Some(match &moved.changes[..] {
+            _ if agent.is_some() => AGENT_CHANGE_LABEL,
+            [(_, event)] if deleted(event) => "delete",
+            _ => "move",
+        }));
         let tool = &mut self.move_tool;
-        let points = tool.points.get(&index).cloned();
-        if let Some(new) = tool.new_points.take() {
-            tool.points.insert(index, new);
+        let mut undo = Vec::new();
+        for (index, event) in moved.changes {
+            if deleted(&event) && tool.selected == Some(index) {
+                tool.selected = None;
+            }
+            let points = tool.points.get(&index).cloned();
+            if let Some(new) = tool.new_points.take() {
+                tool.points.insert(index, new);
+            } else if agent.is_some() {
+                // They were distances along the old path.
+                tool.points.remove(&index);
+            }
+            undo.push(Unchanged {
+                index,
+                event: std::mem::replace(&mut self.recording.events[index], event),
+                points,
+            });
         }
-        let undo = MoveUndo {
-            index,
-            samples: std::mem::replace(path, samples),
-            points,
-        };
         if let Some(mark) = self.undo_marks.last_mut() {
-            mark.moved = Some(undo);
+            mark.moved = Some(MoveUndo(undo));
         }
-        if deleted {
-            self.move_tool.selected = None;
+        self.commands.push(moved.paste);
+        if let Some(agent) = agent {
+            self.agent_status = "Agent changed strokes. Undo takes it back.".into();
+            let _ = agent.complete.send(Ok(agent.reply));
         }
-        self.commands.push(paste);
     }
 
     pub(crate) fn undo_move(&mut self, undo: MoveUndo) {
-        if let Some(RecordedEvent::Stroke { samples, .. }) =
-            self.recording.events.get_mut(undo.index)
-        {
-            *samples = undo.samples;
+        for old in undo.0 {
+            if let Some(event) = self.recording.events.get_mut(old.index) {
+                *event = old.event;
+            }
+            match old.points {
+                Some(points) => self.move_tool.points.insert(old.index, points),
+                None => self.move_tool.points.remove(&old.index),
+            };
+            self.move_tool.mover.invalidate_from(old.index);
         }
-        match undo.points {
-            Some(points) => self.move_tool.points.insert(undo.index, points),
-            None => self.move_tool.points.remove(&undo.index),
-        };
-        self.move_tool.mover.invalidate_from(undo.index);
     }
 
     /// Marks strokes as faintly as possible, so the paint stays visible: small dots for
     /// the points of the selected stroke, and a dashed line only for a path that a drag, a
-    /// click or a button would change. Nothing shows while the pointer is elsewhere.
+    /// click or a button would change. Nothing shows while the pointer is elsewhere, unless
+    /// the dots tell an attached agent's person what is selected.
     pub(crate) fn move_tool_overlay(
         &self,
         painter: &egui::Painter,
@@ -356,7 +484,10 @@ impl Studio {
         pointer: Option<Pos2>,
     ) {
         let tool = &self.move_tool;
-        let shown = pointer.is_some() || tool.drag.is_some() || tool.pointing_at_button;
+        let shown = pointer.is_some()
+            || tool.drag.is_some()
+            || tool.pointing_at_button
+            || self.agent_attachment.is_some();
         if !tool.on || !shown || tool.is_busy() {
             return;
         }
@@ -421,7 +552,10 @@ impl Studio {
             let point = on_screen(point);
             let near = match tool.drag {
                 Some(drag) => drag.handle == Some(index),
-                None => pointer.is_some_and(|at| at.distance(point) <= HANDLE_REACH),
+                None => {
+                    self.agent_attachment.is_none()
+                        && pointer.is_some_and(|at| at.distance(point) <= HANDLE_REACH)
+                }
             };
             let (radius, fill, ring) = if near {
                 (4.5, light(220), dark(170))

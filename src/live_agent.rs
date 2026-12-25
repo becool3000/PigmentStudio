@@ -17,7 +17,11 @@ use serde_json::{json, Value};
 use crate::{
     gpu::{self, CanvasDims, Command},
     recording::RecordedEvent,
-    serve::{batch_fingerprint, capture_bounds, prepare_batch, write_capture, ServeRequest},
+    serve::{
+        batch_fingerprint, capture_bounds, prepare_batch,
+        stroke_changes::{StrokeChange, Target},
+        write_capture, ServeRequest,
+    },
 };
 
 const MAX_LINE: u64 = 1024 * 1024;
@@ -41,6 +45,19 @@ pub struct CanvasCapture {
     pub complete: SyncSender<Result<Vec<u8>, String>>,
 }
 
+/// Work on finished strokes. Only the workbench has the recording.
+pub enum StrokeRequest {
+    Read { target: Target, samples: bool },
+    At { x: f32, y: f32, radius: f32 },
+    Change(Vec<StrokeChange>),
+    Undo,
+}
+
+pub struct StrokeJob {
+    pub request: StrokeRequest,
+    pub complete: SyncSender<Result<Value, String>>,
+}
+
 pub struct Attachment {
     address: SocketAddrV4,
     token: String,
@@ -48,6 +65,7 @@ pub struct Attachment {
     paused: Arc<AtomicBool>,
     pub batches: Receiver<PaintBatch>,
     pub captures: Receiver<CanvasCapture>,
+    pub strokes: Receiver<StrokeJob>,
 }
 
 impl Attachment {
@@ -64,6 +82,7 @@ impl Attachment {
             .map_err(|err| err.to_string())?;
         let (send, batches) = mpsc::sync_channel(1);
         let (capture_send, captures) = mpsc::sync_channel(1);
+        let (stroke_send, strokes) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         let paused = Arc::new(AtomicBool::new(false));
@@ -104,6 +123,7 @@ impl Attachment {
                                     envelope.request,
                                     &send,
                                     &capture_send,
+                                    &stroke_send,
                                     &worker_paused,
                                 )
                             })();
@@ -128,6 +148,7 @@ impl Attachment {
             paused,
             batches,
             captures,
+            strokes,
         })
     }
 
@@ -171,11 +192,43 @@ struct LiveSession {
 }
 
 impl LiveSession {
+    fn check_writable(&self, expected: Option<u64>, paused: &AtomicBool) -> Result<(), String> {
+        if paused.load(Ordering::Acquire) {
+            return Err("Studio has paused agent painting. Retry after Resume.".into());
+        }
+        match expected {
+            Some(expected) if expected != self.revision => Err(format!(
+                "Revision mismatch: expected {expected}, current revision {}.",
+                self.revision
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Hands the request to the workbench and waits for its answer.
+    fn strokes(
+        &mut self,
+        request: StrokeRequest,
+        send: &SyncSender<StrokeJob>,
+    ) -> Result<Value, String> {
+        let writes = matches!(request, StrokeRequest::Change(_) | StrokeRequest::Undo);
+        let (complete, result) = mpsc::sync_channel(1);
+        send.send(StrokeJob { request, complete })
+            .map_err(|_| "Studio disconnected the attachment.")?;
+        let mut reply = result
+            .recv()
+            .map_err(|_| "Studio stopped before this was done. Nothing was changed.")??;
+        self.revision += u64::from(writes);
+        reply["revision"] = json!(self.revision);
+        Ok(reply)
+    }
+
     fn request(
         &mut self,
         request: ServeRequest,
         send: &SyncSender<PaintBatch>,
         capture_send: &SyncSender<CanvasCapture>,
+        stroke_send: &SyncSender<StrokeJob>,
         paused: &AtomicBool,
     ) -> Result<Value, String> {
         let (id, name, expected, mut events) = match request {
@@ -220,7 +273,44 @@ impl LiveSession {
                 response["revision"] = json!(self.revision);
                 return Ok(response);
             }
-            _ => return Err("Live attachment supports ping, apply_batch, and capture.".into()),
+            ServeRequest::ReadStrokes {
+                id,
+                ids,
+                group,
+                indexes,
+                selected,
+                samples,
+            } => {
+                let target = Target {
+                    id,
+                    ids,
+                    group,
+                    indexes,
+                    selected,
+                };
+                return self.strokes(StrokeRequest::Read { target, samples }, stroke_send);
+            }
+            ServeRequest::StrokesAt { x, y, radius } => {
+                return self.strokes(StrokeRequest::At { x, y, radius }, stroke_send)
+            }
+            ServeRequest::ChangeStrokes {
+                changes,
+                expected_revision,
+            } => {
+                self.check_writable(expected_revision, paused)?;
+                return self.strokes(StrokeRequest::Change(changes), stroke_send);
+            }
+            ServeRequest::UndoStrokes { expected_revision } => {
+                self.check_writable(expected_revision, paused)?;
+                return self.strokes(StrokeRequest::Undo, stroke_send);
+            }
+            _ => {
+                return Err(
+                    "Live attachment supports ping, apply_batch, capture, read_strokes, \
+                     strokes_at, change_strokes and undo_strokes."
+                        .into(),
+                )
+            }
         };
         let fingerprint = batch_fingerprint(&id, &name, expected, &events)?;
         let receipt = |revision, committed_revision, duplicate| {
@@ -235,15 +325,7 @@ impl LiveSession {
             }
             return Ok(receipt(self.revision, committed, true));
         }
-        if paused.load(Ordering::Acquire) {
-            return Err("Studio has paused agent painting. Retry after Resume.".into());
-        }
-        if expected != self.revision {
-            return Err(format!(
-                "Revision mismatch: expected {expected}, current revision {}.",
-                self.revision
-            ));
-        }
+        self.check_writable(Some(expected), paused)?;
         if self.receipts.len() >= MAX_RECEIPTS {
             return Err(
                 "Live batch receipt limit reached. Reattach to start a fresh session.".into(),
@@ -356,6 +438,18 @@ mod tests {
         });
         assert_eq!(request(&attachment.token, batch)["data"]["duplicate"], true);
         assert!(attachment.batches.try_recv().is_err());
+        let bend = json!({"op": "change_strokes", "expected_revision": 1, "changes": [
+            {"do": "bend", "selected": true, "at": [30, 30], "dy": 9, "reach": 20}]});
+        thread::scope(|scope| {
+            let reply = scope.spawn(|| request(&attachment.token, bend.clone()));
+            let wait = Duration::from_secs(5);
+            let job = attachment.strokes.recv_timeout(wait).unwrap();
+            assert!(matches!(job.request, StrokeRequest::Change(_)));
+            job.complete.send(Ok(json!({}))).unwrap();
+            assert_eq!(reply.join().unwrap()["data"]["revision"], 2);
+        });
+        assert_eq!(request(&attachment.token, bend)["ok"], false);
+        assert!(attachment.strokes.try_recv().is_err());
         attachment.set_paused(true);
         let temp = tempfile::tempdir().unwrap();
         let out = temp.path().join("crop.png");
@@ -376,7 +470,7 @@ mod tests {
             assert_eq!(capture.bounds, [27, 29, 3, 2]);
             capture.complete.send(Ok(vec![255; 512])).unwrap();
             let result = reply.join().unwrap();
-            assert_eq!(result["data"]["revision"], 1);
+            assert_eq!(result["data"]["revision"], 2);
             assert_eq!(result["data"]["width"], 3);
             assert!(out.is_file());
         });

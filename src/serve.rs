@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 mod agent_events;
 mod portrait;
-mod stroke_changes;
+pub(crate) mod stroke_changes;
 mod stroke_report;
 
-use stroke_changes::{StrokeChange, StrokeUndo};
+use stroke_changes::{StrokeChange, StrokeUndo, Target};
 use stroke_report::StrokeMark;
 
 const CHECKPOINT_STRIDE: usize = 64;
@@ -150,6 +150,11 @@ pub enum ServeRequest {
         ids: Vec<String>,
         #[serde(default)]
         group: Option<String>,
+        #[serde(default)]
+        indexes: Vec<usize>,
+        /// The stroke selected in the workbench, for an attached agent.
+        #[serde(default)]
+        selected: bool,
         #[serde(default)]
         samples: bool,
     },
@@ -813,8 +818,22 @@ impl ServeSession {
                 id,
                 ids,
                 group,
+                indexes,
+                selected,
                 samples,
-            } => self.read_strokes(id, ids, group, samples),
+            } => {
+                let target = Target {
+                    id,
+                    ids,
+                    group,
+                    indexes,
+                    selected,
+                };
+                let mut reply =
+                    stroke_changes::read(&self.recording.events, &target, None, samples)?;
+                reply["revision"] = self.revision.into();
+                Ok(reply)
+            }
             ServeRequest::StrokesAt { x, y, radius } => {
                 let hits = self.recording.strokes_at(x, y, radius);
                 Ok(serde_json::json!({ "hits": hits }))

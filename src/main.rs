@@ -1816,7 +1816,11 @@ impl Studio {
         {
             return;
         }
-        if self.agent_attachment.is_some() || self.confirm_document_action.is_some() {
+        if self.confirm_document_action.is_some() {
+            return;
+        }
+        if self.agent_attachment.is_some() {
+            self.point_out_stroke(position);
             return;
         }
         self.pen.trace(format_args!(
@@ -3102,6 +3106,7 @@ impl Studio {
             && self.commands.is_empty()
             && self.replay_queue.is_empty()
             && !self.restoring_undo
+            && !self.move_tool.is_busy()
             && !self.placement_pending
             && self.exporting.is_none()
             && self.export_path.is_none()
@@ -3193,6 +3198,11 @@ impl Studio {
             }
         });
         ui.label(&self.agent_status);
+        if self.codex_run.is_none() {
+            ui.weak(
+                "Turn on Move stroke and click a stroke to show your agent which one you mean.",
+            );
+        }
         if self.cancel_agent_after_pass {
             ui.label("Canceling after the current pass.");
         } else if self
@@ -3209,6 +3219,7 @@ impl Studio {
             run.cancel();
         }
         self.agent_attachment = None;
+        self.move_tool.release_agent();
         self.cancel_agent_after_pass = false;
         self.reset_pen();
         self.agent_status = status.into();
@@ -3275,6 +3286,9 @@ impl Studio {
         }
         if self.pending_agent.is_some()
             || !self.commands.is_empty()
+            || !self.replay_queue.is_empty()
+            || self.restoring_undo
+            || self.move_tool.is_busy()
             || self.document_action.is_some()
             || self.confirm_document_action.is_some()
             || self.action_after_save.is_some()
@@ -3300,6 +3314,11 @@ impl Studio {
             return;
         }
         if !self.drawable {
+            return;
+        }
+        let job = self.agent_attachment.as_ref();
+        if let Some(job) = job.and_then(|agent| agent.strokes.try_recv().ok()) {
+            self.run_stroke_job(job);
             return;
         }
         let Some(batch) = self

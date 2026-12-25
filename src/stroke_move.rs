@@ -1,4 +1,4 @@
-//! Moves, bends or deletes a finished stroke and repaints everything after it.
+//! Changes finished strokes and repaints everything after them.
 //!
 //! The result equals painting the stroke that way in the first place, so later brushes
 //! carry the changed paint on and the recording always describes the painting.
@@ -58,8 +58,8 @@ fn compile(
 
 /// A finished recalculation, ready to replace part of the painting.
 pub struct Moved {
-    pub index: usize,
-    pub samples: Vec<RecordedSample>,
+    /// The changed events and their places in the recording.
+    pub changes: Vec<(usize, RecordedEvent)>,
     pub paste: Command,
 }
 
@@ -156,14 +156,13 @@ impl StrokeMover {
         Some(1. - job.commands.len() as f32 / job.total.max(1) as f32)
     }
 
-    /// Starts to recalculate `recording` with the stroke at `index` following `samples`.
-    /// Without samples the stroke leaves no paint.
+    /// Starts to recalculate `recording` with `changes` in place of the events there.
+    /// Strokes without samples leave no paint.
     pub fn start(
         &mut self,
         paint: &PaintGpu,
         recording: &Recording,
-        index: usize,
-        samples: Vec<RecordedSample>,
+        changes: Vec<(usize, RecordedEvent)>,
     ) -> Result<(), String> {
         self.stop();
         let dims = paint.dims;
@@ -174,19 +173,26 @@ impl StrokeMover {
         }
         let mut tile = recording.tile.unwrap_or(false);
         let mut steps = Vec::with_capacity(recording.events.len());
-        let mut changed = None;
+        let index = changes
+            .iter()
+            .map(|(index, _)| *index)
+            .min()
+            .filter(|index| *index < recording.events.len())
+            .ok_or("That stroke is no longer in the painting.")?;
+        // The events from the first changed one on, the way they will be.
+        let mut changed = Vec::new();
         for (event_index, event) in recording.events.iter().enumerate() {
-            if event_index == index {
-                let mut event = event.clone();
-                let RecordedEvent::Stroke { samples: path, .. } = &mut event else {
-                    return Err("Only paint strokes can be moved or deleted.".into());
-                };
-                path.clone_from(&samples);
-                changed = Some(compile(&event, &mut tile.clone(), dims)?);
+            let new = changes.iter().find(|(index, _)| *index == event_index);
+            let new = match new {
+                Some((_, new)) => Some(compile(new, &mut tile.clone(), dims)?),
+                None => None,
+            };
+            let step = compile(event, &mut tile, dims)?;
+            if event_index >= index {
+                changed.extend(new.unwrap_or_else(|| step.clone()));
             }
-            steps.push(compile(event, &mut tile, dims)?);
+            steps.push(step);
         }
-        let changed = changed.ok_or("That stroke is no longer in the painting.")?;
 
         if self
             .scratch
@@ -228,15 +234,13 @@ impl StrokeMover {
         }
 
         commands.extend(changed);
-        commands.extend(steps[index + 1..].iter().flatten().cloned());
         self.job = Some(Job {
             total: commands.len(),
             check_at: check_after.map(|count| commands.len() - count),
             comparison: None,
             commands: commands.into(),
             moved: Moved {
-                index,
-                samples,
+                changes,
                 paste: Command::Paste(Arc::new(Patch::new(scratch))),
             },
         });

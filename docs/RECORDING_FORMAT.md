@@ -96,7 +96,7 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "move_stroke", "id": "s1", "dx": 40.0, "dy": -20.0}`
 * `{"op": "edit_stroke", "id": "s1", "diameter": 64.0, "angle_deg": 45.0, "pressure_scale": 0.8}`
 * `{"op": "delete_stroke", "id": "s1"}` / `{"op": "reorder_stroke", "id": "s1", "before_id": "s0"}`
-* `{"op": "read_strokes"}` lists groups. Add `id`, `ids` or `group` to describe strokes, and `"samples": true` for their paths.
+* `{"op": "read_strokes"}` lists groups. Add `id`, `ids`, `group` or `indexes` to describe strokes, and `"samples": true` for their paths.
 * `{"op": "change_strokes", "changes": [{"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}]}` applies up to 64 `move`, `bend`, `path`, `edit` or `delete` changes, or none, and repaints once.
 * `{"op": "undo_strokes"}` takes back the latest of the operations above that changed strokes, up to 16 in a row.
 * `{"op": "strokes_at", "x": 500.0, "y": 500.0, "radius": 24.0}`
@@ -147,9 +147,15 @@ Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and s
 
 Open the canvas you want to use and click **Attach agent** in its toolbar. Click **Copy live command** and pass that command to your external agent. The copied invocation uses the currently running executable and a token for this workbench's loopback connection. Treat the command as access to the canvas. Disconnecting revokes the connection.
 
-The `live --session` client accepts newline-delimited `ping`, `apply_batch`, and `capture` requests over stdin/stdout. A new attachment starts at revision 0. `ping` returns the canvas dimensions, tiling state, and writer. Passes use the same validation and command limits as the standalone batch API. The workbench displays the active pass, applies it over bounded frames, and acknowledges it after the GPU finishes. Keep the window drawable while the pass is running.
+The `live --session` client accepts newline-delimited `ping`, `apply_batch`, `capture`, `read_strokes`, `strokes_at`, `change_strokes` and `undo_strokes` requests over stdin/stdout. A new attachment starts at revision 0. `ping` returns the canvas dimensions, tiling state, and writer. Passes use the same validation and command limits as the standalone batch API. The workbench displays the active pass, applies it over bounded frames, and acknowledges it after the GPU finishes. Keep the window drawable while the pass is running.
 
 The agent holds the brush for the duration of the attachment. Pan and zoom remain available. **Pause** lets a started pass finish and rejects new or queued passes before they start. `ping` reports `paused: true`. After **Resume**, a rejected pass can be retried with the same ID and revision. **Cancel run** revokes the attachment after any started pass finishes, discards unstarted work, and returns the brush. Completed passes remain on the canvas. Use **Disconnect agent** for a normal handoff between passes. Each applied pass appears as one desktop undo step. The live attachment ends when Studio closes.
+
+### Change strokes in an open workbench
+
+The stroke operations work as in a standalone session. `"selected": true` names the stroke that the person selected with **Move stroke**, and works only here. They can select another stroke while the agent is attached. Reading works while paused.
+
+A change repaints over several frames, shows on the canvas in one step and is answered then. It is one desktop undo step and advances the revision, so pass `expected_revision` to avoid applying a retried request twice. `undo_strokes` works only while an agent's stroke change is the latest change to the painting. **Cancel run** and **Disconnect agent** stop an unfinished change, and the painting stays as it was.
 
 ### Live canvas capture
 

@@ -161,6 +161,8 @@ A deleted stroke stays in the recording without a path, so later events keep the
 
 Agents change strokes through one request that holds several changes, because a pose needs several small ones. It repaints once and undoes in one step. A bend pulls by distance on the canvas instead of along one path, so the strokes of a group bend together.
 
+While an agent is attached, a click with Move stroke only selects. The person points and the agent changes, so two hands never edit the recording at once.
+
 ## Studio updates itself
 
 The user considered a separate launcher and approved updating inside Studio instead, because people choose when to update. A launcher earns its place when updates install unasked. Without one there is nothing extra to install, ZIP users get updates, and the program path that commands and the `/pigment` skill rely on stays the same.

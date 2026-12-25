@@ -7,13 +7,27 @@ use crate::stroke_move::bent_around;
 use egui::{Pos2, Vec2};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_UNDO: usize = 16;
 const MAX_CHANGES: usize = 64;
 const MAX_PATH_SAMPLES: usize = 8192;
+const LONGEST_PATH: f32 = 32_768.;
+const FARTHEST: f32 = 16_384.;
 
-/// Names strokes by `id`, `ids` or `group`. A group covers its canvas strokes only.
+/// Names strokes. A group covers its canvas strokes only.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Target {
+    pub id: Option<String>,
+    pub ids: Vec<String>,
+    pub group: Option<String>,
+    /// Places in the recording, as `read_strokes` reports them.
+    pub indexes: Vec<usize>,
+    /// The stroke that the person selected in the workbench.
+    pub selected: bool,
+}
+
 macro_rules! changes {
     ($($(#[$doc:meta])* $name:ident { $($(#[$field_doc:meta])* $field:ident: $kind:ty),* $(,)? })*) => {
         #[derive(Clone, Debug, Deserialize)]
@@ -26,14 +40,24 @@ macro_rules! changes {
                 ids: Vec<String>,
                 #[serde(default)]
                 group: Option<String>,
+                #[serde(default)]
+                indexes: Vec<usize>,
+                #[serde(default)]
+                selected: bool,
                 $($(#[$field_doc])* $field: $kind,)*
             },)*
         }
 
         impl StrokeChange {
-            fn target(&self) -> (Option<&String>, &[String], Option<&String>) {
+            fn target(&self) -> Target {
                 match self {
-                    $(Self::$name { id, ids, group, .. } => (id.as_ref(), ids, group.as_ref()),)*
+                    $(Self::$name { id, ids, group, indexes, selected, .. } => Target {
+                        id: id.clone(),
+                        ids: ids.clone(),
+                        group: group.clone(),
+                        indexes: indexes.clone(),
+                        selected: *selected,
+                    },)*
                 }
             }
         }
@@ -152,11 +176,18 @@ fn samples_mut(event: &mut RecordedEvent) -> Option<&mut Vec<RecordedSample>> {
 
 fn find(
     events: &[RecordedEvent],
-    (id, ids, group): (Option<&String>, &[String], Option<&String>),
+    target: &Target,
+    selected: Option<usize>,
 ) -> Result<Vec<usize>, String> {
-    let ids: Vec<_> = id.into_iter().chain(ids).collect();
-    if ids.is_empty() == group.is_none() {
-        return Err("Name the strokes with either id, ids or group.".into());
+    let ids: Vec<_> = target.id.iter().chain(&target.ids).collect();
+    let ways = [
+        !ids.is_empty(),
+        target.group.is_some(),
+        !target.indexes.is_empty(),
+        target.selected,
+    ];
+    if ways.iter().filter(|used| **used).count() != 1 {
+        return Err("Name the strokes with one of id, ids, group, indexes or selected.".into());
     }
     let marks = || {
         events
@@ -164,11 +195,25 @@ fn find(
             .enumerate()
             .filter_map(|(index, event)| Some((index, mark(event)?)))
     };
-    let mut found: Vec<usize> = if let Some(group) = group {
+    let mut found: Vec<usize> = if let Some(group) = &target.group {
         marks()
             .filter(|(_, mark)| mark.on_canvas && mark.group == Some(group))
             .map(|(index, _)| index)
             .collect()
+    } else if target.selected {
+        vec![selected
+            .filter(|index| events.get(*index).and_then(mark).is_some())
+            .ok_or(
+                "No stroke is selected. Ask the person to turn on Move stroke in Studio and \
+                 click one.",
+            )?]
+    } else if ids.is_empty() {
+        for index in &target.indexes {
+            if events.get(*index).and_then(mark).is_none() {
+                return Err(format!("There is no stroke at index {index}."));
+            }
+        }
+        target.indexes.clone()
     } else {
         ids.into_iter()
             .map(|id| {
@@ -182,12 +227,36 @@ fn find(
     if found.is_empty() {
         return Err(format!(
             "No canvas strokes in group '{}'. Send read_strokes to list the groups.",
-            group.map_or("", |group| group)
+            target.group.as_deref().unwrap_or_default()
         ));
     }
     found.sort_unstable();
     found.dedup();
     Ok(found)
+}
+
+/// Keeps a change from asking for more paint than the graphics card can lay down.
+fn check_size(event: &RecordedEvent) -> Result<(), String> {
+    let samples = mark(event).map_or(&[][..], |mark| mark.samples);
+    if samples
+        .iter()
+        .any(|sample| sample.x.abs().max(sample.y.abs()) > FARTHEST)
+    {
+        return Err(format!("Keep strokes within {FARTHEST} px of the corner."));
+    }
+    let length: f32 = samples
+        .windows(2)
+        .map(|pair| (pair[0].x - pair[1].x).hypot(pair[0].y - pair[1].y))
+        .sum();
+    if length > LONGEST_PATH {
+        return Err(format!("A stroke can be at most {LONGEST_PATH} px long."));
+    }
+    match event {
+        RecordedEvent::Stroke { diameter, .. } if !(1.0..=512.0).contains(diameter) => {
+            Err("Stroke diameter must be 1 to 512 px.".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 fn bounds<'a>(samples: impl Iterator<Item = &'a RecordedSample>) -> egui::Rect {
@@ -197,8 +266,12 @@ fn bounds<'a>(samples: impl Iterator<Item = &'a RecordedSample>) -> egui::Rect {
     })
 }
 
-fn apply(events: &mut Vec<RecordedEvent>, change: &StrokeChange) -> Result<Vec<usize>, String> {
-    let targets = find(events, change.target())?;
+fn apply(
+    events: &mut [RecordedEvent],
+    change: &StrokeChange,
+    selected: Option<usize>,
+) -> Result<Vec<usize>, String> {
+    let targets = find(events, &change.target(), selected)?;
     let finite = |values: &[f32]| {
         if values.iter().all(|value| value.is_finite()) {
             Ok(())
@@ -329,40 +402,115 @@ fn apply(events: &mut Vec<RecordedEvent>, change: &StrokeChange) -> Result<Vec<u
             }
         }
         StrokeChange::Delete { .. } => {
-            for index in targets.iter().rev() {
-                events.remove(*index);
+            // The event stays without a path, so later ones keep their places.
+            for &index in &targets {
+                samples_mut(&mut events[index])
+                    .expect("targets have samples")
+                    .clear();
+                match &mut events[index] {
+                    RecordedEvent::Stroke { id, .. } | RecordedEvent::Splatter { id, .. } => {
+                        *id = None
+                    }
+                    _ => {}
+                }
             }
         }
+    }
+    for &index in &targets {
+        check_size(&events[index])?;
     }
     Ok(targets)
 }
 
-/// Applies every change or none. Returns the first event to repaint and the ids changed.
-fn apply_all(
-    events: &mut Vec<RecordedEvent>,
+/// Applies every change, or fails. Returns the places of the changed events in order.
+pub(crate) fn apply_all(
+    events: &mut [RecordedEvent],
     changes: &[StrokeChange],
-) -> Result<(usize, Vec<String>), String> {
+    selected: Option<usize>,
+) -> Result<Vec<usize>, String> {
     if changes.is_empty() || changes.len() > MAX_CHANGES {
         return Err(format!("Send 1 to {MAX_CHANGES} changes."));
     }
-    let mut first = events.len();
-    let mut ids = Vec::new();
+    let mut changed = BTreeSet::new();
     for (number, change) in changes.iter().enumerate() {
-        let before: Vec<_> = events
-            .iter()
-            .map(|event| mark(event).and_then(|mark| mark.id.cloned()))
-            .collect();
-        let targets = apply(events, change)
+        let targets = apply(events, change, selected)
             .map_err(|err| format!("changes[{number}]: {err} Nothing was changed."))?;
-        // Deleting only shifts events after the first one that changed.
-        first = first.min(targets[0]);
-        for id in targets.iter().filter_map(|index| before[*index].clone()) {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
+        changed.extend(targets);
     }
-    Ok((first, ids))
+    Ok(changed.into_iter().collect())
+}
+
+/// Names the changed strokes in a reply, with the ids they had before.
+pub(crate) fn changed_strokes(before: &[RecordedEvent], indexes: &[usize]) -> Value {
+    let id = |index: &usize| before.get(*index).and_then(mark).and_then(|mark| mark.id);
+    json!(indexes
+        .iter()
+        .map(|index| json!({"index": index, "id": id(index)}))
+        .collect::<Vec<_>>())
+}
+
+/// Describes strokes, or lists the groups when none are named.
+pub(crate) fn read(
+    events: &[RecordedEvent],
+    target: &Target,
+    selected: Option<usize>,
+    with_samples: bool,
+) -> Result<Value, String> {
+    let rect = |bounds: egui::Rect| {
+        [bounds.min.x, bounds.min.y, bounds.width(), bounds.height()].map(f32::round)
+    };
+    let names_none = target.id.is_none()
+        && target.ids.is_empty()
+        && target.group.is_none()
+        && target.indexes.is_empty()
+        && !target.selected;
+    if names_none {
+        let mut groups = BTreeMap::<&str, (usize, egui::Rect)>::new();
+        let mut ungrouped = 0;
+        for mark in events.iter().filter_map(mark).filter(|mark| mark.on_canvas) {
+            let Some(group) = mark.group else {
+                ungrouped += 1;
+                continue;
+            };
+            let entry = groups.entry(group).or_insert((0, egui::Rect::NOTHING));
+            entry.0 += 1;
+            entry.1 = entry.1.union(bounds(mark.samples.iter()));
+        }
+        let groups: Vec<_> = groups
+            .into_iter()
+            .map(|(name, (strokes, area))| {
+                json!({"group": name, "strokes": strokes, "path_bounds": rect(area)})
+            })
+            .collect();
+        return Ok(json!({
+            "groups": groups, "ungrouped_strokes": ungrouped, "selected_index": selected,
+        }));
+    }
+    let strokes: Vec<_> = find(events, target, selected)?
+        .into_iter()
+        .filter_map(|index| Some((index, mark(&events[index])?)))
+        .map(|(index, mark)| {
+            let ends = [mark.samples.first(), mark.samples.last()]
+                .map(|sample| sample.map(|sample| [sample.x, sample.y]));
+            let mut stroke = json!({
+                "index": index, "id": mark.id, "group": mark.group,
+                "path_bounds": rect(bounds(mark.samples.iter())),
+                "start": ends[0], "end": ends[1], "sample_count": mark.samples.len(),
+            });
+            if let RecordedEvent::Stroke {
+                brush, diameter, ..
+            } = &events[index]
+            {
+                stroke["brush"] = json!(brush);
+                stroke["diameter"] = json!(diameter);
+            }
+            if with_samples {
+                stroke["samples"] = json!(mark.samples);
+            }
+            stroke
+        })
+        .collect();
+    Ok(json!({"strokes": strokes}))
 }
 
 impl ServeSession {
@@ -374,14 +522,15 @@ impl ServeSession {
         if let Some(expected) = expected_revision {
             self.check_revision(expected)?;
         }
-        let mut changed = Vec::new();
+        let mut changed = Value::Null;
         let from = self.change_recording(|recording| {
-            let (from, ids) = apply_all(&mut recording.events, changes)?;
-            changed = ids;
-            Ok(from)
+            let before = recording.events.clone();
+            let indexes = apply_all(&mut recording.events, changes, None)?;
+            changed = changed_strokes(&before, &indexes);
+            Ok(indexes[0])
         })?;
         Ok(json!({
-            "changed_ids": changed,
+            "changed": changed,
             "repainted_events": self.recording.events.len() - from,
             "revision": self.revision,
             "stroke_undo_depth": self.stroke_undo.len(),
@@ -443,65 +592,6 @@ impl ServeSession {
             "stroke_undo_depth": self.stroke_undo.len(),
         }))
     }
-
-    /// Describes strokes, or lists the groups when none are named.
-    pub(super) fn read_strokes(
-        &self,
-        id: Option<String>,
-        ids: Vec<String>,
-        group: Option<String>,
-        samples: bool,
-    ) -> Result<Value, String> {
-        let events = &self.recording.events;
-        let rect = |bounds: egui::Rect| {
-            [bounds.min.x, bounds.min.y, bounds.width(), bounds.height()].map(f32::round)
-        };
-        if id.is_none() && ids.is_empty() && group.is_none() {
-            let mut groups = BTreeMap::<&str, (usize, egui::Rect)>::new();
-            let mut ungrouped = 0;
-            for mark in events.iter().filter_map(mark).filter(|mark| mark.on_canvas) {
-                let Some(group) = mark.group else {
-                    ungrouped += 1;
-                    continue;
-                };
-                let entry = groups.entry(group).or_insert((0, egui::Rect::NOTHING));
-                entry.0 += 1;
-                entry.1 = entry.1.union(bounds(mark.samples.iter()));
-            }
-            let groups: Vec<_> = groups
-                .into_iter()
-                .map(|(name, (strokes, area))| {
-                    json!({"group": name, "strokes": strokes, "path_bounds": rect(area)})
-                })
-                .collect();
-            return Ok(json!({"groups": groups, "ungrouped_strokes": ungrouped}));
-        }
-        let strokes: Vec<_> = find(events, (id.as_ref(), &ids, group.as_ref()))?
-            .into_iter()
-            .filter_map(|index| Some((index, mark(&events[index])?)))
-            .map(|(index, mark)| {
-                let ends = [mark.samples.first(), mark.samples.last()]
-                    .map(|sample| sample.map(|sample| [sample.x, sample.y]));
-                let mut stroke = json!({
-                    "index": index, "id": mark.id, "group": mark.group,
-                    "path_bounds": rect(bounds(mark.samples.iter())),
-                    "start": ends[0], "end": ends[1], "sample_count": mark.samples.len(),
-                });
-                if let RecordedEvent::Stroke {
-                    brush, diameter, ..
-                } = &events[index]
-                {
-                    stroke["brush"] = json!(brush);
-                    stroke["diameter"] = json!(diameter);
-                }
-                if samples {
-                    stroke["samples"] = json!(mark.samples);
-                }
-                stroke
-            })
-            .collect();
-        Ok(json!({"strokes": strokes, "revision": self.revision}))
-    }
 }
 
 #[cfg(test)]
@@ -524,13 +614,10 @@ mod tests {
         .unwrap()
     }
 
-    fn change(
-        events: &mut Vec<RecordedEvent>,
-        changes: Value,
-    ) -> Result<(usize, Vec<String>), String> {
+    fn change(events: &mut [RecordedEvent], changes: Value) -> Result<Vec<usize>, String> {
         let changes: Vec<StrokeChange> =
             serde_json::from_value(changes).map_err(|err| err.to_string())?;
-        apply_all(events, &changes)
+        apply_all(events, &changes, Some(3))
     }
 
     fn at(events: &[RecordedEvent], index: usize) -> Vec<[f32; 2]> {
@@ -546,8 +633,7 @@ mod tests {
     fn group_changes_leave_other_strokes_and_the_palette_alone() {
         let mut changed = events();
         let turn = json!([{"do": "move", "group": "tail", "rotate_deg": 90, "pivot": [0, 0]}]);
-        let (first, ids) = change(&mut changed, turn).unwrap();
-        assert_eq!((first, ids), (1, vec!["a".to_owned(), "b".to_owned()]));
+        assert_eq!(change(&mut changed, turn).unwrap(), [1, 2]);
         assert_eq!(at(&changed, 1), [[0., 0.], [0., 100.]]);
         assert_eq!(at(&changed, 2), [[-20., 0.], [-20., 100.]]);
         for index in [0, 3] {
@@ -570,15 +656,42 @@ mod tests {
     }
 
     #[test]
+    fn strokes_without_an_id_can_be_changed() {
+        let mut changed = events();
+        let delete =
+            json!([{"do": "delete", "selected": true}, {"do": "move", "indexes": [1], "dx": 5}]);
+        assert_eq!(change(&mut changed, delete).unwrap(), [1, 3]);
+        assert_eq!(changed.len(), 4);
+        assert!(mark(&changed[3]).is_none());
+        assert_eq!(at(&changed, 1)[0], [5., 0.]);
+        let selected = |selected| {
+            find(
+                &changed,
+                &Target {
+                    selected: true,
+                    ..Default::default()
+                },
+                selected,
+            )
+        };
+        assert!(selected(Some(3)).is_err() && selected(None).is_err());
+    }
+
+    #[test]
     fn a_bad_change_names_itself() {
         let mut changed = events();
         for (bad, reason) in [
             (json!({"do": "move", "group": "wing"}), "read_strokes"),
-            (json!({"do": "delete"}), "either id, ids or group"),
+            (json!({"do": "delete"}), "one of id, ids"),
             (
                 json!({"do": "path", "group": "tail", "samples": []}),
                 "one stroke",
             ),
+            (
+                json!({"do": "move", "id": "a", "scale": 20, "dx": 20000}),
+                "within",
+            ),
+            (json!({"do": "edit", "id": "a", "diameter": 900}), "512"),
         ] {
             let error = change(&mut changed, json!([{"do": "delete", "id": "c"}, bad]));
             let error = error.unwrap_err();

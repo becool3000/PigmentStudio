@@ -493,8 +493,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Refuse when the recording does not repaint the same painting, and for ink, gravity and canvases above 2048 × 2048.
 - [x] Put **Move stroke** and **Delete stroke** below the canvas tilt and light controls, and bend the selected stroke by dragging its points. **Add point** puts more points where the stroke is clicked; they last until the painting is closed. A deleted stroke stays in the recording without a path, so later events keep their places.
 - [x] Explain changing strokes and carried paint in the agent guide.
-- [x] Give agents `read_strokes`, `change_strokes` and `undo_strokes` in their own sessions. Checked through `--serve` on a 512 × 320 fish: undo, a repeated pose, a refused request and a saved pose all gave the exact pixels. Its three unit tests have not run yet.
-- [ ] Let an attached agent change the stroke selected in the workbench, and let people move a group.
+- [x] Give agents `read_strokes`, `change_strokes` and `undo_strokes` in their own sessions. Checked through `--serve` on a 512 × 320 fish: undo, a repeated pose, a refused request and a saved pose all gave the exact pixels.
+- [x] Let an attached agent read and change the stroke selected in the workbench. Checked in a window on the 512 × 320 fish: select, bend, group swing, exact agent undo, a refused retry and desktop undo. The ten stroke and connection tests pass. The full suite has not run on this code.
+- [ ] Let people select and move several strokes at once.
+- [ ] Give the Codex panel the stroke operations.
 - [ ] Try the tool with a pen and at 150% display scaling. The user tried it in the window and approved the faint dots.
 - [ ] Before a merge, run all tests on this branch, and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
 - The full run on `b61f945`, before the buttons and points, was stopped at the user's request: 129 tests passed, none failed and 4 did not run. The stroke tests were rewritten for the full remix and have not run yet.

@@ -16,7 +16,7 @@ Studio carries its own painting guide, so this skill covers only how to run it. 
 
 If Studio is not found, ask the user to open it once, which updates this skill. If that does not help, ask where it is and set `PIGMENT_STUDIO` to that path.
 
-To paint on a canvas the user already has open, ask them to click **Attach agent** and paste the live command. Pipe requests into that command instead of using `S send`. It accepts only `ping`, `apply_batch` and `capture`, and `capture` needs an absolute path.
+To paint on a canvas the user already has open, ask them to click **Attach agent** and paste the live command. Pipe requests into that command instead of using `S send`. It accepts only `ping`, `apply_batch`, `capture`, `read_strokes`, `strokes_at`, `change_strokes` and `undo_strokes`, and `capture` needs an absolute path. When they say "this stroke", they mean the one they clicked with **Move stroke** on. See "Change the stroke a person selected" in the guide.
 
 ## Paint
 
