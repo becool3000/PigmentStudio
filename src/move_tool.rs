@@ -10,7 +10,7 @@ use crate::{
         bent, default_points, nearest_along, positions, shifted, stroke_at, BrushLog, Moved,
         StrokeMover,
     },
-    studio_style, CanvasProjection, Studio,
+    CanvasProjection, Studio,
 };
 use egui::{Pos2, Rect, Vec2};
 use std::collections::HashMap;
