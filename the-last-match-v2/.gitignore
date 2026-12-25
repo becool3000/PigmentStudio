@@ -8,3 +8,9 @@ __pycache__/
 /stills/*/look.png
 /stills/*/flat.png
 /stills/*/before_hair.png
+/frames/
+/sheets/
+/film/*.wav
+/film/frames/
+/film/t*.mp4
+!/film/the-last-match.mp4

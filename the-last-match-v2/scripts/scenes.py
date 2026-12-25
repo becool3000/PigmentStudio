@@ -86,26 +86,39 @@ GRIP = dict(to=(0.12, 0.95, 0.12), back=(0.45, 0.05, 0.85),
             pinch=dict(index=(44, 66, 25), middle=(36, 50, 24), ring=(29, 42, 20), little=(14, 34, 18), gap=0.17, fan=7.5))
 
 
-def face(W=960, H=540, power=1.5, gust=0.0, pose=None, check=False):
+CUP = dict(to=(0.05, 0.98, 0.10), back=(-0.80, 0.0, -0.60),
+           bends={k: (10, 22, 14) for k in ("index", "middle", "ring", "little")})
+
+
+def face(W=960, H=540, power=1.5, gust=0.0, pose=None, check=False, squint=0.05, brow=1.1, turn=(0, 0, 0), drop=0.0,
+         shake=(0, 0), cup=None, close=0.0, ambient=0.020, reach=1.0):
+    """turn: extra yaw, pitch, roll. shake: the match hand. cup: where the sheltering left palm is. close: tighter framing."""
     c = Clay()
-    R, T = rot(yaw=-36, pitch=6, roll=-4), np.array([0.18, 0.12, 0])
-    head(c, R, T, squint=0.05, brow=1.1)
+    R, T = rot(yaw=-36 + turn[0], pitch=6 + turn[1], roll=-4 + turn[2]), np.array([0.18, 0.12 - drop, 0])
+    head(c, R, T, squint=squint, brow=brow)
     c.frame()
-    tip = np.array([-1.02, -0.47, 1.25])
+    tip = np.array([-1.02 + shake[0], -0.47 + shake[1], 1.25])
     tail = tip + np.array([0.11, -0.60, 0.07])
     pinch = tip + np.array([0.09, -0.47, 0.055])
     match(c, tail, tip, r=0.020)
     o = dict(GRIP, **(pose or {}))
     hand.place(c, hand.pinch(**o["pinch"]), pinch, o["to"], o["back"], S=0.80, sleeve=(-2.2, -4.5, 1.0))
-    cam = Camera((0, -0.10, 6.5), (-0.40, -0.16, 0), 24.5, roll=-1.5)
+    if cup is not None:
+        f = {k: hand.finger(k, v, 1.0) for k, v in CUP["bends"].items()}
+        th = hand.thumb_to((-0.55, 0.95, -0.30), base_dir=(-0.75, 0.62, -0.20))
+        hand.place(c, (f, th, np.array([0.0, 0.75, -0.15])), cup, CUP["to"], CUP["back"], S=0.80, left=True, sleeve=(cup[0] - 0.35, -4.4, 0.9))
+    k = close
+    cam = Camera((0, -0.10, 6.5), (-0.40 - 0.16 * k, -0.16 - 0.10 * k, 0), 24.5 - 5.0 * k, roll=-1.5)
     wick = tip + np.array([0, 0.06, 0])
-    lamp = tip + np.array([-0.02, 0.27, 0.05])
+    lamp = tip + np.array([-0.02 + 0.20 * gust * reach, 0.05 + 0.22 * reach, 0.05])
     if check:
         return hand.count(c, cam, enough=90, shown=lambda q: (q["warm"] > 0.12) | (q["cool"] > 0.50), lamp=lamp)
-    b = render(c, cam, W, H, lamp, power, sky=(0.75, 0.45, -0.55), soft=6)
-    lin = light_up(b, 0.020, rim=0.62)
+    b = render(c, cam, W, H, lamp, power, sky=(0.75, 0.45, -0.55), soft=6, far=16)
+    lin = light_up(b, ambient, rim=0.62)
+    skin = b["mat"] == SKIN
+    lin[skin] += albedo(b)[skin] * 0.045 * min(power / 1.5, 1.1) * FIRE        # light thrown back by the fur and the hand
     g = b["mat"] == GLOVE
-    lin[g] += albedo(b)[g] * (b["cool"][g] ** 2 * 0.17)[:, None] * FIRE
+    lin[g] += albedo(b)[g] * (b["cool"][g] ** 2 * 0.17 * min(power / 1.5, 1.3))[:, None] * FIRE
     # Irises look at the flame.
     eye = b["mat"] == EYE
     for s in (-1, 1):
@@ -124,9 +137,9 @@ def face(W=960, H=540, power=1.5, gust=0.0, pose=None, check=False):
     bg *= (0.55 + 0.9 * fbm(W, H, H / 2.2, 4, stretch=(2.2, 1)))[..., None]
     lin = np.where((b["mat"] < 0)[..., None], bg, lin)
     fx, fy, _ = cam.project(wick, W, H)
-    size = H * 0.215
+    size = H * 0.215 * 24.5 / (24.5 - 5.0 * k)
     # Lit snow in the air: it replaces the blue instead of adding to it, or the glow turns mauve.
-    g = glow(W, H, (fx, fy - size * 0.45), H * 0.40, 1.0)[..., :1]
+    g = glow(W, H, (fx, fy - size * 0.45 * reach), H * 0.40, min(power / 1.5, 1.15))[..., :1]
     behind = (b["mat"] < 0)[..., None]
     lin = lin * (1 - g * np.where(behind, 0.85, 0.0)) + g * np.where(behind, 1.0, 0.25) * np.array([0.30, 0.095, 0.018])
     col, cov = flame(W, H, (fx, fy), size, lean=0.05 + gust, wob=0.3)
@@ -149,33 +162,52 @@ HANDS = dict(left_at=(-0.20, -0.17, 0.02), left_to=(0.02, 0.10, -1.0), left_back
              pinch=dict(index=(30, 52, 24), middle=(52, 62, 30), ring=(56, 58, 28), little=(56, 50, 26), fan=2.2))
 
 
-def hands(W=960, H=540, pose=None, check=False):
+BOX = rot(yaw=-10, roll=-4)
+
+
+def hands(W=960, H=540, pose=None, check=False, out=0.82, grip=None, strike=None, fire=0.0, box=(0, 0, 0), roll_match=0.0):
+    """out: how far the tray is open. grip: where the right hand pinches. strike: (head, tail direction) of a held match."""
     c = Clay()
-    R = rot(yaw=-10, roll=-4)
-    c.frame(R)
+    R, B = BOX, np.array(box, float)
+    c.frame(R, B)
     c.group(BOXCARD)
     c.box((0, 0, 0), (0.60, 0.155, 0.36), 0.012)
     c.box((0, 0.005, 0), (0.9, 0.130, 0.335), 0.008, op=CUT)
     c.group(STRIKER)
     c.box((0, 0, 0.358), (0.585, 0.105, 0.008), 0.003)
-    out = 0.82
     c.group(TRAY)
     c.box((out, -0.005, 0), (0.58, 0.122, 0.325), 0.010)
     c.box((out, 0.045, 0), (0.555, 0.135, 0.300), 0.006, op=CUT)
-    match(c, (out - 0.52, -0.062, 0.10), (out + 0.34, -0.050, -0.05), r=0.031)
+    if strike is None:
+        match(c, (out - 0.52, -0.062, 0.10 + roll_match), (out + 0.34, -0.050, -0.05 + roll_match), r=0.031)
+    else:
+        tip, d = R @ np.array(strike[0], float) + B, R @ hand.unit(strike[1])
+        grip = tip + d * 0.62
+        c.frame()
+        match(c, tip + d * 0.80, tip, r=0.027)
     o = dict(HANDS, **(pose or {}))
-    at = np.array(o["left_at"])
-    lp = hand.cradle(at, o["left_to"], o["left_back"], o["thumb_at"], S=1.06, base_dir=o["left_base"], pole=o["left_pole"])
+    at = np.array(o["left_at"]) + B
+    lp = hand.cradle(at, o["left_to"], o["left_back"], np.array(o["thumb_at"]) + B, S=1.06, base_dir=o["left_base"], pole=o["left_pole"])
     hand.place(c, lp, at, o["left_to"], o["left_back"], S=1.06, left=True, sleeve=(-1.5, -1.5, 3.4))
-    hand.place(c, hand.pinch(**o["pinch"]), (out + 0.44, 0.20, -0.06), o["right_to"], o["right_back"], S=1.02,
+    hand.place(c, hand.pinch(**o["pinch"]), (out + 0.44, 0.20, -0.06) if grip is None else grip, o["right_to"], o["right_back"], S=1.02,
                sleeve=(4.0, 0.5, 2.9))
     cam = Camera((0.36, 3.6, 3.9), (0.46, 0.02, 0.14), 27.5, roll=2)
+    if strike is not None:
+        cam = Camera((0.55, 2.7, 4.6), (0.50, 0.10, 0.25), 25, roll=-2)
     if check:
         return hand.count(c, cam)
-    b = render(c, cam, W, H, (-2.6, 3.3, 0.5), 10.5, sky=(0.7, 0.55, -0.8), soft=5)
-    lin = light_up(b, 0.115, warm_gain=1.0, rim=0.5, fire=np.array([0.82, 0.88, 0.95]))
+    b = render(c, cam, W, H, (-2.6, 3.3, 0.5), 10.5, sky=(0.7, 0.55, -0.8), soft=5, far=16)
+    dim = 1 - 0.45 * min(fire, 1.0)                                          # the eye closes down when the match flares
+    lin = light_up(b, 0.115 * dim, warm_gain=dim, rim=0.5 * dim, fire=np.array([0.82, 0.88, 0.95]))
+    if strike is not None:
+        lamp = tip + np.array([-0.02, 0.24, 0.06])
+        fx, fy, _ = cam.project(tip + np.array([0, 0.04, 0]), W, H)
+        b["wick"] = (fx, fy, H * 0.20)
+        if fire > 0:
+            w = render(c, cam, W, H, lamp, 0.62 * fire, sky=(0.7, 0.55, -0.8), soft=6, far=16)["warm"]
+            lin += albedo(b) * w[..., None] * FIRE
     # The label: a small sun on a cream panel, already a promise of fire.
-    P = (b["pos"]) @ R
+    P = (b["pos"] - B) @ R
     top = (b["mat"] == BOXCARD) & (P[..., 1] > 0.150)
     lx, lz = P[..., 0], P[..., 2]
     panel = top & (np.abs(lx) < 0.50) & (np.abs(lz) < 0.27)
@@ -192,12 +224,16 @@ def hands(W=960, H=540, pose=None, check=False):
     f = fbm(W, H, H / 2.5, 12, stretch=(2.0, 0.8))
     bg = (0.012 + 0.060 * np.clip(f * 1.7 - 0.5, 0, 1) * (1.15 - y * 0.75))[..., None] * np.array([0.42, 0.72, 1.0])
     lin = np.where((b["mat"] < 0)[..., None], bg, lin)
+    if fire > 0:
+        g = glow(W, H, (fx, fy - H * 0.08), H * 0.36, min(fire, 1.2))[..., :1]
+        behind = (b["mat"] < 0)[..., None]
+        lin = lin * (1 - g * np.where(behind, 0.7, 0.0)) + g * np.where(behind, 0.8, 0.12) * np.array([0.30, 0.095, 0.018])
     b.update(img=grade(lin, 1.55), flame=None)
     return b
 
 
 # --------------------------------------------------------------- shots 1, 6
-def wide(W=960, H=540, power=0.20, lit=True):
+def wide(W=960, H=540, power=0.20, lit=True, bob=0.0, nod=0.0, win=None):
     c = Clay()
     c.group(SNOW, amp=0.10, freq=0.55)
     c.half((0, -1.0, 0), (-0.05, 1, 0.03), op=UNION)
@@ -219,7 +255,7 @@ def wide(W=960, H=540, power=0.20, lit=True):
     F, Q = np.array([2.20, -1.05, -0.30]), rot(yaw=-52)
     c.frame(Q, F, 0.95)
     c.group(COAT, amp=0.012, freq=6)
-    c.ell((0, 0.52, -0.26), (0.46, 0.58, 0.42), R=rot(pitch=14))
+    c.ell((0, 0.52 + bob * 0.6, -0.26), (0.46 + bob * 0.3, 0.58 + bob * 0.5, 0.42), R=rot(pitch=14))
     c.ell((0, 0.18, -0.20), (0.52, 0.26, 0.48), k=0.2)
     for s in (-1, 1):
         c.group(COAT, amp=0.012, freq=6)
@@ -229,11 +265,11 @@ def wide(W=960, H=540, power=0.20, lit=True):
         c.chain([(s * 0.40, 0.84, -0.16), (s * 0.50, 0.52, 0.10), (s * 0.13, 0.66, 0.50)], [0.165, 0.13, 0.095], k=0.06)
         c.group(GLOVE)
         c.ell((s * 0.075, 0.69, 0.56), (0.075, 0.09, 0.08))
-    head(c, Q @ rot(pitch=14), F + Q @ np.array([0, 1.12, 0.02]) * 0.95, S=0.315, squint=0.1, brow=1, coat=False)
+    head(c, Q @ rot(pitch=14 + nod), F + Q @ np.array([0, 1.12 + bob, 0.02 + bob]) * 0.95, S=0.315, squint=0.1, brow=1, coat=False)
     c.frame(Q, F, 0.95)
     lamp = c.world((0.0, 0.86, 0.66))
     cam = Camera((0, 0.75, 11.5), (0.15, 1.55, 0), 36)
-    b = render(c, cam, W, H, lamp, power if lit else 0.0, sky=(-0.75, 0.75, -0.15), soft=5, far=60)
+    b = render(c, cam, W, H, lamp, power if lit else 0.0, sky=(-0.75, 0.75, -0.15), soft=5, far=60, win=win)
     m, nrm = b["mat"], b["normal"]
     A = albedo(b)
     n = fbm(W, H, H / 9, 21)

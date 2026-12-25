@@ -1,0 +1,3 @@
+#!/bin/sh
+# Paint the shots one after another: sh queue.sh box strike ...
+for s in "$@"; do python -u animate.py $s > ../frames/$s.log 2>&1 || { echo "$s failed"; tail -3 ../frames/$s.log; exit 1; }; tail -1 ../frames/$s.log; done

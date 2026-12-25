@@ -219,33 +219,36 @@ def _shadow(A, x, y, z, lx, ly, lz, soft):
     dx, dy, dz = lx - x, ly - y, lz - z
     L = math.sqrt(dx * dx + dy * dy + dz * dz)
     dx, dy, dz = dx / L, dy / L, dz / L
-    t, res = 0.03, 1.0
-    for _ in range(48):
+    h = math.sin(x * 1271.7 + y * 3117.3 + z * 742.9) * 43758.5453
+    h -= math.floor(h)                               # every point steps differently: grain, not contour rings
+    t, res = 0.02 + 0.03 * h, 1.0
+    for _ in range(56):
         if t > L - 0.05:
             break
         d, _m = scene(A, x + dx * t, y + dy * t, z + dz * t)
         if d < 0.0008:
             return 0.0
         res = min(res, soft * d / t)
-        t += min(max(d * 0.85, 0.012), 0.35)
+        t += min(max(d * (0.45 + 0.5 * h), 0.012), 0.35)
     return res * res * (3 - 2 * res)
 
 
 @njit(parallel=True, fastmath=True, cache=True)
-def trace(A, W, H, cam, right, up, fwd, fov, light, sky, soft, far):
+def trace(A, W, H, cam, right, up, fwd, fov, light, sky, soft, far, win):
     """Returns warm, cool, rim, depth, material, normal and position buffers."""
     warm, cool, rim = np.zeros((H, W)), np.zeros((H, W)), np.zeros((H, W))
     depth, mats = np.full((H, W), 1e9), np.full((H, W), -1, np.int32)
     nrm, pos = np.zeros((H, W, 3)), np.zeros((H, W, 3))
-    for j in prange(H):
-        for i in range(W):
+    near = max(0.0, scene(A, cam[0], cam[1], cam[2])[0] * 0.9)      # nothing is closer than this
+    for j in prange(win[1], win[3]):
+        for i in range(win[0], win[2]):
             u, v = (i + 0.5 - W / 2) / H * 2 * fov, -(j + 0.5 - H / 2) / H * 2 * fov
             dx = fwd[0] + right[0] * u + up[0] * v
             dy = fwd[1] + right[1] * u + up[1] * v
             dz = fwd[2] + right[2] * u + up[2] * v
             L = math.sqrt(dx * dx + dy * dy + dz * dz)
             dx, dy, dz = dx / L, dy / L, dz / L
-            t, hit, m = 0.0, False, 0
+            t, hit, m = near, False, 0
             for _ in range(220):
                 d, m = scene(A, cam[0] + dx * t, cam[1] + dy * t, cam[2] + dz * t)
                 if d < 0.00055 * max(t, 1.0) + 0.0022 * max(t - 14.0, 0.0):
@@ -305,9 +308,10 @@ class Camera:
         return ((d @ self.r) / z / self.fov * H / 2 + W / 2, H / 2 - (d @ self.u) / z / self.fov * H / 2, z)
 
 
-def render(clay, cam, W, H, light, power, sky=(0.5, 0.7, -0.5), soft=7.0, far=60.0):
+def render(clay, cam, W, H, light, power, sky=(0.5, 0.7, -0.5), soft=7.0, far=60.0, win=None):
     s = np.array(sky, float)
     s /= np.linalg.norm(s)
     out = trace(clay.array(), W, H, cam.eye, cam.r, cam.u, cam.f, cam.fov,
-                np.array([*light, power], float), s, soft, far)
+                np.array([*light, power], float), s, soft, far,
+                np.array(win or (0, 0, W, H), np.int64))
     return dict(zip(("warm", "cool", "rim", "depth", "mat", "normal", "pos"), out))
