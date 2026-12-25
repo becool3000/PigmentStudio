@@ -1,0 +1,450 @@
+//! Glass plates in the window: the list in the workbench and the tool that slides a plate.
+
+use crate::{
+    gpu::{self, Surface},
+    live_agent::PlateJob,
+    move_tool::BendPoints,
+    plates::{Easel, PerPlate, PlateChange, PlateRequest, BOARD},
+    project, recording,
+    stroke::Source,
+    workbench, Studio, UndoMark,
+};
+use egui::{Pos2, Vec2};
+use std::collections::VecDeque;
+
+const MOST_SLIDE_UNDOS: usize = 32;
+
+/// What the window keeps for each plate besides its paint.
+#[derive(Default)]
+pub struct WindowPlate {
+    session: workbench::Session,
+    session_history: VecDeque<workbench::Session>,
+    undo_marks: Vec<UndoMark>,
+    undo_depth: usize,
+    bend_points: BendPoints,
+}
+
+impl PerPlate for WindowPlate {
+    fn for_new_plate(&self) -> Self {
+        Self {
+            session: workbench::Session {
+                jars: self.session.jars,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    fn jars(&self) -> Vec<bool> {
+        self.session.jars.to_vec()
+    }
+
+    fn open(jars: &[bool], state: &[u8]) -> Self {
+        let mut plate = Self::default();
+        for (jar, full) in plate.session.jars.iter_mut().zip(jars) {
+            *jar = *full;
+        }
+        plate.session.loads = project::reservoir_loads(state);
+        let (enabled, ready) = project::auto_flow_state(state);
+        plate.session.auto_flow = enabled;
+        plate.session.feed_ready = ready;
+        plate
+    }
+}
+
+#[derive(Default)]
+pub struct SlideTool {
+    pub on: bool,
+    /// The pointer device, the canvas point it grabbed and the offset at that time.
+    drag: Option<(Source, Pos2, [i32; 2])>,
+    /// Offsets of the plate on the easel before each slide since its last brush stroke.
+    undo: Vec<[i32; 2]>,
+    /// The plate that is getting a new name.
+    renaming: Option<(String, String)>,
+}
+
+impl SlideTool {
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Call when something newer can be undone.
+    pub fn forget_undo(&mut self) {
+        self.undo.clear();
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+}
+
+impl Studio {
+    pub(crate) fn set_slide_tool(&mut self, on: bool) {
+        self.end_stroke();
+        self.slide_tool.on = on;
+        self.slide_tool.drag = None;
+        if on {
+            self.set_move_tool(false);
+            self.note_tool = false;
+            self.workbench.sampling = false;
+        }
+        self.window.request_redraw();
+    }
+
+    pub(crate) fn grab_plate(&mut self, source: Source, position: Pos2) {
+        if self.plate_request.is_some() {
+            return;
+        }
+        if let Some(point) = self.point_on(Surface::Canvas, position) {
+            self.slide_tool.drag = Some((source, point, self.plates.offset()));
+        }
+    }
+
+    /// Returns true when the pointer is sliding a plate.
+    pub(crate) fn drag_plate(&mut self, source: Source, position: Pos2) -> bool {
+        let Some((_, from, before)) = self.slide_tool.drag.filter(|drag| drag.0 == source) else {
+            return false;
+        };
+        if let Some(point) = self.point_on(Surface::Canvas, position) {
+            let by = point - from;
+            let slid = [by.x, by.y].map(|by| by.round() as i32);
+            self.plates
+                .slide([before[0] + slid[0], before[1] + slid[1]]);
+            self.window.request_redraw();
+        }
+        true
+    }
+
+    pub(crate) fn drop_plate(&mut self, source: Source) {
+        if let Some((_, _, before)) = self.slide_tool.drag.filter(|drag| drag.0 == source) {
+            self.slide_tool.drag = None;
+            self.plate_slid_from(before);
+        }
+    }
+
+    fn plate_slid_from(&mut self, before: [i32; 2]) {
+        if self.plates.offset() == before {
+            return;
+        }
+        if self.slide_tool.undo.len() == MOST_SLIDE_UNDOS {
+            self.slide_tool.undo.remove(0);
+        }
+        self.slide_tool.undo.push(before);
+        self.document.changed();
+        self.window.request_redraw();
+    }
+
+    /// Takes back the last slide, if nothing newer can be undone.
+    pub(crate) fn undo_slide(&mut self) -> bool {
+        let Some(before) = self.slide_tool.undo.pop() else {
+            return false;
+        };
+        self.plates.slide(before);
+        self.document.changed();
+        self.window.request_redraw();
+        true
+    }
+
+    /// Why the active tool can't touch the plate on the easel.
+    pub(crate) fn plate_refuses_tool(&self) -> Option<&'static str> {
+        if !self.plates.in_use() {
+            return None;
+        }
+        let sketching = self.paint.layers.active == gpu::ActiveLayer::Sketch;
+        if !self.plates.active_is_visible() {
+            Some("This plate is hidden. Click its eye to show it.")
+        } else if sketching && self.plates.on_glass() {
+            Some("Charcoal belongs to the board. Select the board first.")
+        } else if self.ink_selected && !sketching {
+            Some("Ink doesn't work with glass plates yet.")
+        } else {
+            None
+        }
+    }
+
+    /// Does the waiting plate request once the canvas is at rest. Call before a frame starts.
+    pub(crate) fn run_plate_request(&mut self) {
+        if self.plate_request.is_none()
+            || !self.commands.is_empty()
+            || !self.replay_queue.is_empty()
+            || self.stroke.is_some()
+            || self.restoring_undo
+            || self.placement_pending
+            || self.move_tool.is_busy()
+            || self.slide_tool.is_dragging()
+            || self.export_path.is_some()
+        {
+            return;
+        }
+        let Some((request, complete)) = self.plate_request.take() else {
+            return;
+        };
+        self.gravity.enabled = false;
+        self.reset_pen();
+        let changes = !matches!(request, PlateRequest::List | PlateRequest::Select { .. });
+        let before = self.plates.active_id().to_owned();
+        let mut plate = WindowPlate {
+            session: self.workbench.session,
+            session_history: std::mem::take(&mut self.workbench.history),
+            undo_marks: std::mem::take(&mut self.undo_marks),
+            undo_depth: self.gpu_undo_depth,
+            bend_points: self.move_tool.take_points(),
+        };
+        let result = self.plates.run(
+            request,
+            Easel {
+                device: &self.device,
+                queue: &self.queue,
+                paint: &mut self.paint,
+                recording: &mut self.recording,
+                extra: &mut plate,
+            },
+        );
+        self.workbench.session = plate.session;
+        self.workbench.history = plate.session_history;
+        self.undo_marks = plate.undo_marks;
+        self.gpu_undo_depth = plate.undo_depth;
+        if self.plates.active_id() != before {
+            // The other plate has its own strokes, palette and brushes.
+            self.move_tool.reset();
+            self.slide_tool.forget_undo();
+            self.load_readback = None;
+            self.rag_stain = None;
+            self.reveal_jar = None;
+            self.dry_notice_until = None;
+            if self.plates.on_glass() {
+                self.paint.layers.active = gpu::ActiveLayer::Paint;
+            } else {
+                self.slide_tool.on = false;
+            }
+        }
+        self.move_tool.put_points(plate.bend_points);
+        if changes && result.is_ok() {
+            self.document.changed();
+        }
+        self.show_plates();
+        match (complete, result) {
+            (Some(complete), result) => {
+                if result.is_ok() && changes {
+                    self.agent_status = "Agent changed the glass plates.".into();
+                }
+                let _ = complete.send(result);
+            }
+            (None, Err(message)) => self.workbench_status = message,
+            (None, Ok(_)) => self.workbench_status.clear(),
+        }
+        self.window.request_redraw();
+    }
+
+    pub(crate) fn run_plate_job(&mut self, job: PlateJob) {
+        self.plate_request = Some((job.request, Some(job.complete)));
+        self.window.request_redraw();
+    }
+
+    /// Brings the shown stack up to date outside of the frame.
+    fn show_plates(&mut self) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.refresh_plates(&mut encoder);
+        self.queue.submit([encoder.finish()]);
+    }
+
+    /// Shows new paint in the stack. Call after the paint was encoded.
+    pub(crate) fn refresh_plates(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        let is_new = (self.plates).refresh(&self.device, &self.queue, encoder, &mut self.paint);
+        if is_new || !self.plates.in_use() {
+            if let Some(id) = self.stack_texture.take() {
+                self.renderer.free_texture(&id);
+            }
+        }
+        if is_new {
+            let view = self.plates.shown(&mut self.paint).display_view();
+            self.stack_texture = Some(self.renderer.register_native_texture(
+                &self.device,
+                &view,
+                wgpu::FilterMode::Linear,
+            ));
+            self.window.request_redraw();
+        }
+    }
+
+    /// Why a recorded event can't go on the plate on the easel.
+    pub(crate) fn check_plate_events(
+        &self,
+        events: &[recording::RecordedEvent],
+    ) -> Result<(), String> {
+        events
+            .iter()
+            .try_for_each(|event| self.plates.check_event(event))
+    }
+
+    pub(crate) fn plates_ui(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        let active = self.plates.infos().find(|plate| plate.active);
+        let title = match active {
+            Some(plate) if self.plates.in_use() => format!("Glass plates · {}", plate.name),
+            _ => "Glass plates".into(),
+        };
+        egui::CollapsingHeader::new(title)
+            .id_salt("glass_plates")
+            .show(ui, |ui| {
+                let idle = self.plate_request.is_none() && self.stroke.is_none();
+                ui.add_enabled_ui(idle, |ui| self.plate_list(ui));
+            });
+    }
+
+    fn plate_list(&mut self, ui: &mut egui::Ui) {
+        if !self.plates.in_use() {
+            ui.weak("Paint on clear sheets that lie over your painting and slide on their own.");
+        }
+        let mut request = None;
+        let change = |plate: &str, change| PlateRequest::Change {
+            plate: plate.into(),
+            change,
+        };
+        let ids: Vec<String> = self.plates.infos().map(|plate| plate.id.into()).collect();
+        let mut renaming = self.slide_tool.renaming.take();
+        for (index, plate) in self.plates.infos().enumerate().rev() {
+            ui.horizontal(|ui| {
+                let eye = if plate.visible { "👁" } else { "—" };
+                if ui
+                    .small_button(eye)
+                    .on_hover_text("Show or hide this plate")
+                    .clicked()
+                {
+                    let visible = Some(!plate.visible);
+                    request = Some(change(
+                        plate.id,
+                        PlateChange {
+                            visible,
+                            ..Default::default()
+                        },
+                    ));
+                }
+                let glass = plate.id != BOARD;
+                match &mut renaming {
+                    Some((id, name)) if id == plate.id => {
+                        let edit = ui.add(egui::TextEdit::singleline(name).desired_width(90.));
+                        edit.request_focus();
+                        let done = ui.input(|input| input.key_pressed(egui::Key::Enter));
+                        if done || edit.clicked_elsewhere() {
+                            let name = Some(name.clone());
+                            request = Some(change(
+                                plate.id,
+                                PlateChange {
+                                    name,
+                                    ..Default::default()
+                                },
+                            ));
+                            renaming = None;
+                        }
+                    }
+                    _ => {
+                        let label = ui
+                            .selectable_label(plate.active, plate.name)
+                            .on_hover_text("Click to paint on this plate. Double-click to rename.");
+                        if label.double_clicked() {
+                            renaming = Some((plate.id.into(), plate.name.into()));
+                        } else if label.clicked() && !plate.active {
+                            request = Some(PlateRequest::Select {
+                                plate: plate.id.into(),
+                            });
+                        }
+                    }
+                }
+                if !glass {
+                    return;
+                }
+                let end = egui::Layout::right_to_left(egui::Align::Center);
+                ui.with_layout(end, |ui| {
+                    if ui
+                        .small_button("🗑")
+                        .on_hover_text("Delete this plate")
+                        .clicked()
+                    {
+                        request = Some(PlateRequest::Delete {
+                            plate: plate.id.into(),
+                        });
+                    }
+                    for (icon, help, above) in [
+                        ("⬇", "Move back", index.checked_sub(2)),
+                        ("⬆", "Move to the front", Some(index + 1)),
+                    ] {
+                        let above = above.and_then(|above| ids.get(above));
+                        if ui
+                            .add_enabled(above.is_some(), egui::Button::new(icon).small())
+                            .on_hover_text(help)
+                            .clicked()
+                        {
+                            request = Some(change(
+                                plate.id,
+                                PlateChange {
+                                    above: above.cloned(),
+                                    ..Default::default()
+                                },
+                            ));
+                        }
+                    }
+                });
+            });
+        }
+        self.slide_tool.renaming = renaming;
+
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Add plate")
+                .on_hover_text(
+                    "Lay clear glass over the active plate. It starts with clean brushes and a \
+                     copy of your palette.",
+                )
+                .clicked()
+            {
+                request = Some(PlateRequest::Add {
+                    name: None,
+                    above: None,
+                });
+            }
+            if self.plates.can_restore()
+                && ui
+                    .button("Bring back")
+                    .on_hover_text("Bring back the plate you deleted last")
+                    .clicked()
+            {
+                request = Some(PlateRequest::Restore);
+            }
+        });
+        if self.plates.on_glass() {
+            let before = self.plates.offset();
+            let mut offset = before;
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(self.slide_tool.on, "Slide plate")
+                    .on_hover_text("Drag on the canvas to slide the active plate")
+                    .clicked()
+                {
+                    self.set_slide_tool(!self.slide_tool.on);
+                }
+                for (value, name) in offset.iter_mut().zip(["x ", "y "]) {
+                    ui.add(egui::DragValue::new(value).prefix(name));
+                }
+                if before != [0, 0] && ui.small_button("Put back").clicked() {
+                    offset = [0, 0];
+                }
+            });
+            if offset != before {
+                self.plates.slide(offset);
+                self.plate_slid_from(before);
+            }
+        }
+        if let Some(request) = request {
+            self.end_stroke();
+            self.plate_request = Some((request, None));
+            self.window.request_redraw();
+        }
+    }
+
+    /// Where the plate on the easel lies on the canvas.
+    pub(crate) fn plate_shift(&self) -> Vec2 {
+        let [x, y] = self.plates.offset();
+        Vec2::new(x as f32, y as f32)
+    }
+}

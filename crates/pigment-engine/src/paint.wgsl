@@ -689,7 +689,8 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             canvas[at] = paint;
             if (pixel.y < ch() && pixel.x < cw()) {
                 let cat = cindex(pixel);
-                ink_canvas[cat] = vec2<f32>(0.0);
+                // The shown stack of glass plates shares its ink with the painting.
+                if (dab.mode.z == 0u) { ink_canvas[cat] = vec2<f32>(0.0); }
                 dry_canvas[cat] = zero();
                 dry_substrate[cat] = DrySubstrate(
                     vec4<u32>(0xFFFFFFFFu),

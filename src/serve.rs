@@ -1,8 +1,8 @@
 use crate::gpu::{self, CanvasDims, Command, ExportKind, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
     compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
-    render_modes_on_gpu, save_live_project, BrushKind, LightingConfig, RecordedEvent, Recording,
-    ServiceAction, StrokeEdit, SurfaceKind,
+    render_modes_on_gpu, save_live_project, save_with_plates, BrushKind, LightingConfig,
+    RecordedEvent, Recording, ServiceAction, StrokeEdit, SurfaceKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod agent_events;
+mod plate_requests;
 mod portrait;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 
+use crate::plates::{PlateChange, PlateRequest, Plates};
 use stroke_changes::{StrokeChange, StrokeUndo, Target};
 use stroke_report::StrokeMark;
 
@@ -46,6 +48,7 @@ struct Checkpoint {
     event_index: usize,
     tile_state: bool,
     compressed: Vec<u8>,
+    coats: Option<gpu::Coats>,
 }
 
 struct BatchReceipt {
@@ -143,6 +146,45 @@ pub enum ServeRequest {
         #[serde(default)]
         expected_revision: Option<u64>,
     },
+    /// Lists the glass plates.
+    Plates,
+    /// Lays a new glass plate over the active one, or over `above`, and paints on it.
+    AddPlate {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        above: Option<String>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    SelectPlate {
+        plate: String,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    ChangePlate {
+        plate: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        visible: Option<bool>,
+        #[serde(default)]
+        offset: Option<[i32; 2]>,
+        #[serde(default)]
+        above: Option<String>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    DeletePlate {
+        plate: String,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    /// Brings back the plate deleted last.
+    RestorePlate {
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
     ReadStrokes {
         #[serde(default)]
         id: Option<String>,
@@ -231,6 +273,46 @@ pub enum ServeRequest {
     },
 }
 
+impl ServeRequest {
+    /// The plate operation this is, with the revision it expects. Gives back any other request.
+    pub(crate) fn into_plate_request(self) -> Result<(PlateRequest, Option<u64>), Self> {
+        Ok(match self {
+            Self::Plates => (PlateRequest::List, None),
+            Self::AddPlate {
+                name,
+                above,
+                expected_revision,
+            } => (PlateRequest::Add { name, above }, expected_revision),
+            Self::SelectPlate {
+                plate,
+                expected_revision,
+            } => (PlateRequest::Select { plate }, expected_revision),
+            Self::ChangePlate {
+                plate,
+                name,
+                visible,
+                offset,
+                above,
+                expected_revision,
+            } => {
+                let change = PlateChange {
+                    name,
+                    visible,
+                    offset,
+                    above,
+                };
+                (PlateRequest::Change { plate, change }, expected_revision)
+            }
+            Self::DeletePlate {
+                plate,
+                expected_revision,
+            } => (PlateRequest::Delete { plate }, expected_revision),
+            Self::RestorePlate { expected_revision } => (PlateRequest::Restore, expected_revision),
+            other => return Err(other),
+        })
+    }
+}
+
 fn default_radius() -> f32 {
     8.0
 }
@@ -276,6 +358,7 @@ pub struct ServeSession {
     batch_receipts: HashMap<String, BatchReceipt>,
     batch_undo: VecDeque<BatchUndo>,
     stroke_undo: VecDeque<StrokeUndo>,
+    plates: Plates<plate_requests::Progress>,
 }
 
 impl ServeSession {
@@ -301,6 +384,7 @@ impl ServeSession {
             batch_receipts: HashMap::new(),
             batch_undo: VecDeque::new(),
             stroke_undo: VecDeque::new(),
+            plates: Plates::default(),
         };
         session.reset_gpu_to_start()?;
         Ok(session)
@@ -373,6 +457,7 @@ impl ServeSession {
             event_index,
             tile_state: self.tile_state,
             compressed,
+            coats: self.paint.coats().cloned(),
         });
         Ok(())
     }
@@ -390,7 +475,11 @@ impl ServeSession {
                 self.paint.dims.project_bytes() as usize,
             )?;
             self.checkpoints.truncate(pos + 1);
-            self.submit_commands(&[Command::LoadProject(Arc::new(raw))]);
+            let coats = self.checkpoints[pos].coats.clone();
+            self.submit_commands(&[
+                Command::LoadProject(Arc::new(raw)),
+                Command::SetCoats(coats),
+            ]);
             self.tile_state = tile;
             self.paint.tile = tile;
             self.applied_len = ckpt_idx;
@@ -619,16 +708,19 @@ impl ServeSession {
     }
 
     fn capture(
-        &self,
+        &mut self,
         out: &Path,
         surface: CaptureSurface,
         region: Option<CaptureRegion>,
         max_edge: Option<u32>,
     ) -> Result<serde_json::Value, String> {
         let bounds = capture_bounds(self.paint.dims, out, surface, region, max_edge)?;
-        let pixels = self
-            .paint
-            .readback_display_region(&self.device, &self.queue, bounds)?;
+        let (device, queue) = (self.device.clone(), self.queue.clone());
+        let source = match surface {
+            CaptureSurface::Canvas => self.shown(),
+            CaptureSurface::Palette => &mut self.paint,
+        };
+        let pixels = source.readback_display_region(&device, &queue, bounds)?;
         write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels)
     }
 
@@ -651,14 +743,12 @@ impl ServeSession {
         let surface = CaptureSurface::Canvas;
         let bounds = capture_bounds(canvas, Path::new("view.png"), surface, region, max_edge)?;
         let mut views = Vec::with_capacity(angles.len());
+        let (device, queue, revision) = (self.device.clone(), self.queue.clone(), self.revision);
+        let shown = self.shown();
         for (index, &[yaw, pitch]) in angles.iter().enumerate() {
             let tilt = egui::vec2(yaw, pitch);
-            let lit =
-                self.paint
-                    .readback_tilt_view(&self.device, &self.queue, bounds, tilt, false)?;
-            let reflection =
-                self.paint
-                    .readback_tilt_view(&self.device, &self.queue, bounds, tilt, true)?;
+            let lit = shown.readback_tilt_view(&device, &queue, bounds, tilt, false)?;
+            let reflection = shown.readback_tilt_view(&device, &queue, bounds, tilt, true)?;
             let (sum, peak) =
                 reflection
                     .chunks_exact(4)
@@ -687,7 +777,7 @@ impl ServeSession {
                 "peak_reflection_srgb_luma": peak,
             }));
         }
-        Ok(serde_json::json!({ "revision": self.revision, "bounds": bounds, "views": views }))
+        Ok(serde_json::json!({ "revision": revision, "bounds": bounds, "views": views }))
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
@@ -706,12 +796,24 @@ impl ServeSession {
             }
             _ => {}
         }
+        let events = match &req {
+            ServeRequest::Apply { events } | ServeRequest::ApplyBatch { events, .. } => &events[..],
+            _ => &[],
+        };
+        for event in events {
+            self.plates.check_event(event)?;
+        }
+        let req = match req.into_plate_request() {
+            Ok((request, expected_revision)) => return self.run_plates(request, expected_revision),
+            Err(req) => req,
+        };
 
         if matches!(
             req,
             ServeRequest::LoadRecording { .. } | ServeRequest::SetCanvasSize { .. }
         ) {
             self.start_undo_boundary();
+            self.drop_plates();
         }
         match req {
             ServeRequest::WorkflowStart { workflow, out } => {
@@ -867,19 +969,13 @@ impl ServeSession {
                 let y0 = y.min(self.paint.dims.height - 1);
                 let x1 = (x0 + w.max(1)).min(self.paint.dims.width);
                 let y1 = (y0 + h.max(1)).min(self.paint.dims.height);
-                let color_bytes =
-                    self.paint
-                        .readback_rgba_bytes(&self.device, &self.queue, ExportKind::Color)?;
-                let transp_bytes = self.paint.readback_rgba_bytes(
-                    &self.device,
-                    &self.queue,
-                    ExportKind::Transparent,
-                )?;
-                let height_bytes = self.paint.readback_rgba_bytes(
-                    &self.device,
-                    &self.queue,
-                    ExportKind::Height,
-                )?;
+                let (device, queue) = (self.device.clone(), self.queue.clone());
+                let shown = self.shown();
+                let color_bytes = shown.readback_rgba_bytes(&device, &queue, ExportKind::Color)?;
+                let transp_bytes =
+                    shown.readback_rgba_bytes(&device, &queue, ExportKind::Transparent)?;
+                let height_bytes =
+                    shown.readback_rgba_bytes(&device, &queue, ExportKind::Height)?;
                 let mut count = 0u64;
                 let mut sum_rgb = [0u64; 3];
                 let mut covered = 0u64;
@@ -1040,24 +1136,26 @@ impl ServeSession {
                             &modes,
                         )?;
                     } else {
-                        save_live_project(
+                        save_with_plates(
                             &self.device,
                             &self.queue,
                             &self.paint,
                             &self.recording,
+                            &self.plates,
                             &out_path,
                         )?;
                     }
                     files.push(serde_json::json!({ "mode": "project", "out": out }));
                 } else {
+                    let (device, queue) = (self.device.clone(), self.queue.clone());
+                    let shown = self.shown();
                     for (mode_name, kind) in modes {
                         let target = format_mode_out_path(&out_path, &mode_name, multi);
                         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty())
                         {
                             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                         }
-                        self.paint
-                            .export_png(&self.device, &self.queue, kind, &target)?;
+                        shown.export_png(&device, &queue, kind, &target)?;
                         files.push(serde_json::json!({ "mode": mode_name, "out": target.display().to_string() }));
                     }
                 }
@@ -1076,10 +1174,11 @@ impl ServeSession {
                     alpha,
                     smooth_height,
                 };
+                let (device, queue) = (self.device.clone(), self.queue.clone());
                 crate::texture_set::export_texture_set(
-                    &self.device,
-                    &self.queue,
-                    &mut self.paint,
+                    &device,
+                    &queue,
+                    self.shown(),
                     std::path::Path::new(&out_dir),
                     &options,
                 )
@@ -1107,6 +1206,12 @@ impl ServeSession {
                 self.reset_gpu_to_start()?;
                 Ok(serde_json::json!({ "width": dims.width, "height": dims.height }))
             }
+            ServeRequest::Plates
+            | ServeRequest::AddPlate { .. }
+            | ServeRequest::SelectPlate { .. }
+            | ServeRequest::ChangePlate { .. }
+            | ServeRequest::DeletePlate { .. }
+            | ServeRequest::RestorePlate { .. } => unreachable!("handled above"),
         }
     }
 }

@@ -229,6 +229,20 @@ fn workflows_command(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn glass_plates() -> Value {
+    json!({
+        "add": "add_plate lays clear glass over the active plate and makes it active. All painting and stroke operations work on the active plate. select_plate changes it.",
+        "change": "change_plate sets name, visible, offset in whole pixels from where the plate was painted, or above (the id of the plate to lie on). The board stays at the back.",
+        "undo": "delete_plate can be taken back with restore_plate until the next deletion.",
+        "behavior": "Each plate has its own palette, brushes, recording and undo. Wet paint never mixes between plates, and thin paint tints what lies behind it. capture and render show all visible plates.",
+        "example_requests": [
+            {"op": "add_plate", "name": "Fish"},
+            {"op": "change_plate", "plate": "plate-1", "offset": [40, -6]},
+            {"op": "select_plate", "plate": "board"}
+        ]
+    })
+}
+
 fn workflow_index() -> Value {
     json!({
         "format": "pigment-studio-workflow-index-v1",
@@ -254,6 +268,136 @@ fn render_example(output: &Path) -> Result<Value, String> {
         8,
     )?;
     Ok(json!({"ok": true, "recording": recording, "preview": preview}))
+}
+
+/// What an agent attached to an open workbench can ask for.
+const LIVE_OPERATIONS: &[&str] = &[
+    "ping",
+    "apply_batch",
+    "capture",
+    "read_strokes",
+    "strokes_at",
+    "change_strokes",
+    "undo_strokes",
+    "plates",
+    "add_plate",
+    "select_plate",
+    "change_plate",
+    "delete_plate",
+    "restore_plate",
+];
+
+/// What `--serve` can do.
+const SERVE_OPERATIONS: &[&str] = &[
+    "ping",
+    "load_recording",
+    "save_recording",
+    "apply",
+    "apply_batch",
+    "undo_batch",
+    "move_stroke",
+    "edit_stroke",
+    "delete_stroke",
+    "reorder_stroke",
+    "strokes_at",
+    "read_strokes",
+    "change_strokes",
+    "undo_strokes",
+    "plates",
+    "add_plate",
+    "select_plate",
+    "change_plate",
+    "delete_plate",
+    "restore_plate",
+    "inspect_pixel",
+    "inspect_region",
+    "inspect_palette",
+    "inspect_custom_jars",
+    "capture",
+    "brush_state",
+    "render",
+    "tilt_sweep",
+    "texture_set",
+    "set_canvas_size",
+    "set_lighting",
+    "workflow_start",
+    "workflow_resume",
+    "workflow_status",
+    "workflow_frame",
+    "workflow_checkpoint",
+    "workflow_finish",
+];
+
+fn serve_capabilities(example: &Value) -> Value {
+    json!({
+        "arguments": ["--serve"],
+        "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
+        "operations": SERVE_OPERATIONS,
+        "strokes": {
+            "brush_model": "New apply and apply_batch strokes use the desktop brush contact model. The matching flag (round_pressure, bristle_sweep, filbert_sweep, fan_sweep, knife_sweep or mop_sweep) is set and saved in the recording. Send it as false for the original footprint. load_recording never adds flags.",
+            "report": "apply and apply_batch return strokes with id, bounds [x, y, width, height] and load_before_pct/load_after_pct, plus warnings for an empty brush, running out of paint or missing the surface.",
+            "brush_load": "Percentages of a full brush. One set_mix or dip adds 25. Repeat it with clean:false to load more.",
+            "validation": "Unknown fields are errors. An invalid apply or apply_batch paints nothing and keeps the revision."
+        },
+        "glass_plates": glass_plates(),
+        "stroke_changes": {
+            "find": "read_strokes lists groups, or describes strokes named by id, ids, group or indexes. strokes_at finds them by place.",
+            "change": "change_strokes applies up to 64 changes to finished strokes, or none, and repaints once. do is move, bend, path, edit or delete.",
+            "undo": "undo_strokes takes back the latest stroke change, up to 16 in a row, until apply, a resize or a load. Batches from before a stroke change can't be undone.",
+            "behavior": "Repaints the first changed stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
+            "example_requests": [
+                {"op": "read_strokes", "group": "tail"},
+                {"op": "change_strokes", "changes": [
+                    {"do": "move", "group": "tail", "rotate_deg": 12, "pivot": [400, 300]},
+                    {"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}
+                ]},
+                {"op": "undo_strokes"}
+            ]
+        },
+        "paint_batches": {
+            "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
+            "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",
+            "limits": "64 events, 2048 stroke samples, and 1023 paint commands per batch. Oil strokes only: use apply for charcoal, ink and splatter. Only the latest retained batch can be undone.",
+            "example_requests": [
+                {"op": "ping"},
+                {"op": "apply_batch", "id": "first-pass", "name": "First pass", "expected_revision": 0, "events": example["events"]},
+                {"op": "undo_batch", "id": "first-pass", "expected_revision": 1}
+            ]
+        },
+        "visual_feedback": {
+            "coordinates": "Surface-local pixels. The palette is 512 x 256.",
+            "capture": "Write an sRGB PNG. An omitted region selects the whole surface. max_edge optionally downsizes without upscaling.",
+            "example_requests": [
+                {"op": "capture", "out": "overview.png", "max_edge": 256},
+                {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}},
+                {"op": "capture", "surface": "palette", "out": "palette.png"},
+                {"op": "inspect_palette", "x": 100, "y": 80}
+            ]
+        },
+        "set_lighting": {
+            "example": {"op":"set_lighting","lighting":{"enabled":true,"impasto_depth":1.0,"canvas_weave":0.3,"specular_sheen":0.6,"light_angle_deg":135,"light_elevation_deg":45,"neural_gloss":true}},
+            "description": "Turn on studio light for captures and renders. Send lighting as null for the flat view. Paint and revision stay the same, and the recording keeps the setting."
+        },
+        "tilt_sweep": {
+            "example": {"op":"tilt_sweep","out_dir":"tilt-views","angles_deg":[[-45,0],[0,0],[45,0]],"max_edge":512},
+            "description": "Render the current canvas at 1–16 [yaw,pitch] angles within ±45 degrees. Returns lit and reflection-only PNGs and mean/peak reflection luma for each view."
+        },
+        "texture_set": {
+            "summary": "Write an engine-ready PBR texture set: 16-bit albedo, normal, height, specular and packed roughness files, a lit 8-bit preview and a manifest.",
+            "profiles": crate::texture_set::Profile::ALL.map(crate::texture_set::Profile::name),
+            "options": ["name", "alpha (paint-only albedo with coverage alpha)", "smooth_height"],
+            "lighting": "The recording's lighting block sets the preview look, impasto depth and neural gloss."
+        },
+        "example_requests": [
+            {"op": "set_canvas_size", "width": 512, "height": 256},
+            {"op": "apply", "events": example["events"]},
+            {"op": "brush_state", "brush": "round"},
+            {"op": "inspect_pixel", "x": 217, "y": 129},
+            {"op": "render", "out": "stroke.png", "mode": "color"},
+            {"op": "texture_set", "out_dir": "textures", "profile": "unreal", "name": "oil_panel"},
+            {"op": "save_recording", "path": "stroke.json"}
+        ]
+    })
 }
 
 fn capabilities() -> Value {
@@ -290,7 +434,7 @@ fn capabilities() -> Value {
         "live": {
             "attach": "Click Attach agent in the workbench and copy the live command.",
             "arguments": ["live", "--session", "<address/token>"],
-            "operations": ["ping", "apply_batch", "capture", "read_strokes", "strokes_at", "change_strokes", "undo_strokes"],
+            "operations": LIVE_OPERATIONS,
             "selected_stroke": "The person turns on Move stroke and clicks a stroke. Name it with \"selected\": true instead of an id in read_strokes and change_strokes.",
             "capture_examples": [
                 {"op": "capture", "out": "overview.png", "max_edge": 256},
@@ -348,82 +492,7 @@ fn capabilities() -> Value {
             "outputs": ["stroke.json", "stroke.png"],
             "recording": example
         },
-        "serve": {
-            "arguments": ["--serve"],
-            "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
-            "operations": [
-                "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
-                "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
-                "read_strokes", "change_strokes", "undo_strokes",
-                "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
-                "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size", "set_lighting",
-                "workflow_start", "workflow_resume", "workflow_status", "workflow_frame",
-                "workflow_checkpoint", "workflow_finish"
-            ],
-            "strokes": {
-                "brush_model": "New apply and apply_batch strokes use the desktop brush contact model. The matching flag (round_pressure, bristle_sweep, filbert_sweep, fan_sweep, knife_sweep or mop_sweep) is set and saved in the recording. Send it as false for the original footprint. load_recording never adds flags.",
-                "report": "apply and apply_batch return strokes with id, bounds [x, y, width, height] and load_before_pct/load_after_pct, plus warnings for an empty brush, running out of paint or missing the surface.",
-                "brush_load": "Percentages of a full brush. One set_mix or dip adds 25. Repeat it with clean:false to load more.",
-                "validation": "Unknown fields are errors. An invalid apply or apply_batch paints nothing and keeps the revision."
-            },
-            "stroke_changes": {
-                "find": "read_strokes lists groups, or describes strokes named by id, ids, group or indexes. strokes_at finds them by place.",
-                "change": "change_strokes applies up to 64 changes to finished strokes, or none, and repaints once. do is move, bend, path, edit or delete.",
-                "undo": "undo_strokes takes back the latest stroke change, up to 16 in a row, until apply, a resize or a load. Batches from before a stroke change can't be undone.",
-                "behavior": "Repaints the first changed stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
-                "example_requests": [
-                    {"op": "read_strokes", "group": "tail"},
-                    {"op": "change_strokes", "changes": [
-                        {"do": "move", "group": "tail", "rotate_deg": 12, "pivot": [400, 300]},
-                        {"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}
-                    ]},
-                    {"op": "undo_strokes"}
-                ]
-            },
-            "paint_batches": {
-                "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
-                "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",
-                "limits": "64 events, 2048 stroke samples, and 1023 paint commands per batch. Oil strokes only: use apply for charcoal, ink and splatter. Only the latest retained batch can be undone.",
-                "example_requests": [
-                    {"op": "ping"},
-                    {"op": "apply_batch", "id": "first-pass", "name": "First pass", "expected_revision": 0, "events": example["events"]},
-                    {"op": "undo_batch", "id": "first-pass", "expected_revision": 1}
-                ]
-            },
-            "visual_feedback": {
-                "coordinates": "Surface-local pixels. The palette is 512 x 256.",
-                "capture": "Write an sRGB PNG. An omitted region selects the whole surface. max_edge optionally downsizes without upscaling.",
-                "example_requests": [
-                    {"op": "capture", "out": "overview.png", "max_edge": 256},
-                    {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}},
-                    {"op": "capture", "surface": "palette", "out": "palette.png"},
-                    {"op": "inspect_palette", "x": 100, "y": 80}
-                ]
-            },
-            "set_lighting": {
-                "example": {"op":"set_lighting","lighting":{"enabled":true,"impasto_depth":1.0,"canvas_weave":0.3,"specular_sheen":0.6,"light_angle_deg":135,"light_elevation_deg":45,"neural_gloss":true}},
-                "description": "Turn on studio light for captures and renders. Send lighting as null for the flat view. Paint and revision stay the same, and the recording keeps the setting."
-            },
-            "tilt_sweep": {
-                "example": {"op":"tilt_sweep","out_dir":"tilt-views","angles_deg":[[-45,0],[0,0],[45,0]],"max_edge":512},
-                "description": "Render the current canvas at 1–16 [yaw,pitch] angles within ±45 degrees. Returns lit and reflection-only PNGs and mean/peak reflection luma for each view."
-            },
-            "texture_set": {
-                "summary": "Write an engine-ready PBR texture set: 16-bit albedo, normal, height, specular and packed roughness files, a lit 8-bit preview and a manifest.",
-                "profiles": crate::texture_set::Profile::ALL.map(crate::texture_set::Profile::name),
-                "options": ["name", "alpha (paint-only albedo with coverage alpha)", "smooth_height"],
-                "lighting": "The recording's lighting block sets the preview look, impasto depth and neural gloss."
-            },
-            "example_requests": [
-                {"op": "set_canvas_size", "width": 512, "height": 256},
-                {"op": "apply", "events": example["events"]},
-                {"op": "brush_state", "brush": "round"},
-                {"op": "inspect_pixel", "x": 217, "y": 129},
-                {"op": "render", "out": "stroke.png", "mode": "color"},
-                {"op": "texture_set", "out_dir": "textures", "profile": "unreal", "name": "oil_panel"},
-                {"op": "save_recording", "path": "stroke.json"}
-            ]
-        }
+        "serve": serve_capabilities(&example)
     })
 }
 

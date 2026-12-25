@@ -20,6 +20,7 @@ mod pen;
 mod pigment;
 mod pigment_sheen;
 mod plates;
+mod plates_panel;
 mod project;
 mod recent_paintings;
 mod recording;
@@ -88,7 +89,12 @@ enum PendingReadback {
     Html(PathBuf, html_viewer::View, [wgpu::Buffer; 4]),
     Gif(PathBuf, gif_export::Settings, Vec<wgpu::Buffer>),
     Palette(PathBuf, wgpu::Buffer, [bool; workbench::CUSTOM_JAR_COUNT]),
-    Project(PathBuf, project::ProjectMeta, wgpu::Buffer),
+    Project(
+        PathBuf,
+        project::ProjectMeta,
+        wgpu::Buffer,
+        Vec<wgpu::Buffer>,
+    ),
 }
 
 fn main() -> std::process::ExitCode {
@@ -777,6 +783,7 @@ impl ApplicationHandler for App {
             } => {
                 if state == ElementState::Released {
                     studio.drop_stroke(Source::Mouse);
+                    studio.drop_plate(Source::Mouse);
                     if let Some(position) = studio.cursor {
                         studio.wipe_gesture(Source::Mouse, position);
                     }
@@ -1119,6 +1126,11 @@ struct Studio {
     renderer: egui_wgpu::Renderer,
     egui_state: egui_winit::State,
     texture_id: egui::TextureId,
+    /// The canvas with all glass plates, if there are any.
+    stack_texture: Option<egui::TextureId>,
+    plates: plates::Plates<plates_panel::WindowPlate>,
+    slide_tool: plates_panel::SlideTool,
+    plate_request: Option<(plates::PlateRequest, Option<live_agent::PlateReply>)>,
     drawable: bool,
     canvas: Option<Rect>,
     viewport: Option<Rect>,
@@ -1338,6 +1350,10 @@ impl Studio {
             renderer,
             egui_state,
             texture_id,
+            stack_texture: None,
+            plates: Default::default(),
+            slide_tool: Default::default(),
+            plate_request: None,
             selected_dossier: None,
             sheen_menu: None,
             drawable: true,
@@ -1507,7 +1523,22 @@ impl Studio {
         }
     }
 
+    /// The point below the pointer that a brush would touch. On the canvas it counts from the
+    /// corner of the plate on the easel.
     fn to_surface(&self, surface: Surface, physical: Pos2) -> Option<Pos2> {
+        let point = self.point_on(surface, physical)?;
+        if surface == Surface::Palette || self.plates.offset() == [0, 0] {
+            return Some(point);
+        }
+        let point = point - self.plate_shift();
+        let size = egui::vec2(self.paint.dims.width as f32, self.paint.dims.height as f32);
+        let glass = Rect::from_min_size(Pos2::ZERO, size - egui::Vec2::splat(0.001));
+        let wrap = self.paint.tile && self.stroke.is_some();
+        (wrap || glass.contains(point)).then_some(point)
+    }
+
+    /// The point below the pointer, no matter how the plate on the easel slid.
+    fn point_on(&self, surface: Surface, physical: Pos2) -> Option<Pos2> {
         if self.pen.over_window(physical)
             || self.overlay.is_some_and(|rect| rect.contains(physical))
         {
@@ -1566,6 +1597,10 @@ impl Studio {
         self.placement_result = None;
         self.paint.clear_undo_history();
         self.move_tool.reset();
+        self.plates = Default::default();
+        self.slide_tool = Default::default();
+        self.plate_request = None;
+        self.paint.drop_coats();
     }
 
     fn snapshot(&mut self) {
@@ -1573,6 +1608,7 @@ impl Studio {
     }
 
     fn snapshot_with_label(&mut self, label: Option<&'static str>) {
+        self.slide_tool.forget_undo();
         let limit = self.paint.dims.max_history();
         if self.undo_marks.len() == limit {
             self.undo_marks.remove(0);
@@ -1589,6 +1625,9 @@ impl Studio {
     }
 
     fn undo_label(&self) -> String {
+        if self.slide_tool.can_undo() {
+            return "Undo slide".into();
+        }
         match self.undo_marks.last().and_then(|mark| mark.label) {
             Some(label) => format!("Undo {label}"),
             None => format!("Undo ({})", self.gpu_undo_depth),
@@ -1599,6 +1638,9 @@ impl Studio {
         self.end_stroke();
         self.reset_pen();
         self.rag_gesture = None;
+        if self.undo_slide() || self.plate_request.is_some() {
+            return;
+        }
         if self.restoring_undo || self.gpu_undo_depth == 0 || !self.replay_queue.is_empty() {
             return;
         }
@@ -1650,6 +1692,7 @@ impl Studio {
 
     fn dip_from_jar(&mut self, service: BrushService) {
         self.end_stroke();
+        self.slide_tool.on = false;
         self.snapshot();
         let service = match (self.brush, self.flat_dip_lane, service) {
             (Brush::Flat, Some(lane), BrushService::DipMetal(m, _)) => {
@@ -1838,7 +1881,12 @@ impl Studio {
             || self.placement_pending
             || self.stroke.is_some()
             || self.rag_gesture.is_some()
+            || self.plate_request.is_some()
         {
+            return;
+        }
+        if self.slide_tool.on && self.point_on(Surface::Canvas, position).is_some() {
+            self.grab_plate(source, position);
             return;
         }
         if self.rag.is_some_and(|rect| rect.contains(position)) {
@@ -1858,9 +1906,11 @@ impl Studio {
             }
             (Surface::Palette, point)
         } else if let Some(point) = self.to_surface(Surface::Canvas, position) {
+            // Notes stay on the canvas when a plate slides.
+            let pinned = point + self.plate_shift();
             if self.active_note_at.is_some() {
                 if self.note_input_text.trim().is_empty() {
-                    self.active_note_at = Some(point);
+                    self.active_note_at = Some(pinned);
                 }
                 return;
             }
@@ -1869,13 +1919,18 @@ impl Studio {
                 return;
             }
             if self.note_tool {
-                self.active_note_at = Some(point);
+                self.active_note_at = Some(pinned);
                 self.selected_note = None;
                 self.note_input_text.clear();
                 return;
             }
             if self.workbench.sampling {
                 self.fill_jar_at(Surface::Canvas, point);
+                return;
+            }
+            if let Some(reason) = self.plate_refuses_tool() {
+                self.workbench_status = reason.into();
+                self.window.request_redraw();
                 return;
             }
             (Surface::Canvas, point)
@@ -1981,7 +2036,7 @@ impl Studio {
             "move source={source:?} point={position:?} pressure={pressure} existing={:?}",
             self.stroke.as_ref().map(|s| s.source)
         ));
-        if self.drag_stroke(source, position) {
+        if self.drag_plate(source, position) || self.drag_stroke(source, position) {
             return;
         }
         if pressure <= 0.0 {
@@ -2276,6 +2331,7 @@ impl Studio {
 
     fn end_pen_stroke(&mut self) {
         self.drop_stroke(Source::Pen);
+        self.drop_plate(Source::Pen);
         if self
             .rag_gesture
             .is_some_and(|(source, _)| source == Source::Pen)
@@ -2360,6 +2416,10 @@ impl Studio {
 
     fn import_underlayer_dialog(&mut self) {
         self.end_stroke();
+        if self.plates.on_glass() {
+            self.status = "An underlayer belongs to the board. Select the board first.".into();
+            return;
+        }
         if let Some(path) = rfd::FileDialog::new()
             .set_parent(&*self.window)
             .add_filter("PNG image", &["png"])
@@ -2572,7 +2632,7 @@ impl Studio {
 
     fn apply_loaded_project(
         &mut self,
-        meta: project::ProjectMeta,
+        mut meta: project::ProjectMeta,
         bytes: Arc<Vec<u8>>,
         current_project: Option<PathBuf>,
         status: String,
@@ -2608,6 +2668,10 @@ impl Studio {
         self.current_project = current_project;
         self.mark_document_clean();
         self.commands.push(Command::LoadProject(bytes));
+        if let Some(plates) = meta.plates.take() {
+            let coats = self.plates.open(&self.device, plates);
+            self.commands.push(Command::SetCoats(coats));
+        }
         self.status = status;
         audio::play(audio::Sound::BrassClick);
     }
@@ -2859,6 +2923,7 @@ impl Studio {
             layers: self.paint.layers.into(),
             tile: self.paint.tile,
             recording: self.recording.clone(),
+            plates: None,
         }
     }
 
@@ -2946,6 +3011,7 @@ impl Studio {
                         p.parent(),
                         self.paint.dims,
                     )?;
+                    self.check_plate_events(&rec.events)?;
                     Ok((rec, tile, cmds))
                 }) {
                 Ok((rec, tile, cmds)) => {
@@ -3108,6 +3174,7 @@ impl Studio {
             && self.replay_queue.is_empty()
             && !self.restoring_undo
             && !self.move_tool.is_busy()
+            && self.plate_request.is_none()
             && !self.placement_pending
             && self.exporting.is_none()
             && self.export_path.is_none()
@@ -3120,10 +3187,9 @@ impl Studio {
     }
 
     fn attach_agent(&mut self) {
-        let ids = self
-            .recording
-            .events
-            .iter()
+        let ids = std::iter::once(&self.recording)
+            .chain(self.plates.parked_recordings())
+            .flat_map(|recording| &recording.events)
             .filter_map(|event| match event {
                 RecordedEvent::Stroke { id, .. } => id.clone(),
                 _ => None,
@@ -3290,6 +3356,7 @@ impl Studio {
             || !self.replay_queue.is_empty()
             || self.restoring_undo
             || self.move_tool.is_busy()
+            || self.plate_request.is_some()
             || self.document_action.is_some()
             || self.confirm_document_action.is_some()
             || self.action_after_save.is_some()
@@ -3303,7 +3370,8 @@ impl Studio {
         {
             let [x, y, width, height] = capture.bounds;
             let mut encoder = self.device.create_command_encoder(&Default::default());
-            let buffer = self.paint.readback_region(
+            let shown = (self.plates).show_now(&self.device, &self.queue, &mut self.paint);
+            let buffer = shown.readback_region(
                 &self.device,
                 &mut encoder,
                 x,
@@ -3322,6 +3390,11 @@ impl Studio {
             self.run_stroke_job(job);
             return;
         }
+        let job = self.agent_attachment.as_ref();
+        if let Some(job) = job.and_then(|agent| agent.plates.try_recv().ok()) {
+            self.run_plate_job(job);
+            return;
+        }
         let Some(batch) = self
             .agent_attachment
             .as_ref()
@@ -3337,6 +3410,10 @@ impl Studio {
             let _ = batch.complete.send(Err(
                 "Studio has paused agent painting. Retry after Resume.".into(),
             ));
+            return;
+        }
+        if let Err(message) = self.check_plate_events(&batch.events) {
+            let _ = batch.complete.send(Err(message));
             return;
         }
         self.snapshot();
@@ -3419,7 +3496,8 @@ impl Studio {
                 return;
             }
             let typing = showing_dialog || ctx.wants_keyboard_input();
-            let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty() && self.gpu_undo_depth > 0;
+            let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty()
+                && (self.gpu_undo_depth > 0 || self.slide_tool.can_undo());
             let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
             let undo_shortcut = !typing
@@ -3519,7 +3597,7 @@ impl Studio {
                     Err(error) => self.status = format!("Input trace save failed: {error}"),
                 }
                 if let Some(cursor_pos) = self.cursor {
-                    if let Some(pt) = self.to_surface(Surface::Canvas, cursor_pos) {
+                    if let Some(pt) = self.point_on(Surface::Canvas, cursor_pos) {
                         self.queue_note(pt, "Quick F12 diagnostic dump".into());
                     }
                 }
@@ -3737,7 +3815,8 @@ impl Studio {
                         self.commands.push(Command::Clear(Surface::Palette));
                         ui.close_menu();
                     }
-                    if ui.button("Clear Sketch Layer").clicked() {
+                    let clear_sketch = egui::Button::new("Clear Sketch Layer");
+                    if ui.add_enabled(!self.plates.on_glass(), clear_sketch).clicked() {
                         self.end_stroke();
                         self.snapshot();
                         self.recording.events.push(RecordedEvent::ClearSketch);
@@ -3865,6 +3944,7 @@ impl Studio {
                             self.ink_selected = false;
                             self.splatter_selected = false;
                             self.brush = b;
+                            self.slide_tool.on = false;
                             ui.close_menu();
                         }
                     }
@@ -4180,17 +4260,18 @@ impl Studio {
                 );
                 let uv = gpu::atlas_uv_dims(self.paint.dims.canvas_bounds(), self.paint.dims);
                 let projection = CanvasProjection::tilted(canvas, self.paint.canvas_tilt);
+                let canvas_texture = self.stack_texture.unwrap_or(self.texture_id);
                 if let Some(projection) = projection {
                     paint_tilted_canvas(
                         &ui.painter().with_clip_rect(room),
-                        self.texture_id,
+                        canvas_texture,
                         uv,
                         projection,
                         true,
                     );
                 } else {
                     ui.painter().with_clip_rect(room).image(
-                        self.texture_id,
+                        canvas_texture,
                         canvas,
                         uv,
                         Color32::WHITE,
@@ -4217,7 +4298,7 @@ impl Studio {
                 });
                 if self.pan_drag.is_some() || self.pen_pan_last.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                } else if self.move_tool.on {
+                } else if self.move_tool.on || self.slide_tool.on {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -4307,8 +4388,8 @@ impl Studio {
                                         self.paint.dims.width as f32,
                                         self.paint.dims.height as f32,
                                     );
-                                    projection
-                                        .project((tip.to_vec2() + offset * canvas_radius) / dims)
+                                    let tip = tip.to_vec2() + self.plate_shift();
+                                    projection.project((tip + offset * canvas_radius) / dims)
                                 } else {
                                     hover + offset * r
                                 };
@@ -4549,6 +4630,7 @@ impl Studio {
     fn paint_controls_ui(&mut self, ui: &mut egui::Ui) {
         studio_style::section().show(ui, |ui| self.brush_controls_ui(ui));
         studio_style::section().show(ui, |ui| {
+            self.plates_ui(ui);
             self.layers_ui(ui);
             self.studio_settings_ui(ui);
         });
@@ -5082,7 +5164,12 @@ impl Studio {
                     self.end_stroke();
                     self.paint.layers.active = gpu::ActiveLayer::Sketch;
                 }
-                if ui.small_button("Clear").clicked() {
+                let on_board = !self.plates.on_glass();
+                if ui
+                    .add_enabled(on_board, egui::Button::new("Clear").small())
+                    .on_disabled_hover_text("Charcoal belongs to the board. Select it first.")
+                    .clicked()
+                {
                     self.end_stroke();
                     self.snapshot();
                     self.recording.events.push(RecordedEvent::ClearSketch);
@@ -5478,6 +5565,7 @@ impl Studio {
             self.ink_selected = false;
             self.splatter_selected = false;
             self.brush = brush;
+            self.slide_tool.on = false;
         }
     }
 
@@ -6393,6 +6481,7 @@ impl Studio {
             }
             Err(error) => return Err(format!("The GPU stopped presenting the canvas. Reopen the app and check your graphics driver. {error}")),
         };
+        self.run_plate_request();
         let had_paint_work =
             self.commands.iter().any(|c| matches!(c, Command::Dab(_))) || self.gravity.enabled;
         let acquired = Instant::now();
@@ -6439,7 +6528,7 @@ impl Studio {
                 self.status = match texture_set::export_texture_set(
                     &self.device,
                     &self.queue,
-                    &mut self.paint,
+                    (self.plates).show_now(&self.device, &self.queue, &mut self.paint),
                     &dir,
                     &options,
                 ) {
@@ -6466,9 +6555,14 @@ impl Studio {
             &mut encoder,
             &self.commands[..count],
         );
+        self.refresh_plates(&mut encoder);
         if self.show_gif_export {
-            self.gif_preview
-                .render(&mut self.paint, &self.queue, &mut encoder, self.gif_options);
+            self.gif_preview.render(
+                self.plates.shown(&mut self.paint),
+                &self.queue,
+                &mut encoder,
+                self.gif_options,
+            );
         }
         let load_readback = (count > 0
             && self.load_readback.is_none()
@@ -6499,14 +6593,17 @@ impl Studio {
         let export = if self.commands.is_empty() && self.replay_queue.is_empty() {
             self.export_path.take().map(|pending| match pending {
                 PendingExport::Image(path, kind) => {
-                    let buffer =
-                        self.paint
-                            .readback_kind(&self.device, &self.queue, &mut encoder, kind);
+                    let buffer = self.plates.shown(&mut self.paint).readback_kind(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        kind,
+                    );
                     PendingReadback::Image(path, buffer, kind.is_srgb())
                 }
                 PendingExport::Gif(path, options) => {
                     let settings = gif_export::Settings::new(&self.paint, options);
-                    let buffers = self.paint.readback_gif_frames(
+                    let buffers = self.plates.shown(&mut self.paint).readback_gif_frames(
                         &self.device,
                         &self.queue,
                         &mut encoder,
@@ -6516,9 +6613,11 @@ impl Studio {
                 }
                 PendingExport::Html(path) => {
                     let view = html_viewer::View::new(&path, &self.paint);
-                    let buffers =
-                        self.paint
-                            .readback_viewer_maps(&self.device, &self.queue, &mut encoder);
+                    let buffers = self.plates.shown(&mut self.paint).readback_viewer_maps(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                    );
                     PendingReadback::Html(path, view, buffers)
                 }
                 PendingExport::Palette(path) => {
@@ -6526,9 +6625,15 @@ impl Studio {
                     PendingReadback::Palette(path, buffer, self.workbench.session.jars)
                 }
                 PendingExport::Project(path) => {
-                    let meta = self.project_meta();
+                    let mut meta = self.project_meta();
                     let buffer = self.paint.readback_project(&self.device, &mut encoder);
-                    PendingReadback::Project(path, meta, buffer)
+                    let mut parts = Vec::new();
+                    if let Some(plates) = self.plates.save(&self.paint, &self.device, &mut encoder)
+                    {
+                        meta.plates = Some(plates.0);
+                        parts = plates.1;
+                    }
+                    PendingReadback::Project(path, meta, buffer, parts)
                 }
             })
         } else {
@@ -6621,8 +6726,8 @@ impl Studio {
                 PendingReadback::Palette(path, buffer, jars) => {
                     gpu::export_palette(buffer, jars, path)
                 }
-                PendingReadback::Project(path, meta, buffer) => {
-                    gpu::save_project(buffer, meta, path)
+                PendingReadback::Project(path, meta, buffer, parts) => {
+                    gpu::save_project(buffer, parts, meta, path)
                 }
             });
             self.window.request_redraw();

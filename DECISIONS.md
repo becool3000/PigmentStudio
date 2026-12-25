@@ -177,4 +177,8 @@ Rollback covers the moment of updating: the old process stays until the new one 
 
 Confirmed by the user. Animation and layered paintings use glass plates instead of one shared canvas. Wet paint mixes only on its own plate, and thin paint tints what lies behind it. There are no blend modes or opacity sliders.
 
-A plate keeps every coat as its own film of pigment. The composite lays the films over each other from the back and dries in between, so it uses the same Kubelka–Munk steps as painting in place. Storing one dried color per plate would be smaller, but it is only right over the ground it dried on. Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.
+A plate keeps every coat as its own film of pigment. The composite lays the films over each other from the back and dries in between, so it uses the same Kubelka–Munk steps as painting in place. Storing one dried color per plate would be smaller, but it is only right over the ground it dried on. The first plate is the board: the opaque canvas that every painting already has. It stays at the back, so its dried paint can stay baked and old paintings need no conversion. Ink and charcoal lie over all plates. Charcoal belongs to the board, and ink is refused while there is glass.
+
+Each plate has its own palette, brushes, recording and undo steps, and starts with a copy of the current palette and clean brushes. Repainting one plate then never depends on another, which frames will need. One plate at a time is on the easel, where the brushes work as before. A second canvas shows the stack and only repeats the part that changed. Paintings without glass don't use it.
+
+Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.

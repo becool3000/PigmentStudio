@@ -1028,8 +1028,27 @@ pub(crate) fn save_live_project(
     recording: &Recording,
     out_path: &Path,
 ) -> Result<(), String> {
+    save_with_plates(
+        device,
+        queue,
+        paint,
+        recording,
+        &crate::plates::Plates::<()>::default(),
+        out_path,
+    )
+}
+
+pub(crate) fn save_with_plates<E: crate::plates::PerPlate>(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    paint: &PaintGpu,
+    recording: &Recording,
+    plates: &crate::plates::Plates<E>,
+    out_path: &Path,
+) -> Result<(), String> {
     let mut encoder = device.create_command_encoder(&Default::default());
     let buffer = paint.readback_project(device, &mut encoder);
+    let (plates, parts) = plates.save(paint, device, &mut encoder).unzip();
     queue.submit([encoder.finish()]);
     let meta = crate::project::ProjectMeta {
         calibration_version: crate::project::CURRENT_CALIBRATION_VERSION,
@@ -1047,8 +1066,10 @@ pub(crate) fn save_live_project(
         layers: paint.layers.into(),
         tile: paint.tile,
         recording: recording.clone(),
+        plates,
     };
-    let rx = gpu::save_project(buffer, meta, out_path.to_path_buf());
+    let parts = parts.unwrap_or_default();
+    let rx = gpu::save_project(buffer, parts, meta, out_path.to_path_buf());
     let _ = device.poll(wgpu::Maintain::Wait);
     rx.recv().map_err(|e| e.to_string())??;
     Ok(())

@@ -53,7 +53,7 @@ impl ServeSession {
     pub(super) fn guard_portrait(&self, req: &ServeRequest) -> Result<(), String> {
         use ServeRequest::*;
         match req {
-            LoadRecording{..}|SetCanvasSize{..}|MoveStroke{..}|EditStroke{..}|DeleteStroke{..}|ReorderStroke{..}|ChangeStrokes{..}|UndoStrokes{..}|UndoBatch{..}=>Err("Portrait sessions preserve checkpoint history. Append corrective strokes or resume a saved checkpoint in a fresh session.".into()),
+            LoadRecording{..}|SetCanvasSize{..}|MoveStroke{..}|EditStroke{..}|DeleteStroke{..}|ReorderStroke{..}|ChangeStrokes{..}|UndoStrokes{..}|UndoBatch{..}|AddPlate{..}|SelectPlate{..}|ChangePlate{..}|DeletePlate{..}|RestorePlate{..}=>Err("Portrait sessions preserve checkpoint history. Append corrective strokes or resume a saved checkpoint in a fresh session.".into()),
             Apply{events}|ApplyBatch{events,..}=>{
                 if self.run()?.stages.len()==LAYERED.checkpoints.len(){return Err("All stages saved. Send workflow_finish.".into())}
                 if self.applied_len!=self.recording.events.len(){return Err("Resume from the last complete stage.".into())}
@@ -210,7 +210,8 @@ impl ServeSession {
         }
         self.portrait_frame()?;
         let r = self.run()?;
-        let temp = r.pending.as_ref().unwrap();
+        let temp = r.pending.clone().unwrap();
+        let target = folder(&r.root, i);
         let stage = Stage {
             id,
             notes,
@@ -232,7 +233,7 @@ impl ServeSession {
             &temp.join("painting.pigment"),
         )?;
         write_json(&temp.join("stage.json"), &stage)?;
-        fs::rename(temp, folder(&r.root, i)).map_err(|e| e.to_string())?;
+        fs::rename(&temp, target).map_err(|e| e.to_string())?;
         let r = self.portrait.as_mut().unwrap();
         r.stages.push(stage);
         r.pending = None;

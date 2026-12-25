@@ -146,6 +146,31 @@ If nothing is selected, ask them to turn on **Move stroke** on the right side of
 
 In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles one oil stroke at a time, on canvases up to 2048 × 2048, without ink or gravity.
 
+## Glass plates
+
+Plates are sheets of clear glass over your painting. Put the background on the board and everything that moves on plates above it. Then a fish can swim behind seaweed and neither has to be repainted.
+
+```json
+{"op":"add_plate","name":"Fish"}
+{"op":"plates"}
+{"op":"select_plate","plate":"board"}
+{"op":"change_plate","plate":"plate-1","offset":[40,-6]}
+{"op":"change_plate","plate":"plate-2","above":"plate-1","visible":true}
+{"op":"delete_plate","plate":"plate-2"}
+{"op":"restore_plate"}
+```
+
+- `add_plate` lays glass over the active plate and makes it active. Everything you paint, dry, clear, read or change goes to the active plate until `select_plate`. Every reply names the active plate and lists all of them from back to front.
+- A new plate starts with clean brushes and a copy of the palette. After that each plate has its own palette, brushes, recording and undo. Mix again after you add or select a plate.
+- Wet paint mixes only on its own plate, and changing a stroke repaints only its own plate. That also stops [carried paint](#carried-paint).
+- Thin paint tints what lies behind it, like a real glaze. A character that has to look solid needs a coat of titanium white below its colors: paint the white shape, `dry_canvas`, then paint over it.
+- `offset` places the plate, counted from where it was painted. It doesn't add up: send `[0, 0]` to bring it home. Strokes always use the plate's own coordinates. On a plate at `[40, -6]`, paint at x 100 to see it at x 140.
+- Paint past the edge of the glass is lost, so a slide can show where a shape was cut off. Leave a margin around things that slide.
+- `capture` and `render` show all visible plates. To check one plate, hide the others. `inspect_pixel` and `brush_state` look at the active plate.
+- The board stays at the back and can't slide. Paint a background that moves on a plate.
+- Charcoal and underlayers go on the board only, and ink doesn't work with plates yet. A plate loses the direction of metallic brush strokes. Canvases can have at most 2048 × 2048 pixels.
+- `render` to a `.pigment` file keeps the plates. `save_recording` saves only the active plate, and `load_recording` starts over without plates.
+
 ## Carried paint
 
 A brush that crosses wet paint picks some up and lays it down in its later strokes, until it is cleaned. So changing one stroke can change colors far away: move a red tail out of a blue brush's path, and the blue strokes painted later lose their red. This is real paint behavior. Decide where you want it.
@@ -162,7 +187,7 @@ A brush that crosses wet paint picks some up and lays it down in its later strok
 
 A little goes a long way: 2% cadmium red turns ultramarine strokes clearly darker and duller.
 
-**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the tail, load water color into the same brush with `"clean":false`, then paint the water strokes behind it. Bend those strokes with the tail in every pose. Make each pose with `change_strokes` on the same strokes, `render` or `capture` it, then `undo_strokes` and make the next one from the same start. Colors then stay steady, and small errors do not add up.
+**Moving parts.** Put them on their own [glass plate](#glass-plates). On a single canvas, to pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the tail, load water color into the same brush with `"clean":false`, then paint the water strokes behind it. Bend those strokes with the tail in every pose. Make each pose with `change_strokes` on the same strokes, `render` or `capture` it, then `undo_strokes` and make the next one from the same start. Colors then stay steady, and small errors do not add up.
 
 Check with two captures, before and after, and look away from the stroke you changed.
 
@@ -176,6 +201,7 @@ Check with two captures, before and after, and look away from the stroke you cha
 | Flat, weak image | Compare a thumbnail and widen the value range |
 | Looks computer-drawn | Vary strokes, lose some edges, leave some brushwork |
 | One mark is wrong | `strokes_at`, then `change_strokes`. See [Change finished strokes](#change-finished-strokes) |
+| The background shines through a character | Paint white below it on its plate and dry it. See [Glass plates](#glass-plates) |
 | A color shows up where nobody put it | A brush carried it there. See [Carried paint](#carried-paint) |
 
 ## Save

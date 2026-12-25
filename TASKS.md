@@ -507,7 +507,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 The user chose separate glass plates as the base for animation. Each step brings its agent operations and guide section with it. Animation comes before a release.
 
 - [x] Prove the plates: `src/plates.rs` stacks films of wet paint with the existing glaze optics. A test shows that two plates look exactly like the same paint laid in place. A 1024 × 576 film with 48 frames, a slid fish in 8 drawings, a held background and held seaweed stacked in about 10 ms per frame on an RX 5700 XT. One fish drawing took 0.11 s to paint and 5 MB to keep, because films hold only the painted part.
-- [ ] Plates in the workbench, projects and `--serve`: add, name, hide, reorder and slide. Show the plates around the active one while painting.
+- [x] Plates in the workbench, projects, `--serve` and attached agents: add, name, hide, reorder, slide, delete and bring back. The stack stays visible while painting on one plate. Each plate has its own palette, brushes, recording and undo. The agent guide has a section.
+- [ ] Give the Codex panel the plate operations, and allow ink with plates.
+- [ ] Before a merge, run all tests, measure the 120 Hz benchmark with plates in use, and try plates with a pen and at 150% scaling.
+- Validation of the plates: 25 targeted tests pass, including exact switching, sliding, saving, undo and stroke changes on glass. A 1024 × 576 scene with three plates gave exact pixels through `--serve` and from an attached agent. Hiding, renaming, reordering, sliding and painting on a slid plate were tried with a mouse in the window. The full suite has not run on this code. The 120 Hz benchmark without plates measured 1.95 ms and 1.76 ms p95, as before. A first run at 10.34 ms, while Chrome used 68% of the graphics card, was discarded.
 - [ ] Select several strokes on a plate, name them as a part, and move, turn or scale them.
 - [ ] Frames for each plate: add, copy, reorder, hold and play.
 - [ ] Onion skin.

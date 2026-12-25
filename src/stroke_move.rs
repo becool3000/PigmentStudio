@@ -7,7 +7,7 @@
 //! painting changes once, when the result is ready.
 
 use crate::{
-    gpu::{CanvasDims, Command, PaintGpu, Patch, MAX_COMMANDS},
+    gpu::{CanvasDims, Command, Desk, PaintGpu, Patch, MAX_COMMANDS},
     recording::{compile_events_dims, RecordedEvent, RecordedSample, Recording, SurfaceKind},
 };
 use egui::Pos2;
@@ -69,7 +69,7 @@ struct Job {
     /// Compare with the painting when this many commands are left.
     check_at: Option<usize>,
     comparison: Option<Comparison>,
-    moved: Moved,
+    changes: Vec<(usize, RecordedEvent)>,
 }
 
 /// The same rows of the painting and of its repainted copy, on their way from the GPU.
@@ -157,11 +157,12 @@ impl StrokeMover {
     }
 
     /// Starts to recalculate `recording` with `changes` in place of the events there.
-    /// Strokes without samples leave no paint.
+    /// Strokes without samples leave no paint. A glass plate starts with the palette `desk`.
     pub fn start(
         &mut self,
         paint: &PaintGpu,
         recording: &Recording,
+        desk: Option<Arc<Desk>>,
         changes: Vec<(usize, RecordedEvent)>,
     ) -> Result<(), String> {
         self.stop();
@@ -213,7 +214,10 @@ impl StrokeMover {
             None => {
                 scratch.clear_undo_history();
                 commands.push(Command::Initialize);
-                crate::recording::equip_cabinet(&mut commands);
+                match desk {
+                    Some(desk) => commands.push(Command::LoadDesk(desk)),
+                    None => crate::recording::equip_cabinet(&mut commands),
+                }
                 if let Some(path) = &recording.underlayer_path {
                     let words = crate::gpu::load_png_as_substrate_sized(path.as_ref(), dims)?;
                     commands.push(Command::ImportUnderlayer(words));
@@ -239,10 +243,7 @@ impl StrokeMover {
             check_at: check_after.map(|count| commands.len() - count),
             comparison: None,
             commands: commands.into(),
-            moved: Moved {
-                changes,
-                paste: Command::Paste(Arc::new(Patch::new(scratch))),
-            },
+            changes,
         });
         Ok(())
     }
@@ -303,7 +304,11 @@ impl StrokeMover {
         if !job.commands.is_empty() {
             return Ok(None);
         }
-        Ok(self.job.take().map(|job| job.moved))
+        let paste = Command::Paste(Arc::new(Patch::new(scratch)));
+        Ok(self.job.take().map(|job| Moved {
+            changes: job.changes,
+            paste,
+        }))
     }
 }
 

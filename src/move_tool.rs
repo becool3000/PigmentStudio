@@ -17,6 +17,9 @@ use egui::{Pos2, Rect, Vec2};
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::mpsc::SyncSender};
 
+/// Bending points by the number of their stroke.
+pub type BendPoints = HashMap<usize, Vec<f32>>;
+
 const AGENT_CHANGE_LABEL: &str = "agent change";
 
 /// Shorter drags, in screen pixels, only select the stroke.
@@ -34,7 +37,7 @@ pub struct MoveTool {
     adding: bool,
     /// The bending points of strokes that were bent or got more points, as distances
     /// along the path. Other strokes have evenly spaced ones.
-    points: HashMap<usize, Vec<f32>>,
+    points: BendPoints,
     /// The pointer is on a button that acts on the selected stroke.
     pointing_at_button: bool,
     /// The points that belong to the running recalculation.
@@ -88,6 +91,14 @@ impl MoveTool {
         };
     }
 
+    pub fn take_points(&mut self) -> BendPoints {
+        std::mem::take(&mut self.points)
+    }
+
+    pub fn put_points(&mut self, points: BendPoints) {
+        self.points = points;
+    }
+
     pub fn is_busy(&self) -> bool {
         self.mover.progress().is_some()
     }
@@ -131,6 +142,7 @@ impl Studio {
             ..Default::default()
         };
         if on {
+            self.slide_tool.on = false;
             self.note_tool = false;
             self.workbench.sampling = false;
             self.workbench_status = if self.agent_attachment.is_some() {
@@ -329,7 +341,8 @@ impl Studio {
     fn start_change(&mut self, changes: Vec<(usize, RecordedEvent)>) -> Result<(), String> {
         let tool = &mut self.move_tool;
         tool.known_events = self.recording.events.len();
-        tool.mover.start(&self.paint, &self.recording, changes)
+        tool.mover
+            .start(&self.paint, &self.recording, self.plates.start(), changes)
     }
 
     /// Tells the person, or the agent that asked, why a change failed.
@@ -385,7 +398,8 @@ impl Studio {
     }
 
     fn undo_agent_change(&mut self) -> Result<Value, String> {
-        if self.undo_marks.last().and_then(|mark| mark.label) != Some(AGENT_CHANGE_LABEL)
+        if self.slide_tool.can_undo()
+            || self.undo_marks.last().and_then(|mark| mark.label) != Some(AGENT_CHANGE_LABEL)
             || self.gpu_undo_depth == 0
         {
             return Err("The last change to this painting is not an agent's stroke change.".into());
@@ -496,7 +510,7 @@ impl Studio {
             .and_then(|point| stroke_at(&self.recording, point));
         let size = Vec2::new(self.paint.dims.width as f32, self.paint.dims.height as f32);
         let on_screen = |point: Pos2| {
-            let uv = point.to_vec2() / size;
+            let uv = (point.to_vec2() + self.plate_shift()) / size;
             match projection {
                 Some(projection) => projection.project(uv),
                 None => canvas.min + uv * canvas.size(),

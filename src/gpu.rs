@@ -648,10 +648,17 @@ pub enum Command {
     /// Copies the brush loads into entry `usize` of a [`PaintGpu::brush_load_log`].
     LogBrushLoads(std::sync::Arc<wgpu::Buffer>, usize),
     Paste(std::sync::Arc<Patch>),
-    /// Lays a film of wet paint on the canvas, moved by whole pixels. It replaces the wet
-    /// paint it covers, so dry the canvas first.
-    #[cfg_attr(not(test), allow(dead_code))]
-    LayFilm(std::sync::Arc<Film>, [i32; 2]),
+    /// Lays a film of wet paint on the canvas, moved by whole pixels and cut to a part of
+    /// the canvas. It replaces the wet paint it covers, so dry the canvas first.
+    LayFilm(std::sync::Arc<Film>, [i32; 2], [u32; 4]),
+    /// Covers a part of the canvas with the dried paint of another one.
+    LayGround(Ground, [u32; 4]),
+    /// Empties a part of the canvas, except for its ink.
+    ClearPart([u32; 4]),
+    DryPart([u32; 4]),
+    /// Brings another palette with its jars and brushes.
+    LoadDesk(std::sync::Arc<Desk>),
+    SetCoats(Option<Coats>),
 }
 
 /// The wet paint in a part of a canvas, without anything below it.
@@ -659,12 +666,97 @@ pub struct Film {
     paint: wgpu::Buffer,
     /// Left, top, width and height of the part.
     bounds: [u32; 4],
+    /// Pixels from one row to the next in `paint`.
+    stride: u32,
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 impl Film {
+    pub fn bounds(&self) -> [u32; 4] {
+        self.bounds
+    }
+
+    pub fn size(bounds: [u32; 4]) -> u64 {
+        u64::from(bounds[2]) * u64::from(bounds[3]) * PIGMENT_BYTES as u64
+    }
+
+    #[cfg(test)]
     pub fn bytes(&self) -> u64 {
         self.paint.size()
+    }
+
+    /// The parts of a kept film, for saving.
+    pub fn buffer(&self) -> &wgpu::Buffer {
+        &self.paint
+    }
+
+    pub fn open(device: &wgpu::Device, bounds: [u32; 4], paint: &[u8]) -> Self {
+        Self {
+            paint: kept_buffer(device, "Paint film", paint),
+            bounds,
+            stride: bounds[2],
+        }
+    }
+}
+
+/// The dried paint of a canvas and the color it shows.
+#[derive(Clone)]
+pub struct Ground {
+    pub dry_canvas: wgpu::Buffer,
+    pub dry_substrate: wgpu::Buffer,
+}
+
+/// A palette with its jars, and the paint in the brushes.
+pub struct Desk {
+    pub palette: wgpu::Buffer,
+    pub state: wgpu::Buffer,
+}
+
+/// What a glass plate has to remember to stay see-through: every dried coat as the film it
+/// was before it dried.
+#[derive(Clone, Default)]
+pub struct Coats {
+    pub dried: Vec<std::sync::Arc<Film>>,
+    /// The part of the canvas that the wet paint can cover.
+    pub painted: Option<[u32; 4]>,
+}
+
+/// The undo steps of one plate, set aside while another one is painted.
+#[derive(Default)]
+pub struct UndoHistory(std::collections::VecDeque<UndoStep>);
+
+/// Paint set aside in graphics memory.
+fn kept_buffer(device: &wgpu::Device, label: &str, contents: &[u8]) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents,
+        usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+    })
+}
+
+impl Ground {
+    pub fn open(device: &wgpu::Device, dry_canvas: &[u8], dry_substrate: &[u8]) -> Self {
+        Self {
+            dry_canvas: kept_buffer(device, "Dry paint", dry_canvas),
+            dry_substrate: kept_buffer(device, "Dry color", dry_substrate),
+        }
+    }
+}
+
+impl Desk {
+    pub fn palette_size(dims: CanvasDims) -> u64 {
+        dims.paint_bytes() - Self::start(dims)
+    }
+
+    /// Where the palette begins below the canvas.
+    fn start(dims: CanvasDims) -> u64 {
+        u64::from(dims.height) * u64::from(dims.atlas_width()) * PIGMENT_BYTES as u64
+    }
+
+    pub fn open(device: &wgpu::Device, palette: &[u8], state: &[u8]) -> Self {
+        Self {
+            palette: kept_buffer(device, "Palette", palette),
+            state: kept_buffer(device, "Brushes", state),
+        }
     }
 }
 
@@ -674,6 +766,7 @@ pub struct Patch {
     dry_canvas: wgpu::Buffer,
     dry_substrate: wgpu::Buffer,
     state: wgpu::Buffer,
+    coats: Option<Coats>,
 }
 
 impl Patch {
@@ -683,6 +776,7 @@ impl Patch {
             dry_canvas: source.dry_canvas.clone(),
             dry_substrate: source.dry_substrate.clone(),
             state: source.state.clone(),
+            coats: source.coats.clone(),
         }
     }
 }
@@ -694,6 +788,8 @@ impl Command {
             Self::Snapshot
             | Self::Initialize
             | Self::LoadProject(_)
+            | Self::LoadDesk(_)
+            | Self::SetCoats(_)
             | Self::LogBrushLoads(..)
             | Self::CheckTubes(_)
             | Self::SeedBenchmark
@@ -851,6 +947,7 @@ struct UndoBand {
 
 struct UndoStep {
     ink: Option<WetInk>,
+    coats: Option<Coats>,
     state: wgpu::Buffer,
     saved: [Vec<bool>; 5],
     bands: Vec<UndoBand>,
@@ -954,6 +1051,10 @@ pub struct PaintGpu {
     bind_layout: wgpu::BindGroupLayout,
     bands: wgpu::Buffer,
     ink: Option<WetInk>,
+    /// Set while the canvas is a glass plate.
+    coats: Option<Coats>,
+    /// The part of the canvas that changed since [`PaintGpu::take_touched`].
+    touched: Option<[u32; 4]>,
     ink_canvas: wgpu::Buffer,
     flow_ink: wgpu::ComputePipeline,
     flow_paint: wgpu::ComputePipeline,
@@ -1213,6 +1314,8 @@ impl PaintGpu {
             reference_layer,
             sketch_canvas,
             ink: None,
+            coats: None,
+            touched: None,
             ink_canvas,
             flow_ink: pipeline("flow_ink"),
             flow_paint: pipeline("flow_paint"),
@@ -1272,6 +1375,8 @@ impl PaintGpu {
             bind_layout: self.bind_layout.clone(),
             bands: self.bands.clone(),
             ink: None,
+            coats: self.coats.as_ref().map(|_| Coats::default()),
+            touched: None,
             ink_canvas: self.ink_canvas.clone(),
             flow_ink: self.flow_ink.clone(),
             flow_paint: self.flow_paint.clone(),
@@ -1388,17 +1493,36 @@ impl PaintGpu {
             usage: TextureUsage::STORAGE_BINDING | TextureUsage::COPY_SRC,
             view_formats: &[],
         });
-        let bindings = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        self.dims = dims;
+        self.canvas = canvas;
+        self.dry_canvas = dry_canvas;
+        self.dry_substrate = dry_substrate;
+        self.reference_layer = reference_layer;
+        self.sketch_canvas = sketch_canvas;
+        self.ink_canvas = ink_canvas;
+        self.state = state;
+        self.output = output;
+        self.bindings = self.bind(&ink_step, &paint_step);
+        self.display_atlas = None;
+        self.ink = None;
+        self.history.clear();
+        self.touched = None;
+        self.layers.has_reference = false;
+    }
+
+    /// Lets the shaders use the current canvas buffers.
+    fn bind(&self, ink_step: &wgpu::Buffer, paint_step: &wgpu::Buffer) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Paint resources"),
             layout: &self.bind_layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: canvas.as_entire_binding(),
+                    resource: self.canvas.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: state.as_entire_binding(),
+                    resource: self.state.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -1411,7 +1535,7 @@ impl PaintGpu {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(
-                        &output.create_view(&Default::default()),
+                        &self.output.create_view(&Default::default()),
                     ),
                 },
                 wgpu::BindGroupEntry {
@@ -1424,48 +1548,160 @@ impl PaintGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
-                    resource: ink_canvas.as_entire_binding(),
+                    resource: self.ink_canvas.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
-                    resource: dry_canvas.as_entire_binding(),
+                    resource: self.dry_canvas.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 8,
-                    resource: dry_substrate.as_entire_binding(),
+                    resource: self.dry_substrate.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 9,
-                    resource: reference_layer.as_entire_binding(),
+                    resource: self.reference_layer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 10,
-                    resource: sketch_canvas.as_entire_binding(),
+                    resource: self.sketch_canvas.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 11,
                     resource: paint_step.as_entire_binding(),
                 },
             ],
-        });
-        self.dims = dims;
-        self.canvas = canvas;
-        self.dry_canvas = dry_canvas;
-        self.dry_substrate = dry_substrate;
-        self.reference_layer = reference_layer;
-        self.sketch_canvas = sketch_canvas;
-        self.ink_canvas = ink_canvas;
-        self.state = state;
-        self.output = output;
-        self.bindings = bindings;
-        self.display_atlas = None;
-        self.ink = None;
-        self.history.clear();
-        self.layers.has_reference = false;
+        })
     }
 
     pub fn clear_undo_history(&mut self) {
         self.history.clear();
+    }
+
+    /// A second canvas that shows a stack of plates. It shares the layers that lie over
+    /// all of them: ink, sketch and reference.
+    pub fn stack_view(&self) -> Self {
+        let mut view = self.sibling();
+        view.coats = None;
+        view.ink_canvas = self.ink_canvas.clone();
+        view.sketch_canvas = self.sketch_canvas.clone();
+        view.reference_layer = self.reference_layer.clone();
+        let unused = |size| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Flow scratch"),
+                size,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            })
+        };
+        let ink_step = unused(self.dims.ink_bytes());
+        let paint_step = unused(self.dims.dry_bytes());
+        view.bindings = view.bind(&ink_step, &paint_step);
+        view
+    }
+
+    /// Shows paint under the same light and with the same layers as `other`.
+    pub fn look_like(&mut self, other: &Self) {
+        self.metal_preview = other.metal_preview;
+        self.mica_thickness_nm = other.mica_thickness_nm;
+        self.export_bits = other.export_bits;
+        self.lighting = other.lighting;
+        self.neural_gloss = other.neural_gloss;
+        self.reflection_only = other.reflection_only;
+        self.canvas_tilt = other.canvas_tilt;
+        self.layers = other.layers;
+        self.tile = other.tile;
+        self.smooth_height = other.smooth_height;
+        self.gl_normals = other.gl_normals;
+    }
+
+    /// The part of the canvas that changed since the last call.
+    pub fn take_touched(&mut self) -> Option<[u32; 4]> {
+        self.touched.take()
+    }
+
+    /// Makes the canvas an ordinary one again.
+    pub fn drop_coats(&mut self) {
+        self.coats = None;
+    }
+
+    pub fn coats(&self) -> Option<&Coats> {
+        self.coats.as_ref()
+    }
+
+    /// Takes the undo steps away until [`PaintGpu::put_history`].
+    pub fn take_history(&mut self) -> UndoHistory {
+        UndoHistory(std::mem::take(&mut self.history))
+    }
+
+    pub fn put_history(&mut self, history: UndoHistory) {
+        self.history = history.0;
+    }
+
+    /// The wet paint as it is and as it will be, without copying it.
+    pub fn live_film(&self) -> Film {
+        Film {
+            paint: self.canvas.clone(),
+            bounds: self.dims.canvas_bounds(),
+            stride: self.dims.atlas_width(),
+        }
+    }
+
+    /// The dried paint as it is and as it will be, without copying it.
+    pub fn live_ground(&self) -> Ground {
+        Ground {
+            dry_canvas: self.dry_canvas.clone(),
+            dry_substrate: self.dry_substrate.clone(),
+        }
+    }
+
+    fn copied(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Buffer,
+        start: u64,
+    ) -> wgpu::Buffer {
+        let copy = self.undo_buffer(source.size() - start);
+        encoder.copy_buffer_to_buffer(source, start, &copy, 0, copy.size());
+        copy
+    }
+
+    pub fn keep_ground(&self, encoder: &mut wgpu::CommandEncoder) -> Ground {
+        Ground {
+            dry_canvas: self.copied(encoder, &self.dry_canvas, 0),
+            dry_substrate: self.copied(encoder, &self.dry_substrate, 0),
+        }
+    }
+
+    /// Keeps the palette, jars and brushes. `clean` brushes hold no paint.
+    pub fn keep_desk(&self, encoder: &mut wgpu::CommandEncoder, clean: bool) -> Desk {
+        let palette = self.copied(encoder, &self.canvas, Desk::start(self.dims));
+        let state = if clean {
+            let mut state = vec![0; BRUSH_BYTES as usize];
+            state[STATE_DIMS_OFFSET..STATE_DIMS_OFFSET + 12].copy_from_slice(bytemuck::cast_slice(
+                &[self.dims.width, self.dims.height, self.dims.atlas_width()],
+            ));
+            kept_buffer(&self.device, "Clean brushes", &state)
+        } else {
+            self.copied(encoder, &self.state, 0)
+        };
+        Desk { palette, state }
+    }
+
+    /// Notes that wet paint may now cover `bounds`.
+    fn mark_painted(&mut self, bounds: [u32; 4]) {
+        let [x, y, width, height] = bounds;
+        let (right, bottom) = (
+            (x + width).min(self.dims.width),
+            (y + height).min(self.dims.height),
+        );
+        if x >= right || y >= bottom {
+            return;
+        }
+        if let Some(coats) = &mut self.coats {
+            let bounds = [x, y, right - x, bottom - y];
+            coats.painted = Some(coats.painted.map_or(bounds, |old| union(old, bounds)));
+        }
     }
 
     pub fn display_view(&mut self) -> wgpu::TextureView {
@@ -1542,6 +1778,7 @@ impl PaintGpu {
         encoder.copy_buffer_to_buffer(&self.state, 0, &state, 0, BRUSH_BYTES);
         self.history.push_back(UndoStep {
             ink: self.ink,
+            coats: self.coats.clone(),
             state,
             saved: Default::default(),
             bands: Vec::new(),
@@ -1678,10 +1915,10 @@ impl PaintGpu {
             encoder.copy_buffer_to_buffer(source, 0, target, 0, target.size());
         }
         encoder.copy_buffer_to_buffer(&patch.state, 0, &self.state, 0, BRUSH_BYTES);
+        self.coats = patch.coats.clone();
     }
 
     /// Keeps the wet paint on a part of the canvas for [`Command::LayFilm`].
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn film(&self, encoder: &mut wgpu::CommandEncoder, bounds: [u32; 4]) -> Film {
         let [left, top, width, height] = bounds;
         assert!(left + width <= self.dims.width && top + height <= self.dims.height);
@@ -1697,19 +1934,50 @@ impl PaintGpu {
             let from = from * PIGMENT_BYTES as u64;
             encoder.copy_buffer_to_buffer(&self.canvas, from, &paint, u64::from(y) * row, row);
         }
-        Film { paint, bounds }
+        Film {
+            paint,
+            bounds,
+            stride: width,
+        }
     }
 
-    fn lay(&mut self, encoder: &mut wgpu::CommandEncoder, film: &Film, offset: [i32; 2]) {
+    fn lay_ground(&self, encoder: &mut wgpu::CommandEncoder, ground: &Ground, part: [u32; 4]) {
+        let [left, top, width, height] = part;
+        for (from, to) in [
+            (&ground.dry_canvas, &self.dry_canvas),
+            (&ground.dry_substrate, &self.dry_substrate),
+        ] {
+            // Both hold 64 bytes for every pixel.
+            for y in top..top + height {
+                let start = u64::from(y) * u64::from(self.dims.width) + u64::from(left);
+                let start = start * PIGMENT_BYTES as u64;
+                encoder.copy_buffer_to_buffer(from, start, to, start, u64::from(width) * 64);
+            }
+        }
+    }
+
+    fn lay(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        film: &Film,
+        offset: [i32; 2],
+        part: [u32; 4],
+    ) {
         let [left, top, width, height] = film.bounds.map(i64::from);
         let [x, y] = [left + i64::from(offset[0]), top + i64::from(offset[1])];
-        // The part of the film that still lies over the canvas.
-        let columns = (-x).max(0)..width.min(i64::from(self.dims.width) - x);
-        let rows = (-y).max(0)..height.min(i64::from(self.dims.height) - y);
+        let [part_left, part_top, part_width, part_height] = part.map(i64::from);
+        let columns = (part_left - x).max(0)..width.min(part_left + part_width - x);
+        let rows = (part_top - y).max(0)..height.min(part_top + part_height - y);
         if columns.is_empty() || rows.is_empty() {
             return;
         }
         let first = (y + rows.start) as u32;
+        self.mark_painted([
+            (x + columns.start) as u32,
+            first,
+            (columns.end - columns.start) as u32,
+            (rows.end - rows.start) as u32,
+        ]);
         self.save_undo_rows(
             encoder,
             UndoLayer::Paint,
@@ -1721,7 +1989,7 @@ impl PaintGpu {
         for row in rows {
             encoder.copy_buffer_to_buffer(
                 &film.paint,
-                bytes(row * width + columns.start),
+                bytes(row * i64::from(film.stride) + columns.start),
                 &self.canvas,
                 bytes((y + row) * atlas_width + x + columns.start),
                 bytes(columns.end - columns.start),
@@ -1808,9 +2076,39 @@ impl PaintGpu {
                     ];
                     continue;
                 }
-                Command::LayFilm(ref film, offset) => {
-                    self.lay(encoder, film, offset);
-                    dirty[0] = Some(self.dims.canvas_bounds());
+                Command::LayFilm(ref film, offset, part) => {
+                    self.lay(encoder, film, offset, part);
+                    dirty[0] = Some(dirty[0].map_or(part, |old| union(old, part)));
+                    continue;
+                }
+                Command::LayGround(ref ground, part) => {
+                    self.lay_ground(encoder, ground, part);
+                    dirty[0] = Some(dirty[0].map_or(part, |old| union(old, part)));
+                    continue;
+                }
+                Command::ClearPart(part) => {
+                    let mut dab = Dab::operation(part, 4);
+                    dab.mode[2] = 1;
+                    dab
+                }
+                Command::DryPart(part) => Dab::operation(part, 14),
+                Command::LoadDesk(ref desk) => {
+                    let start = Desk::start(self.dims);
+                    let size = desk.palette.size();
+                    encoder.copy_buffer_to_buffer(&desk.palette, 0, &self.canvas, start, size);
+                    encoder.copy_buffer_to_buffer(&desk.state, 0, &self.state, 0, BRUSH_BYTES);
+                    preview_needed = true;
+                    dirty[1] = Some(self.dims.palette_bounds());
+                    dirty[2] = Some([
+                        544,
+                        self.dims.height,
+                        crate::workbench::CUSTOM_JAR_COUNT as u32 + 8,
+                        1,
+                    ]);
+                    continue;
+                }
+                Command::SetCoats(ref coats) => {
+                    self.coats = coats.clone();
                     continue;
                 }
                 Command::Initialize => {
@@ -1820,6 +2118,7 @@ impl PaintGpu {
                     self.save_undo_rows(encoder, UndoLayer::Substrate, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     self.ink = None;
+                    self.coats = self.coats.as_ref().map(|_| Coats::default());
                     encoder.clear_buffer(&self.canvas, 0, None);
                     encoder.clear_buffer(&self.dry_canvas, 0, None);
                     self.clear_substrate(encoder);
@@ -1834,6 +2133,7 @@ impl PaintGpu {
                     if surface == Surface::Canvas {
                         self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
                         self.ink = None;
+                        self.coats = self.coats.as_ref().map(|_| Coats::default());
                         encoder.clear_buffer(&self.ink_canvas, 0, None);
                     }
                     let bounds = match surface {
@@ -1844,6 +2144,10 @@ impl PaintGpu {
                 }
                 Command::DryCanvas => {
                     preview_needed = true;
+                    if let Some(part) = self.coats.as_mut().and_then(|coats| coats.painted.take()) {
+                        let film = std::sync::Arc::new(self.film(encoder, part));
+                        self.coats.as_mut().expect("checked above").dried.push(film);
+                    }
                     Dab::operation(self.dims.canvas_bounds(), 14)
                 }
                 Command::ImportReference(ref words) => {
@@ -1894,18 +2198,24 @@ impl PaintGpu {
                         contents: bytes,
                         usage: wgpu::BufferUsages::COPY_SRC,
                     });
+                    // Ink, sketch and reference lie over all plates, so a glass plate leaves
+                    // them alone.
+                    let on_glass = self.coats.is_some();
                     let mut off = 0u64;
-                    let mut copy = |dst: &wgpu::Buffer, size: u64| {
-                        encoder.copy_buffer_to_buffer(&staging, off, dst, 0, size);
+                    for (target, size, shared) in [
+                        (&self.canvas, paint_bytes, false),
+                        (&self.dry_canvas, dry_bytes, false),
+                        (&self.dry_substrate, sub_bytes, false),
+                        (&self.ink_canvas, ink_bytes, true),
+                        (&self.sketch_canvas, sketch_bytes, true),
+                        (&self.reference_layer, ref_bytes, true),
+                        (&self.state, BRUSH_BYTES, false),
+                    ] {
+                        if !(shared && on_glass) {
+                            encoder.copy_buffer_to_buffer(&staging, off, target, 0, size);
+                        }
                         off += size;
-                    };
-                    copy(&self.canvas, paint_bytes);
-                    copy(&self.dry_canvas, dry_bytes);
-                    copy(&self.dry_substrate, sub_bytes);
-                    copy(&self.ink_canvas, ink_bytes);
-                    copy(&self.sketch_canvas, sketch_bytes);
-                    copy(&self.reference_layer, ref_bytes);
-                    copy(&self.state, BRUSH_BYTES);
+                    }
                     self.stamp_state_dims(device, encoder);
                     preview_needed = true;
                     dirty = [
@@ -1967,6 +2277,7 @@ impl PaintGpu {
                     angle_deg,
                 } => {
                     let rad = angle_deg.to_radians();
+                    self.mark_painted(self.dims.canvas_bounds());
                     let mut dab = Dab::operation(self.dims.canvas_bounds(), 18);
                     dab.axis = [rad.cos(), rad.sin(), 0.0, 0.0];
                     dab.brush = [
@@ -1982,6 +2293,7 @@ impl PaintGpu {
                         continue;
                     };
                     self.ink = step.ink;
+                    self.coats = step.coats;
                     encoder.copy_buffer_to_buffer(&step.state, 0, &self.state, 0, BRUSH_BYTES);
                     let dims = self.dims;
                     for band in step.bands {
@@ -2036,6 +2348,13 @@ impl PaintGpu {
                         }
                     } else {
                         preview_needed = true;
+                    }
+                    if matches!(dab.mode[0], 0 | 18) && dab.bounds[1] < self.dims.height {
+                        self.mark_painted(if dab.mode[3] != 0 {
+                            self.dims.canvas_bounds()
+                        } else {
+                            dab.bounds
+                        });
                     }
                     dab
                 }
@@ -2242,6 +2561,12 @@ impl PaintGpu {
                 *bounds
             };
             *bounds = display_bounds;
+            if is_canvas {
+                self.touched = Some(
+                    self.touched
+                        .map_or(display_bounds, |old| union(old, display_bounds)),
+                );
+            }
             let mut dab = Dab::operation(display_bounds, 1);
             self.configure_display_dab(&mut dab, is_canvas, 0);
             let offset = self.upload(&mut upload, &dab);
@@ -3497,28 +3822,43 @@ pub fn export(buffer: wgpu::Buffer, path: PathBuf) -> Receiver<Result<PathBuf, S
     export_sized(buffer, CanvasDims::default(), path, true)
 }
 
+/// `plates` holds the parts that [`crate::plates::Plates::save`] returned.
 pub fn save_project(
     buffer: wgpu::Buffer,
+    plates: Vec<wgpu::Buffer>,
     meta: crate::project::ProjectMeta,
     path: PathBuf,
 ) -> Receiver<Result<PathBuf, String>> {
     let (done, result) = mpsc::channel();
-    let mapped_buffer = buffer.clone();
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, move |mapped| {
-            if let Err(error) = mapped {
-                let _ = done.send(Err(format!("Could not read project buffers: {error}")));
-                return;
-            }
-            std::thread::spawn(move || {
-                let bytes = mapped_buffer.slice(..).get_mapped_range();
-                let result = crate::project::write_project(&path, meta, &bytes).map(|()| path);
-                drop(bytes);
-                mapped_buffer.unmap();
-                let _ = done.send(result);
+    let buffers: Vec<_> = std::iter::once(buffer).chain(plates).collect();
+    let (mapped, waiting) = mpsc::channel();
+    for buffer in &buffers {
+        let mapped = mapped.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = mapped.send(result);
             });
+    }
+    drop(mapped);
+    std::thread::spawn(move || {
+        let ready = waiting
+            .iter()
+            .find_map(Result::err)
+            .map_or(Ok(()), |error| {
+                Err(format!("Could not read project buffers: {error}"))
+            });
+        let result = ready.and_then(|()| {
+            let bytes: Vec<_> = buffers
+                .iter()
+                .map(|buffer| buffer.slice(..).get_mapped_range())
+                .collect();
+            let bytes: Vec<&[u8]> = bytes.iter().map(|bytes| &bytes[..]).collect();
+            crate::project::write_project_with_plates(&path, meta, bytes[0], &bytes[1..])
+                .map(|()| path)
         });
+        let _ = done.send(result);
+    });
     result
 }
 

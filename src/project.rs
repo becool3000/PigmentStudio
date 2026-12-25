@@ -8,6 +8,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"PIGMENT4";
+/// A project with glass plates. Their paint follows the painting.
+const MAGIC_PLATES: &[u8; 8] = b"PIGMENT5";
 const LEGACY_PIGMENT3: &[u8; 8] = b"PIGMENT3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +107,8 @@ pub struct ProjectMeta {
     pub layers: LayersMeta,
     pub tile: bool,
     pub recording: Recording,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plates: Option<crate::plates::PlatesMeta>,
 }
 
 impl ProjectMeta {
@@ -135,7 +139,7 @@ where
     })
 }
 
-fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
+pub(crate) fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
     let start = gpu_bytes.len().saturating_sub(BRUSH_BYTES as usize);
     Brush::ALL.map(|brush| {
         let lanes = brush.load_lanes();
@@ -236,7 +240,18 @@ pub(crate) fn rle_decode_u32(encoded: &[u8], expected_bytes: usize) -> Result<Ve
     Ok(bytemuck::cast_slice(&words).to_vec())
 }
 
-pub fn write_project(path: &Path, mut meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<(), String> {
+#[cfg(test)]
+pub fn write_project(path: &Path, meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<(), String> {
+    write_project_with_plates(path, meta, gpu_bytes, &[])
+}
+
+/// `plates` holds the parts that [`crate::plates::Plates::save`] returned.
+pub fn write_project_with_plates(
+    path: &Path,
+    mut meta: ProjectMeta,
+    gpu_bytes: &[u8],
+    plates: &[&[u8]],
+) -> Result<(), String> {
     let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
     if gpu_bytes.len() as u64 != expected {
         return Err("Unexpected GPU buffer size for project save.".into());
@@ -253,15 +268,43 @@ pub fn write_project(path: &Path, mut meta: ProjectMeta, gpu_bytes: &[u8]) -> Re
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
     {
         let w = file.as_file_mut();
-        w.write_all(MAGIC).map_err(|e| e.to_string())?;
+        let magic = if meta.plates.is_some() {
+            MAGIC_PLATES
+        } else {
+            MAGIC
+        };
+        w.write_all(magic).map_err(|e| e.to_string())?;
         w.write_all(&meta_len.to_le_bytes())
             .map_err(|e| e.to_string())?;
         w.write_all(&meta_json).map_err(|e| e.to_string())?;
-        w.write_all(&compressed).map_err(|e| e.to_string())?;
+        if meta.plates.is_none() {
+            w.write_all(&compressed).map_err(|e| e.to_string())?;
+        } else {
+            write_section(w, &compressed)?;
+            for part in plates {
+                write_section(w, &rle_encode_u32(part))?;
+            }
+        }
         w.flush().map_err(|e| e.to_string())?;
     }
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn write_section(file: &mut impl Write, bytes: &[u8]) -> Result<(), String> {
+    file.write_all(&(bytes.len() as u64).to_le_bytes())
+        .and_then(|()| file.write_all(bytes))
+        .map_err(|e| e.to_string())
+}
+
+/// Takes the next section off the front of `bytes`.
+fn read_section<'a>(bytes: &mut &'a [u8]) -> Result<&'a [u8], String> {
+    let cut = || "Truncated .pigment file.".to_owned();
+    let (length, rest) = bytes.split_first_chunk::<8>().ok_or_else(cut)?;
+    let length = usize::try_from(u64::from_le_bytes(*length)).map_err(|_| cut())?;
+    let (section, rest) = rest.split_at_checked(length).ok_or_else(cut)?;
+    *bytes = rest;
+    Ok(section)
 }
 
 pub fn read_project(path: &Path) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>), String> {
@@ -309,9 +352,11 @@ fn upgrade_pigment3_to_pigment4(dims: CanvasDims, v3: &[u8]) -> Vec<u8> {
 }
 
 pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<Vec<u8>>), String> {
-    if bytes.len() < 12 || (&bytes[..8] != MAGIC && &bytes[..8] != LEGACY_PIGMENT3) {
+    if bytes.len() < 12
+        || ![MAGIC, MAGIC_PLATES, LEGACY_PIGMENT3].contains(&bytes[..8].try_into().unwrap())
+    {
         return Err(
-            "This build requires a PIGMENT3 or PIGMENT4 project; older project layouts are unsupported."
+            "This build requires a PIGMENT3, PIGMENT4 or PIGMENT5 project; other project layouts are unsupported."
                 .into(),
         );
     }
@@ -323,8 +368,19 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<V
     let mut meta: ProjectMeta =
         serde_json::from_slice(&bytes[12..12 + meta_len]).map_err(|e| e.to_string())?;
     meta.recording.upgrade_legacy_reservoirs();
-    let payload = &bytes[12 + meta_len..];
+    let mut payload = &bytes[12 + meta_len..];
     let dims = CanvasDims::new(meta.canvas_width, meta.canvas_height);
+    if &bytes[..8] == MAGIC_PLATES {
+        let mut sections = payload;
+        payload = read_section(&mut sections)?;
+        let plates = meta.plates.as_mut().ok_or("The plates are missing.")?;
+        for size in plates.part_sizes(dims)? {
+            let part = rle_decode_u32(read_section(&mut sections)?, size)?;
+            plates.parts.push(part);
+        }
+    } else {
+        meta.plates = None;
+    }
     let gpu_bytes = if is_v3 {
         let v3_paint = dims.atlas_width() as usize * dims.atlas_height() as usize * 48;
         let v3_dry = dims.width as usize * dims.height as usize * 48;

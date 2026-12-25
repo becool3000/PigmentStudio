@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use crate::{
     gpu::{self, CanvasDims, Command},
+    plates::PlateRequest,
     recording::RecordedEvent,
     serve::{
         batch_fingerprint, capture_bounds, prepare_batch,
@@ -58,6 +59,14 @@ pub struct StrokeJob {
     pub complete: SyncSender<Result<Value, String>>,
 }
 
+pub type PlateReply = SyncSender<Result<Value, String>>;
+
+/// Work on the glass plates.
+pub struct PlateJob {
+    pub request: PlateRequest,
+    pub complete: PlateReply,
+}
+
 pub struct Attachment {
     address: SocketAddrV4,
     token: String,
@@ -66,6 +75,7 @@ pub struct Attachment {
     pub batches: Receiver<PaintBatch>,
     pub captures: Receiver<CanvasCapture>,
     pub strokes: Receiver<StrokeJob>,
+    pub plates: Receiver<PlateJob>,
 }
 
 impl Attachment {
@@ -83,6 +93,7 @@ impl Attachment {
         let (send, batches) = mpsc::sync_channel(1);
         let (capture_send, captures) = mpsc::sync_channel(1);
         let (stroke_send, strokes) = mpsc::sync_channel(1);
+        let (plate_send, plates) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         let paused = Arc::new(AtomicBool::new(false));
@@ -124,6 +135,7 @@ impl Attachment {
                                     &send,
                                     &capture_send,
                                     &stroke_send,
+                                    &plate_send,
                                     &worker_paused,
                                 )
                             })();
@@ -149,6 +161,7 @@ impl Attachment {
             batches,
             captures,
             strokes,
+            plates,
         })
     }
 
@@ -223,14 +236,41 @@ impl LiveSession {
         Ok(reply)
     }
 
+    fn plates(
+        &mut self,
+        request: PlateRequest,
+        expected: Option<u64>,
+        send: &SyncSender<PlateJob>,
+        paused: &AtomicBool,
+    ) -> Result<Value, String> {
+        let writes = !matches!(request, PlateRequest::List);
+        if writes {
+            self.check_writable(expected, paused)?;
+        }
+        let (complete, result) = mpsc::sync_channel(1);
+        send.send(PlateJob { request, complete })
+            .map_err(|_| "Studio disconnected the attachment.")?;
+        let mut reply = result
+            .recv()
+            .map_err(|_| "Studio stopped before this was done. Nothing was changed.")??;
+        self.revision += u64::from(writes);
+        reply["revision"] = json!(self.revision);
+        Ok(reply)
+    }
+
     fn request(
         &mut self,
         request: ServeRequest,
         send: &SyncSender<PaintBatch>,
         capture_send: &SyncSender<CanvasCapture>,
         stroke_send: &SyncSender<StrokeJob>,
+        plate_send: &SyncSender<PlateJob>,
         paused: &AtomicBool,
     ) -> Result<Value, String> {
+        let request = match request.into_plate_request() {
+            Ok((request, expected)) => return self.plates(request, expected, plate_send, paused),
+            Err(request) => request,
+        };
         let (id, name, expected, mut events) = match request {
             ServeRequest::Ping => {
                 return Ok(json!({
@@ -307,7 +347,8 @@ impl LiveSession {
             _ => {
                 return Err(
                     "Live attachment supports ping, apply_batch, capture, read_strokes, \
-                     strokes_at, change_strokes and undo_strokes."
+                     strokes_at, change_strokes, undo_strokes, plates, add_plate, select_plate, \
+                     change_plate, delete_plate and restore_plate."
                         .into(),
                 )
             }

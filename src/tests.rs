@@ -2516,12 +2516,13 @@ fn test_project_save_and_load_pigment_file() {
         layers: rig.paint.layers.into(),
         tile: true,
         recording: crate::recording::Recording::default(),
+        plates: None,
     };
 
     let mut encoder = rig.device.create_command_encoder(&Default::default());
     let buf = rig.paint.readback_project(&rig.device, &mut encoder);
     rig.queue.submit([encoder.finish()]);
-    let rx = crate::gpu::save_project(buf, meta, proj_path.clone());
+    let rx = crate::gpu::save_project(buf, Vec::new(), meta, proj_path.clone());
     let _ = rig.device.poll(wgpu::Maintain::Wait);
     rx.recv().unwrap().unwrap();
     assert!(proj_path.exists());
@@ -7922,7 +7923,7 @@ fn repaint_stroke(
     samples: Vec<recording::RecordedSample>,
 ) -> Vec<u8> {
     let changes = vec![(index, with_path(recording, index, samples))];
-    mover.start(&rig.paint, recording, changes).unwrap();
+    mover.start(&rig.paint, recording, None, changes).unwrap();
     let moved = loop {
         if let Some(moved) = mover.step(&rig.device, &rig.queue, &rig.paint).unwrap() {
             break moved;
@@ -8003,7 +8004,7 @@ fn dx12_stroke_changes_refuse_unrecorded_paint() {
     let mut mover = stroke_move::StrokeMover::default();
     let path = moved_path(&recording, 1, egui::vec2(34., 6.));
     let changes = vec![(1, with_path(&recording, 1, path))];
-    mover.start(&rig.paint, &recording, changes).unwrap();
+    mover.start(&rig.paint, &recording, None, changes).unwrap();
     let refused = loop {
         match mover.step(&rig.device, &rig.queue, &rig.paint) {
             Ok(None) => {}
@@ -8086,34 +8087,26 @@ fn dx12_measure_moving_strokes() {
     }
 }
 
+type Drawing = Vec<Arc<gpu::Film>>;
+
 /// Paints a recording on clear glass, one film for every coat it dries.
-fn paint_plate(rig: &mut Rig, recording: &Recording) -> plates::Plate {
-    let mut start = vec![Command::Initialize];
-    recording::equip_cabinet(&mut start);
-    rig.canvas(&start);
-    let mut coats = Vec::new();
-    let is_dry =
-        |event: &recording::RecordedEvent| matches!(event, recording::RecordedEvent::DryCanvas);
-    for coat in recording
-        .events
-        .split(is_dry)
-        .filter(|coat| !coat.is_empty())
-    {
-        let commands =
-            recording::compile_events_dims(coat, &mut false, None, rig.paint.dims).unwrap();
-        for batch in commands.chunks(gpu::MAX_COMMANDS) {
-            rig.canvas(batch);
-        }
-        let mut encoder = rig.device.create_command_encoder(&Default::default());
-        let bounds = plates::painted_bounds(&commands, rig.paint.dims).unwrap();
-        coats.push(Arc::new(rig.paint.film(&mut encoder, bounds)));
-        rig.queue.submit([encoder.finish()]);
-        rig.canvas(&[Command::Clear(Surface::Canvas)]);
+fn paint_plate(rig: &mut Rig, recording: &Recording) -> Drawing {
+    let mut commands = vec![
+        Command::SetCoats(Some(Default::default())),
+        Command::Initialize,
+    ];
+    recording::equip_cabinet(&mut commands);
+    commands.extend(
+        recording::compile_events_dims(&recording.events, &mut false, None, rig.paint.dims)
+            .unwrap(),
+    );
+    commands.push(Command::DryCanvas);
+    for batch in commands.chunks(gpu::MAX_COMMANDS) {
+        rig.canvas(batch);
     }
-    plates::Plate {
-        coats,
-        offset: [0, 0],
-    }
+    let films = rig.paint.coats().unwrap().dried.clone();
+    rig.paint.drop_coats();
+    films
 }
 
 fn plate_strokes(color: usize, group: &str, paths: &[[f32; 4]], coats: usize) -> Recording {
@@ -8137,47 +8130,194 @@ fn plate_strokes(color: usize, group: &str, paths: &[[f32; 4]], coats: usize) ->
     serde_json::from_value(serde_json::json!({"format": "pigment-studio-recording-v2", "version": 1, "events": events})).unwrap()
 }
 
+/// A painting with plates, as the workbench and `--serve` keep it.
+struct Glass {
+    rig: Rig,
+    recording: Recording,
+    plates: plates::Plates<()>,
+}
+
+impl Glass {
+    fn new(dims: gpu::CanvasDims) -> Self {
+        let mut rig = Rig::new();
+        rig.paint.resize_canvas(dims);
+        let mut start = vec![Command::Initialize];
+        recording::equip_cabinet(&mut start);
+        rig.canvas(&start);
+        Self {
+            rig,
+            recording: Recording::default(),
+            plates: Default::default(),
+        }
+    }
+
+    fn run(&mut self, request: plates::PlateRequest) -> Result<serde_json::Value, String> {
+        self.plates.run(
+            request,
+            plates::Easel {
+                device: &self.rig.device,
+                queue: &self.rig.queue,
+                paint: &mut self.rig.paint,
+                recording: &mut self.recording,
+                extra: &mut (),
+            },
+        )
+    }
+
+    fn select(&mut self, plate: &str) {
+        let plate = plate.into();
+        self.run(plates::PlateRequest::Select { plate }).unwrap();
+    }
+
+    fn paint(&mut self, recording: &Recording) {
+        let dims = self.rig.paint.dims;
+        let commands =
+            recording::compile_events_dims(&recording.events, &mut false, None, dims).unwrap();
+        for batch in commands.chunks(gpu::MAX_COMMANDS) {
+            self.rig.canvas(batch);
+        }
+        self.recording.events.extend(recording.events.clone());
+    }
+
+    fn shown(&mut self) -> Vec<u8> {
+        let (device, queue) = (self.rig.device.clone(), self.rig.queue.clone());
+        self.plates
+            .show_now(&device, &queue, &mut self.rig.paint)
+            .readback_rgba_bytes(&device, &queue, gpu::ExportKind::Color)
+            .unwrap()
+    }
+}
+
 #[test]
 fn dx12_plates_look_like_paint_laid_in_place() {
-    let mut rig = Rig::new();
+    use plates::PlateRequest::*;
     let dims = gpu::CanvasDims::new(256, 192);
-    rig.paint.resize_canvas(dims);
     let back = plate_strokes(
         4,
         "back",
         &[[20., 60., 230., 60.], [20., 130., 230., 120.]],
         1,
     );
-    let front = |x: f32| plate_strokes(1, "front", &[[x, 20., x + 30., 170.]], 2);
-    let mut together = back.clone();
-    together.events.push(recording::RecordedEvent::DryCanvas);
-    together.events.extend(front(100.).events);
-
-    // Everything on one canvas, from the back to the front.
-    paint_recording(&mut rig, &together);
-    let show = [Command::Dab(Dab::operation(dims.canvas_bounds(), 1))];
-    let expected = (rig.canvas(&show), whole(&rig));
-    let mut plates = [
-        paint_plate(&mut rig, &back),
-        paint_plate(&mut rig, &front(100.)),
-    ];
-    let shown = (rig.canvas(&plates::stack(&plates)), whole(&rig));
+    let front = plate_strokes(1, "front", &[[100., 20., 130., 170.]], 2);
     let colors = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
-    assert_eq!(colors(&shown.0, &expected.0), Some(0));
-    let dry = dims.paint_bytes() as usize..(dims.paint_bytes() + dims.dry_bytes()) as usize;
-    assert!(shown.1[dry.clone()] == expected.1[dry]);
+
+    let mut glass = Glass::new(dims);
+    glass.paint(&back);
+    let alone = glass.shown();
+    // Everything on one canvas, from the back to the front.
+    glass.rig.canvas(&[Command::DryCanvas]);
+    glass.paint(&front);
+    let expected = glass.shown();
+
+    let mut glass = Glass::new(dims);
+    glass.paint(&back);
+    let added = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(added.clone()).unwrap();
+    // The plate behind counts as dried now, which can round a color by one step.
+    assert!(colors(&glass.shown(), &alone) <= Some(1));
+    glass.paint(&front);
+    // Only the touched part was shown again.
+    let shown = glass.shown();
+    assert_eq!(colors(&shown, &expected), Some(0));
+
+    // Setting a plate aside and taking it back changes nothing, and undo still works there.
+    let (easel, count) = (whole(&glass.rig), glass.recording.events.len());
+    glass.rig.canvas(&[Command::Snapshot]);
+    glass.paint(&plate_strokes(0, "dot", &[[60., 90., 70., 90.]], 1));
+    glass.select("board");
+    assert_eq!(glass.recording.events.len(), back.events.len());
+    glass.select("plate-1");
+    assert!(colors(&glass.shown(), &shown) > Some(20));
+    glass.rig.canvas(&[Command::Undo]);
+    glass.recording.events.truncate(count);
+    assert!(colors(&glass.shown(), &shown) == Some(0));
+    let wet = dims.paint_bytes() as usize;
+    let dry = wet + dims.dry_bytes() as usize;
+    let after = whole(&glass.rig);
+    assert!(after[..wet] == easel[..wet] && after[wet..dry] == easel[wet..dry]);
 
     // Sliding uncovers what lies behind.
-    plates[1].offset = [400, 0];
-    let gone = rig.canvas(&plates::stack(&plates));
-    // The plate behind counts as dried now, which can round a color by one step.
-    let alone = rig.canvas(&plates::stack(&plates[..1]));
-    assert!(colors(&gone, &alone) <= Some(1));
-    plates[1].offset = [-60, 9];
-    let moved = rig.canvas(&plates::stack(&plates));
-    assert!(colors(&moved, &gone) > Some(20));
-    plates[1].offset = [0, 0];
-    assert!(rig.canvas(&plates::stack(&plates)) == shown.0);
+    glass.plates.slide([400, 0]);
+    assert!(colors(&glass.shown(), &alone) <= Some(1));
+    glass.plates.slide([-60, 9]);
+    let slid = glass.shown();
+    assert!(colors(&slid, &shown) > Some(20));
+    // New paint lands on the slid glass, and a full repaint of the stack agrees.
+    glass.paint(&plate_strokes(0, "dot", &[[120., 90., 150., 90.]], 1));
+    let touched = glass.shown();
+    glass.plates.slide([-60, 9]);
+    assert!(colors(&touched, &glass.shown()) == Some(0));
+
+    // A project brings the same plates back.
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("glass.pigment");
+    let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
+    recording::save_with_plates(
+        &device,
+        &queue,
+        &glass.rig.paint,
+        &glass.recording,
+        &glass.plates,
+        &path,
+    )
+    .unwrap();
+    let (meta, bytes) = crate::project::read_project(&path).unwrap();
+    let mut opened = Glass::new(dims);
+    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    opened.recording = meta.recording;
+    let look = [Command::LoadProject(bytes), Command::SetCoats(coats)];
+    opened.rig.canvas(&look);
+    assert!(opened.shown() == touched);
+    opened.select("board");
+    assert_eq!(opened.recording.events.len(), back.events.len());
+    let delete = Delete {
+        plate: "plate-1".into(),
+    };
+    opened.run(delete).unwrap();
+    assert!(!opened.plates.in_use() && opened.shown() == alone);
+    opened.run(Restore).unwrap();
+    assert!(colors(&opened.shown(), &touched) == Some(0));
+    assert!(opened.run(added).unwrap()["back_to_front"][1]["id"] == "plate-2");
+}
+
+#[test]
+fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
+    let dims = gpu::CanvasDims::new(256, 192);
+    let paint = |x: f32| {
+        let mut glass = Glass::new(dims);
+        glass.paint(&plate_strokes(4, "back", &[[20., 60., 230., 60.]], 1));
+        let add = plates::PlateRequest::Add {
+            name: Some("Front".into()),
+            above: None,
+        };
+        glass.run(add).unwrap();
+        glass.paint(&plate_strokes(1, "front", &[[x, 20., x + 30., 170.]], 2));
+        glass
+    };
+    let mut glass = paint(60.);
+    let moved = paint(110.);
+    let changes: Vec<_> = (0..glass.recording.events.len())
+        .map(|index| (index, moved.recording.events[index].clone()))
+        .filter(|(_, event)| matches!(event, recording::RecordedEvent::Stroke { .. }))
+        .collect();
+    assert_eq!(changes.len(), 2);
+    let mut mover = stroke_move::StrokeMover::default();
+    let start = glass.plates.start();
+    mover
+        .start(&glass.rig.paint, &glass.recording, start, changes)
+        .unwrap();
+    let done = loop {
+        let rig = &glass.rig;
+        if let Some(moved) = mover.step(&rig.device, &rig.queue, &rig.paint).unwrap() {
+            break moved;
+        }
+    };
+    glass.rig.canvas(&[done.paste]);
+    let mut moved = moved;
+    assert!(glass.shown() == moved.shown());
 }
 
 /// Films a scene: `PIGMENT_PLATES=<folder>` holds `scene.json` and gets `film.rgba`. Run it
@@ -8207,7 +8347,7 @@ fn dx12_film_plates() {
             .iter()
             .map(|recording| paint_plate(&mut rig, recording))
             .collect();
-        let coats = || plates.iter().flat_map(|plate| &plate.coats);
+        let coats = || plates.iter().flatten();
         let films = coats().count();
         let megabytes = coats().map(|film| film.bytes()).sum::<u64>() / 1_000_000;
         let each = started.elapsed() / recordings.len() as u32;
@@ -8220,12 +8360,12 @@ fn dx12_film_plates() {
         let plates: Vec<_> = frame
             .iter()
             .zip(&drawings)
-            .map(|((drawing, offset), plates)| plates::Plate {
-                coats: plates[*drawing].coats.clone(),
-                offset: *offset,
+            .flat_map(|((drawing, offset), plates)| {
+                let films = plates[*drawing].iter().cloned();
+                films.map(|film| (film, *offset))
             })
             .collect();
-        let commands = plates::stack(&plates);
+        let commands = plates::stack_films(dims, plates);
         let started = Instant::now();
         let mut encoder = rig.device.create_command_encoder(&Default::default());
         rig.paint
