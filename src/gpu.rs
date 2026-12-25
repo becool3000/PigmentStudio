@@ -3,6 +3,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use wgpu::util::DeviceExt;
 
+use crate::{
+    camera::Place,
+    lens::{Lens, Onto, Sheet},
+};
+
 pub const SIDE: u32 = 1024;
 pub const PALETTE_WIDTH: u32 = 512;
 pub const PALETTE_HEIGHT: u32 = 256;
@@ -690,6 +695,8 @@ pub enum Command {
     /// Lays a film of wet paint on the canvas, moved by whole pixels and cut to a part of
     /// the canvas. It replaces the wet paint it covers, so dry the canvas first.
     LayFilm(std::sync::Arc<Film>, [i32; 2], [u32; 4]),
+    /// Lays a sheet on a part of the canvas as a camera sees it. Dry the canvas first.
+    LayThrough(std::sync::Arc<Lens>, Sheet, Place, [u32; 4]),
     /// Covers a part of the canvas with the dried paint of another one.
     LayGround(Ground, [u32; 4]),
     /// Empties a part of the canvas, except for its ink.
@@ -791,7 +798,7 @@ pub struct Changes {
     pub palette: bool,
 }
 
-/// Paint set aside is copied back to the easel, or read for the onion skin.
+/// Paint set aside is copied back to the easel, or read by the camera and the onion skin.
 const KEPT: wgpu::BufferUsages = wgpu::BufferUsages::COPY_SRC
     .union(wgpu::BufferUsages::COPY_DST)
     .union(wgpu::BufferUsages::STORAGE);
@@ -1638,12 +1645,17 @@ impl PaintGpu {
     }
 
     /// A second canvas that shows a stack of plates. It shares the layers that lie over
-    /// all of them: ink, sketch and reference.
+    /// all of them: ink and reference. The sketch is a copy, because a camera can move it.
     pub fn stack_view(&self) -> Self {
         let mut view = self.sibling();
         view.coats = None;
         view.ink_canvas = self.ink_canvas.clone();
-        view.sketch_canvas = self.sketch_canvas.clone();
+        view.sketch_canvas = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Shown sketch"),
+            size: self.dims.sketch_bytes(),
+            usage: KEPT,
+            mapped_at_creation: false,
+        });
         view.reference_layer = self.reference_layer.clone();
         let unused = |size| {
             self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1657,6 +1669,17 @@ impl PaintGpu {
         let paint_step = unused(self.dims.dry_bytes());
         view.bindings = view.bind(&ink_step, &paint_step);
         view
+    }
+
+    pub fn sketch(&self) -> &wgpu::Buffer {
+        &self.sketch_canvas
+    }
+
+    /// Copies the rows of the sketch that `part` touches.
+    pub fn copy_sketch(&self, encoder: &mut wgpu::CommandEncoder, from: &Self, part: [u32; 4]) {
+        let row = self.dims.sketch_bytes() / u64::from(self.dims.height);
+        let (start, size) = (u64::from(part[1]) * row, u64::from(part[3]) * row);
+        encoder.copy_buffer_to_buffer(&from.sketch_canvas, start, &self.sketch_canvas, start, size);
     }
 
     /// Shows paint under the same light and with the same layers as `other`.
@@ -1725,7 +1748,12 @@ impl PaintGpu {
         source: &wgpu::Buffer,
         start: u64,
     ) -> wgpu::Buffer {
-        let copy = self.undo_buffer(source.size() - start);
+        let copy = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Kept paint"),
+            size: source.size() - start,
+            usage: KEPT,
+            mapped_at_creation: false,
+        });
         encoder.copy_buffer_to_buffer(source, start, &copy, 0, copy.size());
         copy
     }
@@ -2151,6 +2179,18 @@ impl PaintGpu {
                 }
                 Command::LayGround(ref ground, part) => {
                     self.lay_ground(encoder, ground, part);
+                    dirty[0] = Some(dirty[0].map_or(part, |old| union(old, part)));
+                    continue;
+                }
+                Command::LayThrough(ref lens, ref sheet, place, part) => {
+                    let onto = Onto {
+                        dims: self.dims,
+                        canvas: &self.canvas,
+                        dry_canvas: &self.dry_canvas,
+                        dry_substrate: &self.dry_substrate,
+                        sketch: &self.sketch_canvas,
+                    };
+                    lens.lay(encoder, sheet, place, part, &onto);
                     dirty[0] = Some(dirty[0].map_or(part, |old| union(old, part)));
                     continue;
                 }

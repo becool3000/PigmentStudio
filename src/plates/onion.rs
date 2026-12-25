@@ -258,7 +258,8 @@ impl<E: PerPlate> Plates<E> {
 
     /// The tracing to lay over the canvas, if there is one.
     pub fn onion_skin(&self) -> Option<&wgpu::Texture> {
-        let onion = self.onion.as_ref().filter(|_| self.onion_on)?;
+        let shown = self.onion_on && !self.shows_camera();
+        let onion = self.onion.as_ref().filter(|_| shown)?;
         self.neighbors().map(|_| &onion.texture)
     }
 
@@ -286,7 +287,9 @@ impl<E: PerPlate> Plates<E> {
         part: Option<[u32; 4]>,
         all: bool,
     ) {
-        if !self.onion_on {
+        // Tracings belong to the painting and not to what the camera sees.
+        if !self.onion_on || self.shows_camera() {
+            self.onion_is_old |= self.onion_on;
             return;
         }
         let all = all || std::mem::take(&mut self.onion_is_old);

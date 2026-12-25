@@ -218,6 +218,7 @@ Every glass plate can hold several drawings that follow each other in a film. Th
 - `"onion":true` lays an onion skin over the capture: the drawing before in red and the one after in blue, as thin outlines of the active plate. The shown drawing covers most of what lies behind it. Use it to judge the spacing: lines close together move slowly, and lines far apart move fast. It never becomes part of the painting, so take a plain `capture` for the finished frame.
 - `render_film` writes the whole film with all visible plates. The name in `out` decides the format: `.gif` loops forever with at most 255 colors, `.mp4` has the best colors for its size, and a name without an ending becomes a new folder of `frame-0001.png` and so on. `repeat` plays a video several times, which short cycles need. `max_edge` makes the picture smaller. A GIF at 640 pixels or less is a good size to share.
 - `add_in_betweens` paints the drawings between two poses. See [In-betweens](#in-betweens).
+- `set_camera` moves the camera. See [Camera](#camera).
 - `delete_drawing` can be taken back with `restore_plate` until the next deletion. A plate keeps at least one drawing.
 - Make every pose from a copy of the resting pose, not from the pose before it. Then small errors don't add up.
 - In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **+ Copy**, **+ Empty**, **Hold**, **In-betweens**, **Onion** and **Play**. They save the film with **File > Share Painting > Film**. Attached agents share the strip with the person.
@@ -242,6 +243,31 @@ Draw the two poses at the ends of a movement, and let Studio paint the way betwe
 - Each new drawing stays for one frame unless you set `hold`. `in_betweens` in the reply lists them. You stay on the drawing you were on.
 - They are ordinary drawings. Look at each one, and change its strokes where the middle of the movement needs more shape. To try other settings, delete them first.
 - Poses matter most. If a movement looks stiff, add a pose in the middle that is not halfway, such as a tail that bends against its swing, and put in-betweens on both sides.
+
+### Camera
+
+The camera moves in front of the plates like a real one. Nothing is painted again, so a move costs nothing but its frames.
+
+```json
+{"op":"change_plate","plate":"board","distance":5}
+{"op":"change_plate","plate":"plate-3","distance":0.6}
+{"op":"set_camera","keys":[{"frame":1},{"frame":72,"x":560,"y":330,"zoom":1.6},{"frame":80,"shake":7,"ease":"even"},{"frame":96,"shake":0,"ease":"even"}]}
+{"op":"capture","out":"C:/film/camera-72.png","frame":72,"camera":true}
+{"op":"set_camera","keys":[]}
+```
+
+- `set_camera` replaces all keys, so send the whole list each time. A key has a `frame`, the point `x`, `y` in the middle of the picture, `zoom` from 1 to 4 and `shake`. What a key leaves out stays as in the key before. The first one starts in the middle at zoom 1.
+- `ease` says how the camera gets to that key: `both` (soft at both ends), `speed_up`, `slow_down` or `even`. Use `even` for keys in the middle of one movement, or the camera stops at each of them.
+- `distance` gives depth. 1 follows the camera exactly, and `x`, `y` and `zoom` are exact there: put the main character on it. Mountains at 5 hardly move. Snow in front at 0.6 rushes past. Set the board and every plate, because all start at 1 and move together like a flat photo.
+- A very near plate can end up behind the camera, and then it is gone. That happens when its `distance` is less than 1 − 1 / `zoom`, and slightly before.
+- To move sideways, zoom in first. At zoom 1 there is nothing more to show at the sides. `past_the_edge` in the reply names the worst frame, where the edge of the board is stretched. A shake needs a little zoom for the same reason.
+- To pull back, start close and end at zoom 1.
+- `shake` is the most pixels the picture jumps, for wind, steps or a blow. 2 to 4 feels like a hand, 8 is rough. It comes and goes between keys, and it is the same every time.
+- Zooming enlarges the paint, so it gets softer. Paint larger than the film and let `max_edge` make it smaller. A painting 1.3 times as large as the film stays crisp up to zoom 1.3.
+- The film is as long as its last key or its longest plate. Plates repeat until then, so a still painting can have a long camera move.
+- `render_film` always shows the camera. Other captures show the painting itself, where the coordinates of your strokes are right, unless you add `"camera":true`.
+- One slow move says more than three fast ones. Keep a shot still when the character acts.
+- In the workbench, people click the camera button in the strip, drag the picture and turn the wheel. Each change becomes a key at that frame.
 
 ## Carried paint
 

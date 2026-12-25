@@ -191,6 +191,8 @@ impl Studio {
         self.slide_tool.on = on;
         self.slide_tool.drag = None;
         if on {
+            self.leave_plate_tools();
+            self.slide_tool.on = true;
             self.set_move_tool(false);
             self.note_tool = false;
             self.workbench.sampling = false;
@@ -322,7 +324,7 @@ impl Studio {
 
     /// Shows new paint in the stack. Call after the paint was encoded.
     pub(crate) fn refresh_plates(&mut self, encoder: &mut wgpu::CommandEncoder) {
-        self.prepare_onion();
+        self.prepare_plates();
         let is_new = (self.plates).refresh(&self.device, &self.queue, encoder, &mut self.paint);
         if is_new || !self.plates.in_use() {
             if let Some(id) = self.stack_texture.take() {
@@ -512,6 +514,36 @@ impl Studio {
             if offset != before {
                 self.plates.slide(offset, self.slide_tool.all_frames);
                 self.plate_slid_from(before);
+            }
+        }
+        if self.plates.in_use() {
+            let here = self.plates.infos().find(|plate| plate.active);
+            let (id, mut distance) = here.map_or((BOARD.into(), 1.), |plate| {
+                (plate.id.to_owned(), plate.distance)
+            });
+            let nearest = if self.plates.on_glass() { 0.2 } else { 1. };
+            let field = egui::DragValue::new(&mut distance)
+                .range(nearest..=100.)
+                .speed(0.02)
+                .max_decimals(1)
+                .prefix("Distance ");
+            if ui
+                .add(field)
+                .on_hover_text(
+                    "How far away this plate is when the camera moves. 1 follows the camera. \
+                     Larger ones move less, like mountains. Smaller ones rush past, like snow \
+                     in front.",
+                )
+                .changed()
+            {
+                let distance = Some(distance);
+                request = Some(change(
+                    &id,
+                    PlateChange {
+                        distance,
+                        ..Default::default()
+                    },
+                ));
             }
         }
         if let Some(request) = request {

@@ -24,12 +24,15 @@ The repository is a Cargo workspace with four crates:
 | `src/plates.rs` | Glass plates: films of paint that lie over each other and slide, and the drawing on the easel. |
 | `src/plates/film.rs` | The drawings of each plate one after another, holds, frames and shared copies. |
 | `src/in_betweens.rs` | Works out and paints the drawings between two poses, for the window and `--serve`. |
+| `src/camera.rs` | The camera of a film: its keys, the way between them, shaking, and where a plate shows. |
+| `src/lens.rs`, `lens.wgsl` | Lays films of paint enlarged and shifted by parts of a pixel, as the camera sees them. |
 | `src/film_export.rs` | Writes a film as GIF or numbered images, picture by picture on another thread. |
 | `src/film_export/video.rs` | MP4 videos with the encoder of Windows. |
 | `src/plates/onion.rs`, `onion.wgsl` | The onion skin: outlines of the neighbor drawings over the picture. |
 | `src/plates/file.rs` | Plates and their drawings in a project file. |
 | `src/frames_panel.rs` | The frame strip below the canvas, scrubbing, playback and saving films. |
 | `src/frames_panel/between.rs` | The settings of in-betweens, and painting them step by step. |
+| `src/frames_panel/camera.rs` | The camera button, dragging, zooming, its settings and undo. |
 | `src/plates_panel.rs` | The plates list, the slide tool and plate requests in the window. |
 | `src/serve/stroke_changes.rs` | Lets agents read, move, bend, redraw and delete finished strokes by id or group, with undo. |
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |

@@ -250,11 +250,14 @@ fn film() -> Value {
         "frames": "Frames count from 1. select_frame goes to one, on plate if given. Shorter plates repeat until the longest one ends. change_film sets fps.",
         "in_betweens": "add_in_betweens paints count drawings that lead from one pose to another, by default from the active drawing to the next one. After the last drawing comes the first. Make the second pose from a copy of the first with change_strokes. ease is both (slow at both ends), speed_up, slow_down or even.",
         "render": "render_film writes the whole film to out: a looping .gif, an .mp4 that plays it repeat times, or a new folder of numbered PNG images. max_edge makes it smaller.",
+        "camera": "set_camera replaces all keys of the camera. Each key has a frame and x, y (the point in the middle), zoom from 1 to 4, shake in pixels and ease (both, speed_up, slow_down, even: how it gets there). What a key leaves out stays as in the key before. Later keys make the film longer. change_plate sets distance: 1 follows the camera, 4 is far away and moves less, 0.6 is near and rushes past. render_film shows the camera. capture shows the painting itself unless camera is true. An empty list takes the camera away.",
         "look": "capture with frame shows any frame and stays on the current one. With onion true it traces the drawing before in red and the one after in blue. plates lists all drawings with their first frame.",
         "example_requests": [
             {"op": "add_drawing", "copy_of": "drawing-1"},
             {"op": "change_drawing", "drawing": "drawing-2", "hold": 2, "offset": [12, 0]},
-            {"op": "select_frame", "frame": 1, "plate": "plate-1"}
+            {"op": "select_frame", "frame": 1, "plate": "plate-1"},
+            {"op": "change_plate", "plate": "board", "distance": 4},
+            {"op": "set_camera", "keys": [{"frame": 1}, {"frame": 48, "zoom": 1.3}]}
         ]
     })
 }
@@ -306,6 +309,7 @@ const LIVE_OPERATIONS: &[&str] = &[
     "delete_drawing",
     "select_frame",
     "change_film",
+    "set_camera",
     "add_in_betweens",
     "render_film",
 ];
@@ -337,6 +341,7 @@ const SERVE_OPERATIONS: &[&str] = &[
     "delete_drawing",
     "select_frame",
     "change_film",
+    "set_camera",
     "add_in_betweens",
     "render_film",
     "inspect_pixel",

@@ -1,8 +1,10 @@
 //! The frames of the glass plates in the window: the strip below the canvas and playback.
 
 mod between;
+mod camera;
 
 use crate::{
+    camera::Key,
     document::SaveStamp,
     film_export::{Filming, Kind, Plan, Request},
     live_agent::{FilmJob, PlateReply},
@@ -10,6 +12,7 @@ use crate::{
     studio_style, Studio,
 };
 use between::BetweenPanel;
+use camera::CameraPanel;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind};
 use std::time::{Duration, Instant};
 
@@ -31,6 +34,7 @@ pub struct FilmPanel {
     /// The film that is being written.
     job: Option<ExportJob>,
     between: BetweenPanel,
+    camera: CameraPanel,
 }
 
 struct ExportChoice {
@@ -61,6 +65,12 @@ impl FilmPanel {
         self.next = None;
         self.scrubbing = false;
     }
+
+    /// For another painting.
+    pub fn start_over(&mut self) {
+        self.stand_still();
+        self.camera = Default::default();
+    }
 }
 
 impl Studio {
@@ -83,10 +93,13 @@ impl Studio {
         }
     }
 
-    /// Call before the plates are drawn.
-    pub(crate) fn prepare_onion(&mut self) {
+    /// Chooses what the plates show. Call before they are drawn.
+    pub(crate) fn prepare_plates(&mut self) {
         let on = self.film.onion && !self.film_is_moving();
         self.plates.show_onion(on);
+        // The film shows what the camera sees. Painting needs the plates as they are.
+        let film = self.film.next.is_some() || self.film.job.is_some();
+        self.plates.look_through(film || self.film.camera.on);
     }
 
     /// Lets the window show the tracing. Call after the plates were drawn.
@@ -303,7 +316,7 @@ impl Studio {
 
     /// The strip below the canvas. Only paintings with glass plates have one.
     pub(crate) fn frames_ui(&mut self, ctx: &egui::Context) {
-        if self.plates.strips().len() == 0 {
+        if self.plates.strips().len() == 0 && self.plates.camera().is_empty() {
             return;
         }
         egui::TopBottomPanel::bottom("frames")
@@ -382,6 +395,7 @@ impl Studio {
         {
             self.film.onion = !self.film.onion;
         }
+        self.camera_button(ui, can_change);
         ui.add_enabled_ui(can_change, |ui| {
             let mut fps = self.plates.fps();
             let speed = egui::DragValue::new(&mut fps)
@@ -392,6 +406,10 @@ impl Studio {
                 request = Some(PlateRequest::SetSpeed { fps });
             }
             ui.separator();
+            if self.camera_is_on() {
+                request = self.camera_controls(ui).or(request.take());
+                return;
+            }
             ui.add_enabled_ui(self.plates.on_glass(), |ui| {
                 request = self.drawing_buttons(ui).or(request.take());
                 self.in_betweens_button(ui);
@@ -500,12 +518,28 @@ impl Studio {
         let width = (room / frames as f32).clamp(9., 26.);
         let mut dragged = None;
         let mut picked = None;
-        let height = ROW * self.plates.strips().len().min(MOST_ROWS) as f32;
+        let camera = self.camera_is_on() || !self.plates.camera().is_empty();
+        let rows = self.plates.strips().len() + usize::from(camera);
+        let height = ROW * rows.min(MOST_ROWS) as f32;
         egui::ScrollArea::both()
             .max_height(height + 10.)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.;
+                if camera {
+                    let row = Row {
+                        frames,
+                        width,
+                        shown,
+                        still: playing || self.film_is_busy(),
+                    };
+                    let keys = self.plates.camera().keys();
+                    match row.camera(ui, keys, self.camera_is_on()) {
+                        Some(Pointed::At(frame)) => dragged = Some(frame),
+                        Some(Pointed::Picked(frame)) => picked = Some((frame, None)),
+                        None => {}
+                    }
+                }
                 for strip in self.plates.strips().rev() {
                     let size = vec2(NAMES + width * frames as f32, ROW - 1.);
                     let (area, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
@@ -517,7 +551,7 @@ impl Studio {
                             dragged = Some(at);
                         }
                         if response.clicked() || response.drag_stopped() {
-                            picked = Some((at, strip.plate.to_owned()));
+                            picked = Some((at, Some(strip.plate.to_owned())));
                         }
                     }
                     if !ui.is_rect_visible(area) {
@@ -582,7 +616,6 @@ impl Studio {
         if let Some((frame, plate)) = picked {
             self.stop_film();
             let frame = frame + 1;
-            let plate = Some(plate);
             return can_change.then_some(PlateRequest::SelectFrame { frame, plate });
         }
         if let Some(frame) = dragged {
@@ -591,5 +624,59 @@ impl Studio {
             self.window.request_redraw();
         }
         None
+    }
+}
+
+/// What the pointer does on a row of the strip, with a frame counted from 0.
+enum Pointed {
+    At(u32),
+    Picked(u32),
+}
+
+struct Row {
+    frames: u32,
+    /// Points for each frame.
+    width: f32,
+    shown: u32,
+    still: bool,
+}
+
+impl Row {
+    /// The keys of the camera as marks on a line.
+    fn camera(&self, ui: &mut egui::Ui, keys: &[Key], on: bool) -> Option<Pointed> {
+        let size = vec2(NAMES + self.width * self.frames as f32, ROW - 1.);
+        let (area, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let start = area.left() + NAMES;
+        let middle = |frame: u32| start + (frame as f32 + 0.5) * self.width;
+        let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        let ink = |strength: f32| ui.visuals().text_color().gamma_multiply(strength);
+        painter.text(
+            area.left_center(),
+            Align2::LEFT_CENTER,
+            "Camera",
+            FontId::proportional(12.),
+            ink(if on { 1. } else { 0.6 }),
+        );
+        let y = area.center().y;
+        if let Some((first, last)) = keys.first().zip(keys.last()) {
+            let line = middle(first.frame - 1)..=middle(last.frame - 1);
+            painter.hline(line, y, Stroke::new(1., ink(0.35)));
+        }
+        for key in keys {
+            let mark = Rect::from_center_size(pos2(middle(key.frame - 1), y), vec2(6., 6.));
+            let here = on && key.frame == self.shown + 1;
+            let fill = if here { studio_style::BRONZE } else { ink(0.7) };
+            painter.rect_filled(mark, CornerRadius::same(3), fill);
+        }
+        let head = Stroke::new(1.5, studio_style::TEAL);
+        painter.vline(middle(self.shown), area.y_range(), head);
+
+        let x = response.interact_pointer_pos()?.x;
+        let frame = ((x - start) / self.width).clamp(0., self.frames as f32 - 1.) as u32;
+        if response.clicked() || response.drag_stopped() {
+            Some(Pointed::Picked(frame))
+        } else {
+            (response.dragged() && !self.still).then_some(Pointed::At(frame))
+        }
     }
 }

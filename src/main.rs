@@ -6,6 +6,7 @@ mod audio;
 mod benchmark;
 mod brush_compare;
 mod cabinet;
+mod camera;
 mod codex_chat;
 mod color_mix;
 mod document;
@@ -15,6 +16,7 @@ mod gif_export;
 mod gpu;
 mod html_viewer;
 mod in_betweens;
+mod lens;
 mod live_agent;
 mod move_tool;
 mod notes;
@@ -761,7 +763,9 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(position) => (position.y / 60.) as f32,
                 };
                 if let Some(cursor) = studio.cursor.filter(|point| studio.over_viewport(*point)) {
-                    studio.zoom_at(cursor, steps);
+                    if !studio.zoom_camera(cursor, steps) {
+                        studio.zoom_at(cursor, steps);
+                    }
                     redraw = true;
                 }
             }
@@ -789,6 +793,7 @@ impl ApplicationHandler for App {
                 if state == ElementState::Released {
                     studio.drop_stroke(Source::Mouse);
                     studio.drop_plate(Source::Mouse);
+                    studio.drop_camera(Source::Mouse);
                     if let Some(position) = studio.cursor {
                         studio.wipe_gesture(Source::Mouse, position);
                     }
@@ -1621,7 +1626,7 @@ impl Studio {
         self.move_tool.reset();
         self.plates = Default::default();
         self.slide_tool = Default::default();
-        self.film.stand_still();
+        self.film.start_over();
         self.plate_request = None;
         self.paint.drop_coats();
     }
@@ -1648,6 +1653,9 @@ impl Studio {
     }
 
     fn undo_label(&self) -> String {
+        if self.can_undo_camera() {
+            return "Undo camera".into();
+        }
         if self.slide_tool.can_undo() {
             return "Undo slide".into();
         }
@@ -1662,7 +1670,11 @@ impl Studio {
         self.stop_film();
         self.reset_pen();
         self.rag_gesture = None;
-        if self.film_is_busy() || self.undo_slide() || self.plate_request.is_some() {
+        if self.film_is_busy()
+            || self.undo_camera()
+            || self.undo_slide()
+            || self.plate_request.is_some()
+        {
             return;
         }
         if self.restoring_undo || self.gpu_undo_depth == 0 || !self.replay_queue.is_empty() {
@@ -1716,7 +1728,7 @@ impl Studio {
 
     fn dip_from_jar(&mut self, service: BrushService) {
         self.end_stroke();
-        self.slide_tool.on = false;
+        self.leave_plate_tools();
         self.snapshot();
         let service = match (self.brush, self.flat_dip_lane, service) {
             (Brush::Flat, Some(lane), BrushService::DipMetal(m, _)) => {
@@ -1916,6 +1928,10 @@ impl Studio {
             }
             return;
         }
+        if self.camera_is_on() && self.point_on(Surface::Canvas, position).is_some() {
+            self.grab_camera(source, position);
+            return;
+        }
         if self.slide_tool.on && self.point_on(Surface::Canvas, position).is_some() {
             self.grab_plate(source, position);
             return;
@@ -2067,7 +2083,10 @@ impl Studio {
             "move source={source:?} point={position:?} pressure={pressure} existing={:?}",
             self.stroke.as_ref().map(|s| s.source)
         ));
-        if self.drag_plate(source, position) || self.drag_stroke(source, position) {
+        if self.drag_camera(source, position)
+            || self.drag_plate(source, position)
+            || self.drag_stroke(source, position)
+        {
             return;
         }
         if pressure <= 0.0 {
@@ -2363,6 +2382,7 @@ impl Studio {
     fn end_pen_stroke(&mut self) {
         self.drop_stroke(Source::Pen);
         self.drop_plate(Source::Pen);
+        self.drop_camera(Source::Pen);
         if self
             .rag_gesture
             .is_some_and(|(source, _)| source == Source::Pen)
@@ -3406,8 +3426,9 @@ impl Studio {
             .and_then(|a| a.captures.try_recv().ok())
         {
             let [x, y, width, height] = capture.bounds;
+            let look = (self.plates).check_look(capture.onion, capture.camera);
             let frame = capture.frame.map(|frame| self.plates.check_frame(frame));
-            let frame = match frame.transpose() {
+            let frame = match look.and_then(|()| frame.transpose()) {
                 Ok(frame) => frame,
                 Err(message) => {
                     let _ = capture.complete.send(Err(message));
@@ -3415,6 +3436,7 @@ impl Studio {
                 }
             };
             let looking_at = self.plates.peek(frame);
+            let through = self.plates.look_through(capture.camera);
             let buffer = if capture.onion {
                 (self.plates).capture_onion(
                     &self.device,
@@ -3432,6 +3454,7 @@ impl Studio {
                 Ok(buffer)
             };
             self.plates.peek(looking_at);
+            self.plates.look_through(through);
             self.window.request_redraw();
             match buffer {
                 Ok(buffer) => {
@@ -3562,7 +3585,9 @@ impl Studio {
             }
             let typing = showing_dialog || ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty()
-                && (self.gpu_undo_depth > 0 || self.slide_tool.can_undo());
+                && (self.gpu_undo_depth > 0
+                    || self.slide_tool.can_undo()
+                    || self.can_undo_camera());
             let can_export = self.exporting.is_none() && !self.film_is_busy() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
             let undo_shortcut = !typing
@@ -4018,7 +4043,7 @@ impl Studio {
                             self.ink_selected = false;
                             self.splatter_selected = false;
                             self.brush = b;
-                            self.slide_tool.on = false;
+                            self.leave_plate_tools();
                             ui.close_menu();
                         }
                     }
@@ -4384,7 +4409,7 @@ impl Studio {
                 });
                 if self.pan_drag.is_some() || self.pen_pan_last.is_some() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                } else if self.move_tool.on || self.slide_tool.on {
+                } else if self.move_tool.on || self.slide_tool.on || self.camera_is_on() {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
                 } else if self.note_tool || self.workbench.sampling {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -5653,7 +5678,7 @@ impl Studio {
             self.ink_selected = false;
             self.splatter_selected = false;
             self.brush = brush;
-            self.slide_tool.on = false;
+            self.leave_plate_tools();
         }
     }
 

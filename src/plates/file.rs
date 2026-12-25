@@ -2,6 +2,7 @@
 
 use super::{film, Drawing, Parked, PerPlate, Plate, Plates, MOST_PLATES};
 use crate::{
+    camera::{self, Camera},
     gpu::{kept_buffer, CanvasDims, Coats, Desk, Film, Ground, PaintGpu, UndoHistory, BRUSH_BYTES},
     recording::Recording,
 };
@@ -17,6 +18,8 @@ pub struct PlatesMeta {
     /// The frame to work on, counted from 0.
     #[serde(default)]
     frame: u32,
+    #[serde(default)]
+    camera: Camera,
     /// Which stored part each piece of paint is, because copies share theirs. Without this,
     /// every piece has its own.
     #[serde(default)]
@@ -31,6 +34,10 @@ fn usual_fps() -> u32 {
     film::USUAL_FPS
 }
 
+fn usual_distance() -> f32 {
+    1.
+}
+
 fn one_frame() -> u32 {
     1
 }
@@ -41,6 +48,8 @@ struct PlateMeta {
     name: String,
     visible: bool,
     offset: [i32; 2],
+    #[serde(default = "usual_distance")]
+    distance: f32,
     #[serde(default)]
     drawings: Vec<DrawingMeta>,
     /// The only drawing of a plate, in files from before there were frames.
@@ -89,6 +98,8 @@ impl PlatesMeta {
             || bare
             || !still
             || !(1..=film::FASTEST).contains(&self.fps)
+            || self.camera.check(dims).is_err()
+            || (self.plates.iter()).any(|plate| camera::check_distance(plate.distance).is_err())
             || drawings().any(|drawing| film::check_hold(drawing.hold).is_err())
         {
             return Err(broken());
@@ -217,6 +228,7 @@ impl<E: PerPlate> Plates<E> {
                 name: plate.name.clone(),
                 visible: plate.visible,
                 offset: plate.offset,
+                distance: plate.distance,
                 drawings,
                 only: None,
             });
@@ -239,6 +251,7 @@ impl<E: PerPlate> Plates<E> {
             plates,
             fps: self.fps,
             frame: self.frame,
+            camera: self.camera.clone(),
             stored: parts.stored,
             parts: Vec::new(),
         };
@@ -317,11 +330,13 @@ impl<E: PerPlate> Plates<E> {
                 name: plate.name,
                 visible: plate.visible,
                 offset: plate.offset,
+                distance: plate.distance,
                 drawings,
             });
         }
         self.fps = meta.fps;
         self.frame = meta.frame;
+        self.camera = meta.camera;
         self.follow_easel();
         self.loaded = None;
         self.peek = None;

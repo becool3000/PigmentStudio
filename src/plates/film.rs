@@ -5,7 +5,8 @@
 
 use super::{Drawing, Easel, Parked, PerPlate, Plate, PlateRequest, Plates, Removed};
 use crate::{
-    gpu::{Coats, Desk, UndoHistory},
+    camera::Pose,
+    gpu::{CanvasDims, Coats, Desk, UndoHistory},
     in_betweens::{self, Key, Plan},
     recording::{RecordedEvent, Recording},
 };
@@ -85,7 +86,8 @@ fn check_position(position: Option<usize>, most: usize) -> Result<(), String> {
 impl<E: PerPlate> Plates<E> {
     /// The number of frames in the film. The board has one.
     pub fn frames(&self) -> u32 {
-        self.list.iter().map(Plate::length).max().unwrap_or(1)
+        let plates = self.list.iter().map(Plate::length).max().unwrap_or(1);
+        plates.max(self.camera.length())
     }
 
     /// The frame to work on, counted from 0.
@@ -124,10 +126,12 @@ impl<E: PerPlate> Plates<E> {
         })
     }
 
-    /// The drawings that a frame shows. Frames with the same ones look the same.
-    pub fn shown_drawings(&self, frame: u32) -> Vec<usize> {
+    /// The drawings that a frame of the film shows, and where the camera is. Frames with the
+    /// same ones look the same.
+    pub fn picture(&self, frame: u32, dims: CanvasDims) -> (Vec<usize>, Option<Pose>) {
         let visible = self.list.iter().filter(|plate| plate.visible);
-        visible.map(|plate| plate.at(frame)).collect()
+        let drawings = visible.map(|plate| plate.at(frame)).collect();
+        (drawings, self.camera.pose(frame, self.fps, dims))
     }
 
     /// Turns a frame counted from 1 into one counted from 0.
@@ -160,7 +164,7 @@ impl<E: PerPlate> Plates<E> {
         }
     }
 
-    pub(super) fn describe(&self, recording: &Recording, in_full: bool) -> Value {
+    pub(super) fn describe(&self, recording: &Recording, in_full: bool, dims: CanvasDims) -> Value {
         let strokes = |drawing: &Drawing<E>| {
             let painted = |event: &&RecordedEvent| {
                 matches!(event, RecordedEvent::Stroke { samples, .. }
@@ -184,7 +188,7 @@ impl<E: PerPlate> Plates<E> {
             .map(|(index, plate)| {
                 let mut shown = json!({
                     "id": plate.id, "name": plate.name, "visible": plate.visible,
-                    "offset": plate.offset,
+                    "offset": plate.offset, "distance": plate.distance,
                     "strokes": strokes(&plate.drawings[plate.at(self.frame)]),
                 });
                 if index > 0 {
@@ -201,6 +205,10 @@ impl<E: PerPlate> Plates<E> {
             "active": self.active_id(), "frame": self.frame + 1, "frames": self.frames(),
             "fps": self.fps, "back_to_front": plates,
         });
+        if !self.camera.is_empty() {
+            let board = self.list[0].distance;
+            reply["camera"] = (self.camera).describe(self.frames(), self.fps, dims, board);
+        }
         if self.on_glass() {
             reply["drawing"] = drawing(&self.list[self.active], self.current);
         }

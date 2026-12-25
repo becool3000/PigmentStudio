@@ -11,7 +11,7 @@ use crate::{
     stroke_move::{between, Moved, StrokeMover},
 };
 use egui::{emath::Rot2, Pos2, Vec2};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -26,7 +26,7 @@ const STIFF: f32 = 0.75;
 const REACH: f32 = 3.;
 
 /// How the speed changes on the way.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Ease {
     /// Starts and ends slowly.
@@ -38,7 +38,7 @@ pub enum Ease {
 }
 
 impl Ease {
-    fn at(self, share: f32) -> f32 {
+    pub fn at(self, share: f32) -> f32 {
         match self {
             Self::Both => share * share * (3. - 2. * share),
             Self::SpeedUp => share * share,

@@ -170,6 +170,9 @@ pub enum ServeRequest {
         visible: Option<bool>,
         #[serde(default)]
         offset: Option<[i32; 2]>,
+        /// How far away the plate is for the camera.
+        #[serde(default)]
+        distance: Option<f32>,
         #[serde(default)]
         above: Option<String>,
         #[serde(default)]
@@ -224,6 +227,12 @@ pub enum ServeRequest {
     },
     ChangeFilm {
         fps: u32,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    /// Replaces the keys of the camera. An empty list takes it away.
+    SetCamera {
+        keys: Vec<crate::camera::KeyRequest>,
         #[serde(default)]
         expected_revision: Option<u64>,
     },
@@ -288,6 +297,9 @@ pub enum ServeRequest {
         /// Trace the drawings before and after the shown one over the picture.
         #[serde(default)]
         onion: bool,
+        /// Look through the camera, as the film does.
+        #[serde(default)]
+        camera: bool,
     },
     BrushState {
         #[serde(default)]
@@ -364,6 +376,7 @@ impl ServeRequest {
                 name,
                 visible,
                 offset,
+                distance,
                 above,
                 expected_revision,
             } => {
@@ -371,6 +384,7 @@ impl ServeRequest {
                     name,
                     visible,
                     offset,
+                    distance,
                     above,
                 };
                 (PlateRequest::Change { plate, change }, expected_revision)
@@ -428,6 +442,10 @@ impl ServeRequest {
                 fps,
                 expected_revision,
             } => (PlateRequest::SetSpeed { fps }, expected_revision),
+            Self::SetCamera {
+                keys,
+                expected_revision,
+            } => (PlateRequest::SetCamera { keys }, expected_revision),
             Self::AddInBetweens {
                 from,
                 to,
@@ -1185,11 +1203,15 @@ impl ServeSession {
                 max_edge,
                 frame,
                 onion,
+                camera,
             } => {
+                self.plates.check_look(onion, camera)?;
                 let frame = frame.map(|frame| self.plates.check_frame(frame));
                 self.plates.peek(frame.transpose()?);
+                self.plates.look_through(camera);
                 let result = self.capture(&out, surface, region, max_edge, onion);
                 self.plates.peek(None);
+                self.plates.look_through(false);
                 result
             }
             ServeRequest::BrushState { brush } => {
@@ -1391,6 +1413,7 @@ impl ServeSession {
             | ServeRequest::DeleteDrawing { .. }
             | ServeRequest::SelectFrame { .. }
             | ServeRequest::ChangeFilm { .. }
+            | ServeRequest::SetCamera { .. }
             | ServeRequest::AddInBetweens { .. } => unreachable!("handled above"),
         }
     }

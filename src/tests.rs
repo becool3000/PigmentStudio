@@ -8300,6 +8300,143 @@ fn dx12_plates_look_like_paint_laid_in_place() {
 }
 
 #[test]
+fn dx12_the_camera_moves_plates_like_a_real_one() {
+    use plates::PlateRequest::*;
+    let dims = gpu::CanvasDims::new(256, 192);
+    let mut glass = Glass::new(dims);
+    glass.rig.paint.lighting.enabled = false;
+    // Dried and wet paint with charcoal on the board, and a glaze on glass.
+    let mut back = plate_strokes(
+        4,
+        "back",
+        &[[20., 60., 230., 60.], [90., 20., 90., 170.]],
+        2,
+    );
+    back.events.push(
+        serde_json::from_value(serde_json::json!({
+            "type": "stroke", "surface": "canvas", "brush": "round", "charcoal": true,
+            "diameter": 20, "samples": [
+                {"x": 60, "y": 140, "pressure": 0.9, "timestamp_ms": 0},
+                {"x": 200, "y": 150, "pressure": 0.9, "timestamp_ms": 160}]
+        }))
+        .unwrap(),
+    );
+    glass.paint(&back);
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    glass.paint(&plate_strokes(1, "front", &[[100., 40., 150., 150.]], 2));
+    let still = glass.shown();
+
+    let camera = |keys: serde_json::Value| SetCamera {
+        keys: serde_json::from_value(keys).unwrap(),
+    };
+    let distance = |plate: &str, distance: f32| Change {
+        plate: plate.into(),
+        change: plates::PlateChange {
+            distance: Some(distance),
+            ..Default::default()
+        },
+    };
+    let through = |glass: &mut Glass, frame: u32| {
+        glass.plates.look_through(true);
+        glass.plates.peek(Some(frame - 1));
+        let shown = glass.shown();
+        glass.plates.peek(None);
+        glass.plates.look_through(false);
+        shown
+    };
+    let at = |x: usize, y: usize| (y * 256 + x) * 4;
+    // The largest and the mean difference of pixels that `place` finds in both pictures.
+    let differ = |a: &[u8], b: &[u8], place: &dyn Fn(usize, usize) -> (usize, usize)| {
+        let (mut most, mut sum, mut count) = (0, 0u64, 0);
+        for (x, y) in (60..200).flat_map(|x| (50..142).map(move |y| (x, y))) {
+            let (from_x, from_y) = place(x, y);
+            for channel in 0..3 {
+                let by = a[at(x, y) + channel].abs_diff(b[at(from_x, from_y) + channel]);
+                most = most.max(by);
+                sum += u64::from(by);
+                count += 1;
+            }
+        }
+        (most, sum as f32 / count as f32)
+    };
+
+    let keys = serde_json::json!([
+        {"frame": 1}, {"frame": 4, "x": 148, "y": 90}, {"frame": 8, "x": 148, "y": 90, "zoom": 2}
+    ]);
+    let reply = glass.run(camera(keys)).unwrap();
+    assert_eq!((&reply["frames"], glass.plates.frames()), (&8.into(), 8));
+    assert_eq!(reply["camera"]["past_the_edge"]["frame"], 4);
+    // Only the film moves. The painting stays where brushes can reach it.
+    assert!(glass.shown() == still && through(&mut glass, 1) == still);
+    // A pan by whole pixels shows the same paint in another place, with either plate in use.
+    let panned = through(&mut glass, 4);
+    let moved = |x: usize, y: usize| (x + 20, y - 6);
+    assert!(differ(&panned, &still, &moved).0 <= 2);
+    glass.select("board");
+    assert!(differ(&through(&mut glass, 4), &still, &moved).0 <= 2);
+    // Closer up, every second pixel is about where it was, in the same color.
+    let close = through(&mut glass, 8);
+    let nearer = |x: usize, y: usize| (148 + x / 2 - 64, 90 + y / 2 - 48);
+    let (_, mean) = differ(&close, &still, &nearer);
+    assert!(mean < 2.5, "{mean}");
+
+    // The board goes only half as far when it is twice as far away.
+    assert!(glass.run(distance("board", 0.5)).is_err());
+    glass.run(distance("board", 2.)).unwrap();
+    let deep = through(&mut glass, 4);
+    let bare = [40, 60];
+    assert!((0..3).all(|channel| {
+        let a = deep[at(bare[0], bare[1]) + channel];
+        a.abs_diff(still[at(bare[0] + 10, bare[1] - 3) + channel]) <= 2
+    }));
+    assert!(differ(&deep, &panned, &|x, y| (x, y)).0 > 20);
+
+    // The project keeps the camera and the distances.
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("camera.pigment");
+    let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
+    let (paint, recording) = (&glass.rig.paint, &glass.recording);
+    recording::save_with_plates(&device, &queue, paint, recording, &glass.plates, &path).unwrap();
+    let (meta, bytes) = crate::project::read_project(&path).unwrap();
+    let mut opened = Glass::new(dims);
+    opened.rig.paint.lighting.enabled = false;
+    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    opened.recording = meta.recording;
+    opened
+        .rig
+        .canvas(&[Command::LoadProject(bytes), Command::SetCoats(coats)]);
+    assert!(opened.shown() == still && through(&mut opened, 4) == deep);
+
+    // The film shows the camera, and taking it away brings the painting back.
+    let out = folder.path().join("film");
+    let request = film_export::Request {
+        out: out.clone(),
+        repeat: None,
+        max_edge: None,
+    };
+    let plan = film_export::Plan::new(request, dims, 12, 8).unwrap();
+    let mut filming = film_export::Filming::start(plan);
+    while filming
+        .step(&mut glass.plates, &device, &queue, &mut glass.rig.paint)
+        .inspect(|result| assert!(result.is_ok()))
+        .is_none()
+    {
+        let _ = device.poll(wgpu::Maintain::Wait);
+    }
+    glass.plates.peek(None);
+    let image =
+        gpu::load_png_rgba_sized(&out.join("frame-0004.png"), dims.width, dims.height).unwrap();
+    assert!(image == deep);
+    glass.run(camera(serde_json::json!([]))).unwrap();
+    assert_eq!(glass.plates.frames(), 1);
+    assert!(glass.shown() == still);
+}
+
+#[test]
 fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
     let dims = gpu::CanvasDims::new(256, 192);
     let paint = |x: f32| {

@@ -15,6 +15,7 @@ All notable changes to Pigment Studio are documented in this file.
 - Added **Onion** (an onion skin) to the frame strip: thin outlines show the drawing before in red and the next one in blue. Agents get the same view with `"onion": true` in `capture`. It is never part of the painting or an export.
 - Films can be saved with **File > Share Painting > Film**: as a GIF that loops, an MP4 video or numbered PNG images. Agents use `render_film`. Videos use the encoder of Windows, so there is nothing to install on most computers.
 - Added **In-betweens** to the frame strip: Studio paints the drawings between two poses, with soft, faster, slower or even speed. Parts swing around their joint. Agents use `add_in_betweens`.
+- Added a camera for films: the 🎥 button in the frame strip lets you drag the picture and zoom with the wheel, and each change becomes a key at that frame. Give plates a **Distance** for real depth: mountains barely move while snow in front rushes past. The camera can also shake. Agents use `set_camera`, and `capture` with `"camera": true`.
 - Explained in the agent painting guide how to change finished strokes, and how to stop or use the paint that brushes carry between them.
 - Fixed a new painting showing dried paint from the previous one when both had the same size.
 

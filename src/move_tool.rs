@@ -223,7 +223,7 @@ impl Studio {
             ..Default::default()
         };
         if on {
-            self.slide_tool.on = false;
+            self.leave_plate_tools();
             self.note_tool = false;
             self.workbench.sampling = false;
             self.workbench_status = if self.agent_attachment.is_some() {

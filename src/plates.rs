@@ -20,8 +20,10 @@ pub use file::PlatesMeta;
 pub use film::{DrawingChange, FASTEST};
 
 use crate::{
+    camera::{self, Camera, KeyRequest, Pose},
     gpu::{CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, MAX_COMMANDS},
     in_betweens,
+    lens::{Lens, Sheet},
     recording::{RecordedEvent, Recording},
 };
 use serde_json::Value;
@@ -64,6 +66,8 @@ struct Plate<E> {
     visible: bool,
     /// How far the glass slid with all its drawings, in canvas pixels.
     offset: [i32; 2],
+    /// How far away it is for the camera. 1 follows the camera.
+    distance: f32,
     /// In the order of the film. Never empty, and always one for the board.
     drawings: Vec<Drawing<E>>,
 }
@@ -161,6 +165,10 @@ pub enum PlateRequest {
     SetSpeed {
         fps: u32,
     },
+    /// Replaces all keys of the camera. None at all takes the camera away.
+    SetCamera {
+        keys: Vec<KeyRequest>,
+    },
     /// Leads from one drawing to another. It takes many steps, so [`in_betweens::Painter`]
     /// does it and not [`Plates::run`].
     AddInBetweens(in_betweens::Request),
@@ -171,6 +179,7 @@ pub struct PlateChange {
     pub name: Option<String>,
     pub visible: Option<bool>,
     pub offset: Option<[i32; 2]>,
+    pub distance: Option<f32>,
     /// Lay the plate directly over this one.
     pub above: Option<String>,
 }
@@ -181,6 +190,7 @@ pub struct PlateInfo<'a> {
     pub name: &'a str,
     pub visible: bool,
     pub active: bool,
+    pub distance: f32,
 }
 
 pub struct Plates<E> {
@@ -196,6 +206,10 @@ pub struct Plates<E> {
     fps: u32,
     /// Another frame to look at, while the easel stays as it is.
     peek: Option<u32>,
+    camera: Camera,
+    /// Shows the picture through the camera and not as it was painted.
+    through: bool,
+    lens: Option<Arc<Lens>>,
     removed: Option<Removed<E>>,
     view: Option<PaintGpu>,
     onion: Option<onion::Onion>,
@@ -218,6 +232,7 @@ impl<E> Default for Plates<E> {
                 name: "Board".into(),
                 visible: true,
                 offset: [0, 0],
+                distance: 1.,
                 drawings: vec![Drawing {
                     id: BOARD.into(),
                     hold: 1,
@@ -232,6 +247,9 @@ impl<E> Default for Plates<E> {
             frame: 0,
             fps: film::USUAL_FPS,
             peek: None,
+            camera: Camera::default(),
+            through: false,
+            lens: None,
             removed: None,
             view: None,
             onion: None,
@@ -287,6 +305,18 @@ fn stack(
     commands
 }
 
+/// Plates and the camera show the painting on a second canvas, without ink.
+fn check_canvas(dims: CanvasDims, board: &Recording) -> Result<(), String> {
+    if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
+        return Err(
+            "Glass plates and the camera need a canvas of at most 2048 × 2048 pixels.".into(),
+        );
+    }
+    let ink = |_| "Glass plates and the camera don't work in a painting with ink yet.".to_owned();
+    let mut events = board.events.iter();
+    events.try_for_each(|event| check_event(event, true, false).map_err(ink))
+}
+
 /// Ink and charcoal lie over all plates, so they can't go on a sheet between others.
 pub fn check_event(event: &RecordedEvent, plates_used: bool, on_glass: bool) -> Result<(), String> {
     match event {
@@ -328,9 +358,9 @@ impl<E> Plate<E> {
 }
 
 impl<E: PerPlate> Plates<E> {
-    /// False for an ordinary painting without glass.
+    /// False for an ordinary painting without glass or a camera.
     pub fn in_use(&self) -> bool {
-        self.list.len() > 1 || !self.list[0].visible
+        self.list.len() > 1 || !self.list[0].visible || !self.camera.is_empty()
     }
 
     pub fn on_glass(&self) -> bool {
@@ -376,6 +406,7 @@ impl<E: PerPlate> Plates<E> {
                 name: &plate.name,
                 visible: plate.visible,
                 active: index == self.active,
+                distance: plate.distance,
             })
     }
 
@@ -451,13 +482,21 @@ impl<E: PerPlate> Plates<E> {
                 }
                 self.fps = fps;
             }
+            PlateRequest::SetCamera { keys } => {
+                let dims = easel.paint.dims;
+                let camera = Camera::new(keys, dims)?;
+                if !camera.is_empty() {
+                    check_canvas(dims, easel.recording)?;
+                }
+                self.camera = camera;
+            }
             PlateRequest::AddInBetweens(_) => {
                 return Err("In-betweens can't be added here.".into());
             }
         }
         self.follow_easel();
         self.stale = true;
-        Ok(self.describe(easel.recording, in_full))
+        Ok(self.describe(easel.recording, in_full, easel.paint.dims))
     }
 
     fn add(
@@ -466,18 +505,11 @@ impl<E: PerPlate> Plates<E> {
         above: Option<String>,
         easel: &mut Easel<'_, E>,
     ) -> Result<(), String> {
-        let dims = easel.paint.dims;
-        if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
-            return Err("Glass plates need a canvas of at most 2048 × 2048 pixels.".into());
-        }
         if self.list.len() >= MOST_PLATES {
             return Err(format!("A painting has at most {MOST_PLATES} plates."));
         }
         if self.list.len() == 1 {
-            for event in &easel.recording.events {
-                check_event(event, true, false)
-                    .map_err(|_| "Glass plates don't work in a painting with ink yet.")?;
-            }
+            check_canvas(easel.paint.dims, easel.recording)?;
         }
         let below = match above {
             Some(id) => self.find(&id)?,
@@ -508,6 +540,7 @@ impl<E: PerPlate> Plates<E> {
             name,
             visible: true,
             offset: [0, 0],
+            distance: 1.,
             drawings: vec![drawing],
         };
         self.list.insert(below + 1, plate);
@@ -524,6 +557,10 @@ impl<E: PerPlate> Plates<E> {
                     .into(),
             );
         }
+        let distance = change.distance.map(camera::check_distance).transpose()?;
+        if index == 0 && distance.is_some_and(|distance| distance < 1.) {
+            return Err("The board needs a distance of 1 or more, so it fills the picture.".into());
+        }
         let above = change
             .above
             .as_ref()
@@ -538,6 +575,7 @@ impl<E: PerPlate> Plates<E> {
         }
         plate.visible = change.visible.unwrap_or(plate.visible);
         plate.offset = change.offset.unwrap_or(plate.offset);
+        plate.distance = distance.unwrap_or(plate.distance);
         if let Some(above) = above {
             let active = self.active_id().to_owned();
             let plate = self.list.remove(index);
@@ -723,11 +761,22 @@ impl<E: PerPlate> Plates<E> {
         let part = if self.stale || is_new {
             Some(dims.canvas_bounds())
         } else {
-            touched.and_then(|touched| moved(touched, self.offset(), dims))
+            touched.and_then(|touched| match self.seen_from(dims) {
+                Some(_) => Some(dims.canvas_bounds()),
+                None => moved(touched, self.offset(), dims),
+            })
         };
+        let pose = self.seen_from(dims);
         if let Some(part) = part {
-            view.look_like(paint);
-            let commands = self.show(paint, part);
+            self.dress(&mut view, paint);
+            let commands = if let Some(pose) = pose {
+                let lens = (self.lens).get_or_insert_with(|| Arc::new(Lens::new(device)));
+                let lens = lens.clone();
+                self.show_through(paint, pose, &lens)
+            } else {
+                view.copy_sketch(encoder, paint, part);
+                self.show(paint, part)
+            };
             view.encode(device, queue, encoder, &commands);
         }
         self.view = Some(view);
@@ -748,17 +797,110 @@ impl<E: PerPlate> Plates<E> {
         stack(part, paint.dims, board, films)
     }
 
+    /// Lays all visible plates over each other as the camera sees them.
+    fn show_through(&self, paint: &PaintGpu, pose: Pose, lens: &Arc<Lens>) -> Vec<Command> {
+        let dims = paint.dims;
+        let whole = dims.canvas_bounds();
+        let frame = self.shown_frame();
+        let mut commands = vec![Command::ClearPart(whole)];
+        let mut films = Vec::new();
+        for (index, plate) in self.list.iter().enumerate() {
+            let place = pose.place(plate.distance, dims);
+            let Some(place) = place else { continue };
+            let through = |sheet, part| Command::LayThrough(lens.clone(), sheet, place, part);
+            if index == 0 {
+                commands.push(through(Sheet::Sketch(paint.sketch().clone()), whole));
+            }
+            if !plate.visible {
+                continue;
+            }
+            let (coats, ground) = plate.films(&plate.drawings[plate.at(frame)], paint);
+            commands.extend(ground.map(|ground| through(Sheet::Ground(ground), whole)));
+            for (film, offset) in coats {
+                let [left, top, width, height] = film.bounds().map(|value| value as i32);
+                let bounds = [left + offset[0], top + offset[1], width, height];
+                let is_board = index == 0;
+                let part = if is_board {
+                    Some(whole)
+                } else {
+                    place.shown(bounds, dims)
+                };
+                if let Some(part) = part {
+                    let sheet = Sheet::Film {
+                        film,
+                        offset,
+                        is_board,
+                    };
+                    films.push((through(sheet, part), part));
+                }
+            }
+        }
+        // Coats this deep are buried, as in `stack`.
+        films.drain(..films.len().saturating_sub(MAX_COMMANDS / 2 - 2));
+        let mut below = None;
+        for (film, part) in films {
+            commands.extend(below.map(Command::DryPart));
+            commands.push(film);
+            below = Some(part);
+        }
+        commands
+    }
+
+    /// What the camera sees in the shown frame. `None` shows the plates as they were painted.
+    fn seen_from(&self, dims: CanvasDims) -> Option<Pose> {
+        let camera = self.through.then_some(&self.camera)?;
+        let pose = camera.pose(self.shown_frame(), self.fps, dims)?;
+        (!pose.is_still()).then_some(pose)
+    }
+
+    fn shows_camera(&self) -> bool {
+        self.through && !self.camera.is_empty()
+    }
+
+    /// Looks through the camera, or at the plates as they were painted. Returns what it was
+    /// before.
+    pub fn look_through(&mut self, camera: bool) -> bool {
+        self.stale |= self.through != camera && !self.camera.is_empty();
+        std::mem::replace(&mut self.through, camera)
+    }
+
+    /// Fails if a capture can't show what it asks for.
+    pub fn check_look(&self, onion: bool, camera: bool) -> Result<(), String> {
+        match (onion, camera) {
+            (true, true) => Err("Onion skins don't show through the camera. Leave one out.".into()),
+            (_, true) if self.camera.is_empty() => {
+                Err("The film has no camera yet. Add one with set_camera.".into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub fn camera(&self) -> &Camera {
+        &self.camera
+    }
+
+    /// For a painting that has glass plates. Others need [`PlateRequest::SetCamera`].
+    pub fn put_camera(&mut self, camera: Camera) {
+        self.camera = camera;
+        self.stale = true;
+        self.follow_easel();
+    }
+
+    fn dress(&self, view: &mut PaintGpu, paint: &PaintGpu) {
+        view.look_like(paint);
+        // The reference stays with the painting and not with the camera.
+        view.layers.reference_visible &= !self.shows_camera();
+    }
+
     /// The canvas to look at: the stack, or the painting itself without plates.
     ///
     /// Call [`Plates::refresh`] first.
     pub fn shown<'a>(&'a mut self, paint: &'a mut PaintGpu) -> &'a mut PaintGpu {
-        match &mut self.view {
-            Some(view) => {
-                view.look_like(paint);
-                view
-            }
-            None => paint,
-        }
+        let Some(mut view) = self.view.take() else {
+            return paint;
+        };
+        self.dress(&mut view, paint);
+        self.view.insert(view)
     }
 
     /// [`Plates::refresh`] and [`Plates::shown`] in one, outside of the frame loop.

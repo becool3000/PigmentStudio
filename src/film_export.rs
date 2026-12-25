@@ -7,6 +7,7 @@
 mod video;
 
 use crate::{
+    camera::Pose,
     gpu::{self, CanvasDims, PaintGpu},
     plates::{PerPlate, Plates},
 };
@@ -153,7 +154,7 @@ pub struct Filming {
     drawn: u32,
     /// Drawn, but the writer had no room.
     waiting: Option<Picture>,
-    shown: Vec<usize>,
+    shown: (Vec<usize>, Option<Pose>),
 }
 
 impl Filming {
@@ -167,7 +168,7 @@ impl Filming {
             total,
             drawn: 0,
             waiting: None,
-            shown: Vec::new(),
+            shown: Default::default(),
         }
     }
 
@@ -189,11 +190,12 @@ impl Filming {
     ) -> Option<Result<Value, String>> {
         if self.waiting.is_none() && self.drawn < self.total {
             let frame = self.drawn % self.frames;
-            let shown = plates.shown_drawings(frame);
+            let shown = plates.picture(frame, paint.dims);
             self.waiting = Some(if self.drawn > 0 && shown == self.shown {
                 Picture::Same
             } else {
                 plates.peek(Some(frame));
+                plates.look_through(true);
                 let mut encoder = device.create_command_encoder(&Default::default());
                 let dims = paint.dims;
                 let picture = plates.show_now(device, queue, paint);
@@ -212,11 +214,13 @@ impl Filming {
                 _ => self.pictures = None,
             }
         }
-        match self.result.try_recv() {
-            Ok(result) => Some(result),
-            Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err("The film writer stopped.".into())),
-        }
+        let result = match self.result.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err("The film writer stopped.".into()),
+        };
+        plates.look_through(false);
+        Some(result)
     }
 }
 

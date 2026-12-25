@@ -47,6 +47,8 @@ pub struct CanvasCapture {
     pub frame: Option<u32>,
     /// Trace the neighbor drawings over the picture.
     pub onion: bool,
+    /// Look through the camera, as the film does.
+    pub camera: bool,
     pub complete: SyncSender<Result<Vec<u8>, String>>,
 }
 
@@ -312,6 +314,7 @@ impl LiveSession {
                 max_edge,
                 frame,
                 onion,
+                camera,
             } => {
                 if !matches!(surface, crate::serve::CaptureSurface::Canvas) {
                     return Err("Live capture supports the canvas surface.".into());
@@ -326,6 +329,7 @@ impl LiveSession {
                         bounds,
                         frame,
                         onion,
+                        camera,
                         complete,
                     })
                     .map_err(|_| "Studio disconnected before capture.")?;
@@ -400,7 +404,8 @@ impl LiveSession {
                     "Live attachment supports ping, apply_batch, capture, read_strokes, \
                      strokes_at, change_strokes, undo_strokes, plates, add_plate, select_plate, \
                      change_plate, delete_plate, restore_plate, add_drawing, change_drawing, \
-                     delete_drawing, select_frame, change_film, add_in_betweens and render_film."
+                     delete_drawing, select_frame, change_film, set_camera, add_in_betweens \
+                     and render_film."
                         .into(),
                 )
             }
