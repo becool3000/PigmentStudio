@@ -14,6 +14,7 @@ mod frames_panel;
 mod gif_export;
 mod gpu;
 mod html_viewer;
+mod in_betweens;
 mod live_agent;
 mod move_tool;
 mod notes;
@@ -1064,7 +1065,7 @@ impl ApplicationHandler for App {
             studio.advance_film(now);
         }
         let polling = studio.exporting.is_some()
-            || studio.is_filming()
+            || studio.film_is_busy()
             || studio.saving_note.is_some()
             || studio.agent_attachment.is_some()
             || studio.codex_run.is_some()
@@ -1661,7 +1662,7 @@ impl Studio {
         self.stop_film();
         self.reset_pen();
         self.rag_gesture = None;
-        if self.undo_slide() || self.plate_request.is_some() {
+        if self.film_is_busy() || self.undo_slide() || self.plate_request.is_some() {
             return;
         }
         if self.restoring_undo || self.gpu_undo_depth == 0 || !self.replay_queue.is_empty() {
@@ -2798,7 +2799,7 @@ impl Studio {
 
     fn document_action_busy(&self) -> bool {
         self.exporting.is_some()
-            || self.is_filming()
+            || self.film_is_busy()
             || self.export_path.is_some()
             || self.pending_texture_set.is_some()
             || self.pending_agent.is_some()
@@ -3217,7 +3218,7 @@ impl Studio {
             && !self.show_texture_set
             && !self.show_gif_export
             && !self.film.show_export
-            && !self.is_filming()
+            && !self.film_is_busy()
             && self.active_note_at.is_none()
     }
 
@@ -3392,7 +3393,7 @@ impl Studio {
             || self.restoring_undo
             || self.move_tool.is_busy()
             || self.plate_request.is_some()
-            || self.is_filming()
+            || self.film_is_busy()
             || self.document_action.is_some()
             || self.confirm_document_action.is_some()
             || self.action_after_save.is_some()
@@ -3562,7 +3563,7 @@ impl Studio {
             let typing = showing_dialog || ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty()
                 && (self.gpu_undo_depth > 0 || self.slide_tool.can_undo());
-            let can_export = self.exporting.is_none() && !self.is_filming() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
+            let can_export = self.exporting.is_none() && !self.film_is_busy() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
             let undo_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
@@ -4602,6 +4603,7 @@ impl Studio {
             self.texture_set_ui(ctx);
             self.gif_export_ui(ctx);
             self.film_export_ui(ctx);
+            self.in_betweens_ui(ctx);
         }
 
         if self.workbench.lighting != prev_lighting
@@ -6578,6 +6580,7 @@ impl Studio {
             self.stop_film();
         }
         self.run_plate_request();
+        self.step_in_betweens();
         let had_paint_work =
             self.commands.iter().any(|c| matches!(c, Command::Dab(_))) || self.gravity.enabled;
         let acquired = Instant::now();

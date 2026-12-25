@@ -400,7 +400,7 @@ impl LiveSession {
                     "Live attachment supports ping, apply_batch, capture, read_strokes, \
                      strokes_at, change_strokes, undo_strokes, plates, add_plate, select_plate, \
                      change_plate, delete_plate, restore_plate, add_drawing, change_drawing, \
-                     delete_drawing, select_frame, change_film and render_film."
+                     delete_drawing, select_frame, change_film, add_in_betweens and render_film."
                         .into(),
                 )
             }

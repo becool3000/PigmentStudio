@@ -3,9 +3,10 @@
 //! Every plate repeats its drawings until the longest plate ends, so a swimming fish needs
 //! only one stroke of its tail.
 
-use super::{Drawing, Easel, Parked, PerPlate, Plate, Plates, Removed};
+use super::{Drawing, Easel, Parked, PerPlate, Plate, PlateRequest, Plates, Removed};
 use crate::{
     gpu::{Coats, Desk, UndoHistory},
+    in_betweens::{self, Key, Plan},
     recording::{RecordedEvent, Recording},
 };
 use serde_json::{json, Value};
@@ -220,6 +221,56 @@ impl<E: PerPlate> Plates<E> {
     pub(super) fn go_to(&mut self, frame: u32, plate: usize, easel: &mut Easel<'_, E>) {
         self.frame = frame;
         self.switch_plate(plate, easel);
+    }
+
+    /// The request that returns to a drawing of `plate`. The board has only `frame`, counted
+    /// from 1.
+    pub fn way_back(&self, drawing: &str, frame: u32, plate: String) -> PlateRequest {
+        let frame = match self.find_drawing(drawing) {
+            Ok((plate, place)) => self.list[plate].first_frame(place) + 1,
+            Err(_) => frame.min(self.frames()),
+        };
+        let plate = Some(plate);
+        PlateRequest::SelectFrame { frame, plate }
+    }
+
+    /// Works out the drawings between two poses. `recording` belongs to the easel.
+    pub fn plan_in_betweens(
+        &self,
+        request: &in_betweens::Request,
+        recording: &Recording,
+    ) -> Result<Plan, String> {
+        let from = request.from.as_deref().unwrap_or(self.drawing_id());
+        let (plate, from) = self
+            .find_drawing(from)
+            .map_err(|message| match request.from {
+                Some(_) => message,
+                None => {
+                    "The board stays the same in the whole film. Select a glass plate first.".into()
+                }
+            })?;
+        let drawings = &self.list[plate].drawings;
+        let to = match &request.to {
+            Some(to) => match self.find_drawing(to)? {
+                (other, to) if other == plate => to,
+                _ => return Err("Both drawings have to be on the same plate.".into()),
+            },
+            None => (from + 1) % drawings.len(),
+        };
+        if from == to {
+            return Err("In-betweens need two different drawings on the plate.".into());
+        }
+        request.hold.map(check_hold).transpose()?;
+        let key = |place: usize| {
+            let drawing = &drawings[place];
+            let parked = drawing.parked.as_ref();
+            Key {
+                id: &drawing.id,
+                offset: drawing.offset,
+                events: &parked.map_or(recording, |parked| &parked.recording).events,
+            }
+        };
+        Plan::new(request, &self.list[plate].id, from + 2, key(from), key(to))
     }
 
     fn new_drawing_id(&mut self) -> String {

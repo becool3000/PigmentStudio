@@ -2,14 +2,18 @@
 
 use crate::{
     gpu::{self, Surface},
+    in_betweens,
     live_agent::PlateJob,
     move_tool::Handles,
     plates::{Easel, PerPlate, PlateChange, PlateRequest, BOARD},
-    project, recording,
+    project,
+    recording::{self, RecordedEvent},
     stroke::Source,
+    stroke_move::{Moved, StrokeMover},
     workbench, Studio, UndoMark,
 };
 use egui::{Pos2, Vec2};
+use serde_json::Value;
 use std::collections::VecDeque;
 
 const MOST_SLIDE_UNDOS: usize = 32;
@@ -63,6 +67,92 @@ impl PerPlate for WindowPlate {
         plate.session.auto_flow = enabled;
         plate.session.feed_ready = ready;
         plate
+    }
+}
+
+/// Looking around is not a change.
+fn changes_painting(request: &PlateRequest) -> bool {
+    !matches!(
+        request,
+        PlateRequest::List | PlateRequest::Select { .. } | PlateRequest::SelectFrame { .. }
+    )
+}
+
+impl in_betweens::Studio for Studio {
+    fn run(&mut self, request: PlateRequest) -> Result<Value, String> {
+        self.gravity.enabled = false;
+        self.reset_pen();
+        let changes = changes_painting(&request);
+        let before = self.plates.drawing_id().to_owned();
+        let mut plate = WindowPlate {
+            session: self.workbench.session,
+            session_history: std::mem::take(&mut self.workbench.history),
+            undo_marks: std::mem::take(&mut self.undo_marks),
+            undo_depth: self.gpu_undo_depth,
+            handles: self.move_tool.take_handles(),
+        };
+        let result = self.plates.run(
+            request,
+            Easel {
+                device: &self.device,
+                queue: &self.queue,
+                paint: &mut self.paint,
+                recording: &mut self.recording,
+                extra: &mut plate,
+            },
+        );
+        self.workbench.session = plate.session;
+        self.workbench.history = plate.session_history;
+        self.undo_marks = plate.undo_marks;
+        self.gpu_undo_depth = plate.undo_depth;
+        if self.plates.drawing_id() != before {
+            // The other drawing has its own strokes, palette and brushes.
+            self.move_tool.reset();
+            self.slide_tool.forget_undo();
+            self.load_readback = None;
+            self.rag_stain = None;
+            self.reveal_jar = None;
+            self.dry_notice_until = None;
+            if self.plates.on_glass() {
+                self.paint.layers.active = gpu::ActiveLayer::Paint;
+            } else {
+                self.slide_tool.on = false;
+            }
+        }
+        self.move_tool.put_handles(plate.handles);
+        if changes && result.is_ok() {
+            self.document.changed();
+        }
+        result
+    }
+
+    fn on_easel(&self) -> (&str, usize) {
+        (self.plates.drawing_id(), self.recording.events.len())
+    }
+
+    fn start(
+        &self,
+        mover: &mut StrokeMover,
+        changes: Vec<(usize, RecordedEvent)>,
+    ) -> Result<(), String> {
+        mover.start(&self.paint, &self.recording, self.plates.start(), changes)
+    }
+
+    fn repaint(&self, mover: &mut StrokeMover) -> Result<Option<Moved>, String> {
+        mover.step(&self.device, &self.queue, &self.paint)
+    }
+
+    fn put(&mut self, moved: Moved) {
+        self.commands.push(moved.paste);
+        let strokes: Vec<_> = moved.changes.iter().map(|(index, _)| *index).collect();
+        self.move_tool.forget_handles(&strokes);
+        for (index, event) in moved.changes {
+            self.recording.events[index] = event;
+        }
+    }
+
+    fn way_back(&self, drawing: &str, frame: u32, plate: String) -> PlateRequest {
+        self.plates.way_back(drawing, frame, plate)
     }
 }
 
@@ -191,58 +281,19 @@ impl Studio {
             || self.move_tool.is_busy()
             || self.slide_tool.is_dragging()
             || self.export_path.is_some()
+            || self.film_is_busy()
         {
             return;
         }
         let Some((request, complete)) = self.plate_request.take() else {
             return;
         };
-        self.gravity.enabled = false;
-        self.reset_pen();
-        let changes = !matches!(
-            request,
-            PlateRequest::List | PlateRequest::Select { .. } | PlateRequest::SelectFrame { .. }
-        );
-        let before = self.plates.drawing_id().to_owned();
-        let mut plate = WindowPlate {
-            session: self.workbench.session,
-            session_history: std::mem::take(&mut self.workbench.history),
-            undo_marks: std::mem::take(&mut self.undo_marks),
-            undo_depth: self.gpu_undo_depth,
-            handles: self.move_tool.take_handles(),
-        };
-        let result = self.plates.run(
-            request,
-            Easel {
-                device: &self.device,
-                queue: &self.queue,
-                paint: &mut self.paint,
-                recording: &mut self.recording,
-                extra: &mut plate,
-            },
-        );
-        self.workbench.session = plate.session;
-        self.workbench.history = plate.session_history;
-        self.undo_marks = plate.undo_marks;
-        self.gpu_undo_depth = plate.undo_depth;
-        if self.plates.drawing_id() != before {
-            // The other drawing has its own strokes, palette and brushes.
-            self.move_tool.reset();
-            self.slide_tool.forget_undo();
-            self.load_readback = None;
-            self.rag_stain = None;
-            self.reveal_jar = None;
-            self.dry_notice_until = None;
-            if self.plates.on_glass() {
-                self.paint.layers.active = gpu::ActiveLayer::Paint;
-            } else {
-                self.slide_tool.on = false;
-            }
+        if let PlateRequest::AddInBetweens(request) = request {
+            self.start_in_betweens(&request, complete);
+            return;
         }
-        self.move_tool.put_handles(plate.handles);
-        if changes && result.is_ok() {
-            self.document.changed();
-        }
+        let changes = changes_painting(&request);
+        let result = in_betweens::Studio::run(self, request);
         self.show_plates();
         match (complete, result) {
             (Some(complete), result) => {
@@ -263,7 +314,7 @@ impl Studio {
     }
 
     /// Brings the shown stack up to date outside of the frame.
-    fn show_plates(&mut self) {
+    pub(crate) fn show_plates(&mut self) {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.refresh_plates(&mut encoder);
         self.queue.submit([encoder.finish()]);
@@ -310,7 +361,8 @@ impl Studio {
         egui::CollapsingHeader::new(title)
             .id_salt("glass_plates")
             .show(ui, |ui| {
-                let idle = self.plate_request.is_none() && self.stroke.is_none();
+                let idle =
+                    self.plate_request.is_none() && self.stroke.is_none() && !self.film_is_busy();
                 ui.add_enabled_ui(idle, |ui| self.plate_list(ui));
             });
     }

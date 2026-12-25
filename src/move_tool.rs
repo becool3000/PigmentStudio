@@ -38,6 +38,14 @@ pub struct Handles {
     pivots: HashMap<Vec<usize>, Pos2>,
 }
 
+impl Handles {
+    /// Forgets the handles of strokes that moved without them.
+    pub fn forget(&mut self, strokes: &[usize]) {
+        self.points.retain(|index, _| !strokes.contains(index));
+        (self.pivots).retain(|part, _| !part.iter().any(|index| strokes.contains(index)));
+    }
+}
+
 #[derive(Default)]
 pub struct MoveTool {
     pub on: bool,
@@ -156,6 +164,10 @@ impl MoveTool {
             on: self.on,
             ..Default::default()
         };
+    }
+
+    pub fn forget_handles(&mut self, strokes: &[usize]) {
+        self.handles.forget(strokes);
     }
 
     pub fn take_handles(&mut self) -> Handles {

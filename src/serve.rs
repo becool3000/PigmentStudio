@@ -304,6 +304,19 @@ pub enum ServeRequest {
         #[serde(default)]
         bit_depth: Option<u32>,
     },
+    AddInBetweens {
+        #[serde(default)]
+        from: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+        count: u32,
+        #[serde(default)]
+        ease: crate::in_betweens::Ease,
+        #[serde(default)]
+        hold: Option<u32>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
     /// Writes the film as a GIF, an MP4 or numbered images.
     RenderFilm {
         out: std::path::PathBuf,
@@ -415,6 +428,23 @@ impl ServeRequest {
                 fps,
                 expected_revision,
             } => (PlateRequest::SetSpeed { fps }, expected_revision),
+            Self::AddInBetweens {
+                from,
+                to,
+                count,
+                ease,
+                hold,
+                expected_revision,
+            } => {
+                let request = crate::in_betweens::Request {
+                    from,
+                    to,
+                    count,
+                    ease,
+                    hold,
+                };
+                (PlateRequest::AddInBetweens(request), expected_revision)
+            }
             other => return Err(other),
         })
     }
@@ -1360,7 +1390,8 @@ impl ServeSession {
             | ServeRequest::ChangeDrawing { .. }
             | ServeRequest::DeleteDrawing { .. }
             | ServeRequest::SelectFrame { .. }
-            | ServeRequest::ChangeFilm { .. } => unreachable!("handled above"),
+            | ServeRequest::ChangeFilm { .. }
+            | ServeRequest::AddInBetweens { .. } => unreachable!("handled above"),
         }
     }
 }

@@ -4,7 +4,10 @@ use super::{BatchUndo, Checkpoint, ServeSession, StrokeUndo};
 use crate::film_export::{Filming, Plan, Request};
 use crate::{
     gpu::{Command, PaintGpu},
+    in_betweens::{self, Painter, Studio as _},
     plates::{Easel, PerPlate, PlateRequest, Plates},
+    recording::RecordedEvent,
+    stroke_move::{Moved, StrokeMover},
 };
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -63,32 +66,28 @@ impl ServeSession {
             return Err("The recording is incomplete. Load a valid one first.".into());
         }
         let changes = !matches!(request, PlateRequest::List);
-        let mut progress = Progress {
-            tile_state: self.tile_state,
-            applied_len: self.applied_len,
-            checkpoints: std::mem::take(&mut self.checkpoints),
-            batch_undo: std::mem::take(&mut self.batch_undo),
-            stroke_undo: std::mem::take(&mut self.stroke_undo),
+        let mut reply = match request {
+            PlateRequest::AddInBetweens(request) => self.add_in_betweens(&request)?,
+            request => self.run(request)?,
         };
-        let result = self.plates.run(
-            request,
-            Easel {
-                device: &self.device,
-                queue: &self.queue,
-                paint: &mut self.paint,
-                recording: &mut self.recording,
-                extra: &mut progress,
-            },
-        );
-        self.tile_state = progress.tile_state;
-        self.paint.tile = progress.tile_state;
-        self.applied_len = progress.applied_len;
-        self.checkpoints = progress.checkpoints;
-        self.batch_undo = progress.batch_undo;
-        self.stroke_undo = progress.stroke_undo;
-        let mut reply = result?;
         self.revision += u64::from(changes);
         reply["revision"] = self.revision.into();
+        Ok(reply)
+    }
+
+    fn add_in_betweens(&mut self, request: &in_betweens::Request) -> Result<Value, String> {
+        let plan = self.plates.plan_in_betweens(request, &self.recording)?;
+        let (drawing, plate) = (self.plates.drawing_id(), self.plates.active_id());
+        let mut painter = Painter::new(plan, drawing, self.plates.frame() + 1, plate);
+        let unmatched = loop {
+            if let Some(result) = painter.step(self) {
+                break result?;
+            }
+            let _ = self.device.poll(wgpu::Maintain::Wait);
+        };
+        let mut reply = self.run(PlateRequest::List)?;
+        reply["in_betweens"] = painter.made.into();
+        reply["strokes_in_one_pose_only"] = unmatched.into();
         Ok(reply)
     }
 
@@ -118,5 +117,61 @@ impl ServeSession {
         };
         self.plates.peek(None);
         result
+    }
+}
+
+impl in_betweens::Studio for ServeSession {
+    fn run(&mut self, request: PlateRequest) -> Result<Value, String> {
+        let mut progress = Progress {
+            tile_state: self.tile_state,
+            applied_len: self.applied_len,
+            checkpoints: std::mem::take(&mut self.checkpoints),
+            batch_undo: std::mem::take(&mut self.batch_undo),
+            stroke_undo: std::mem::take(&mut self.stroke_undo),
+        };
+        let result = self.plates.run(
+            request,
+            Easel {
+                device: &self.device,
+                queue: &self.queue,
+                paint: &mut self.paint,
+                recording: &mut self.recording,
+                extra: &mut progress,
+            },
+        );
+        self.tile_state = progress.tile_state;
+        self.paint.tile = progress.tile_state;
+        self.applied_len = progress.applied_len;
+        self.checkpoints = progress.checkpoints;
+        self.batch_undo = progress.batch_undo;
+        self.stroke_undo = progress.stroke_undo;
+        result
+    }
+
+    fn on_easel(&self) -> (&str, usize) {
+        (self.plates.drawing_id(), self.recording.events.len())
+    }
+
+    fn start(
+        &self,
+        mover: &mut StrokeMover,
+        changes: Vec<(usize, RecordedEvent)>,
+    ) -> Result<(), String> {
+        mover.start(&self.paint, &self.recording, self.plates.start(), changes)
+    }
+
+    fn repaint(&self, mover: &mut StrokeMover) -> Result<Option<Moved>, String> {
+        mover.step(&self.device, &self.queue, &self.paint)
+    }
+
+    fn put(&mut self, moved: Moved) {
+        self.submit(&[moved.paste]);
+        for (index, event) in moved.changes {
+            self.recording.events[index] = event;
+        }
+    }
+
+    fn way_back(&self, drawing: &str, frame: u32, plate: String) -> PlateRequest {
+        self.plates.way_back(drawing, frame, plate)
     }
 }

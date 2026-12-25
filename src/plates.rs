@@ -21,6 +21,7 @@ pub use film::{DrawingChange, FASTEST};
 
 use crate::{
     gpu::{CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, MAX_COMMANDS},
+    in_betweens,
     recording::{RecordedEvent, Recording},
 };
 use serde_json::Value;
@@ -160,6 +161,9 @@ pub enum PlateRequest {
     SetSpeed {
         fps: u32,
     },
+    /// Leads from one drawing to another. It takes many steps, so [`in_betweens::Painter`]
+    /// does it and not [`Plates::run`].
+    AddInBetweens(in_betweens::Request),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -447,6 +451,9 @@ impl<E: PerPlate> Plates<E> {
                 }
                 self.fps = fps;
             }
+            PlateRequest::AddInBetweens(_) => {
+                return Err("In-betweens can't be added here.".into());
+            }
         }
         self.follow_easel();
         self.stale = true;
@@ -625,6 +632,8 @@ impl<E: PerPlate> Plates<E> {
             .filter_map(|drawing| drawing.parked.as_mut())
             .collect();
         parked.sort_by_key(|parked| std::cmp::Reverse(parked.turn));
+        // In-betweens have no steps and don't push others out.
+        parked.retain(|parked| parked.history.bytes() > 0);
         let mut bytes = 0;
         for (index, parked) in parked.into_iter().enumerate() {
             bytes += parked.history.bytes();

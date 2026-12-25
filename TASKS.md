@@ -517,7 +517,8 @@ The user chose separate glass plates as the base for animation. Each step brings
 - [x] Onion skin.
 - [ ] Open a saved `.pigment` film in a `--serve` session. Agents can write one, but only the window opens it.
 - [x] Export looping GIFs, numbered images and video.
-- [ ] In-betweens from two poses, with easing.
+- [x] In-betweens from two poses, with easing.
+- Validation of the in-betweens: the middle one looks like the same pose painted directly, within 2 of 255 steps. Through `--serve`, a fish tail with two poses became an 8-drawing swim cycle; three in-betweens took 1.6 s, and 0.45 s the second time. In the window, a test build added, removed and repainted four of them. Not tried yet: clicking the button and its settings by hand, and an attached agent. The full suite has not run on this code.
 - [ ] Camera moves with depth between plates, and optional paint wobble.
 - [ ] A guide chapter on animating well. Test it with a new agent that makes a short film from the guide alone.
 

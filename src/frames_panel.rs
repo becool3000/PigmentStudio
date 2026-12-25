@@ -1,5 +1,7 @@
 //! The frames of the glass plates in the window: the strip below the canvas and playback.
 
+mod between;
+
 use crate::{
     document::SaveStamp,
     film_export::{Filming, Kind, Plan, Request},
@@ -7,6 +9,7 @@ use crate::{
     plates::{DrawingChange, PlateRequest, FASTEST},
     studio_style, Studio,
 };
+use between::BetweenPanel;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind};
 use std::time::{Duration, Instant};
 
@@ -27,6 +30,7 @@ pub struct FilmPanel {
     export: ExportChoice,
     /// The film that is being written.
     job: Option<ExportJob>,
+    between: BetweenPanel,
 }
 
 struct ExportChoice {
@@ -62,17 +66,17 @@ impl FilmPanel {
 impl Studio {
     /// Another frame than the one on the easel shows.
     pub(crate) fn film_is_moving(&self) -> bool {
-        self.film.next.is_some() || self.film.scrubbing || self.is_filming()
+        self.film.next.is_some() || self.film.scrubbing || self.film_is_busy()
     }
 
-    /// A film is being written.
-    pub(crate) fn is_filming(&self) -> bool {
-        self.film.job.is_some()
+    /// A film is being written, or in-betweens are being painted.
+    pub(crate) fn film_is_busy(&self) -> bool {
+        self.film.job.is_some() || self.film.between.is_busy()
     }
 
     /// Returns to the frame on the easel.
     pub(crate) fn stop_film(&mut self) {
-        if self.film_is_moving() && !self.is_filming() {
+        if self.film_is_moving() && !self.film_is_busy() {
             self.film.stand_still();
             self.plates.peek(None);
             self.window.request_redraw();
@@ -329,7 +333,7 @@ impl Studio {
         self.plate_request.is_none()
             && self.stroke.is_none()
             && self.agent_attachment.is_none()
-            && !self.is_filming()
+            && !self.film_is_busy()
     }
 
     fn frame_buttons(&mut self, ui: &mut egui::Ui) -> Option<PlateRequest> {
@@ -356,7 +360,7 @@ impl Studio {
         let playing = self.film.next.is_some();
         let play = egui::Button::new(if playing { "⏹ Stop" } else { "▶ Play" });
         if ui
-            .add_enabled(playing || frames > 1 && !self.is_filming(), play)
+            .add_enabled(playing || frames > 1 && !self.film_is_busy(), play)
             .on_disabled_hover_text("Add a frame first")
             .clicked()
         {
@@ -366,14 +370,13 @@ impl Studio {
                 self.play_film();
             }
         }
-        ui.label(format!(
-            "Frame {} of {frames}",
-            self.plates.shown_frame() + 1
-        ));
-        let onion = egui::Button::new("Onion skin").selected(self.film.onion);
+        ui.label(format!("{} of {frames}", self.plates.shown_frame() + 1));
+        let onion = egui::Button::new("Onion").selected(self.film.onion);
         if ui
             .add_enabled(self.film.onion || self.plates.position().1 > 1, onion)
-            .on_hover_text("Trace the drawing before this one in red and the next one in blue")
+            .on_hover_text(
+                "Onion skin: trace the drawing before this one in red and the next one in blue",
+            )
             .on_disabled_hover_text("Select a glass plate with at least two drawings")
             .clicked()
         {
@@ -391,6 +394,7 @@ impl Studio {
             ui.separator();
             ui.add_enabled_ui(self.plates.on_glass(), |ui| {
                 request = self.drawing_buttons(ui).or(request.take());
+                self.in_betweens_button(ui);
             })
             .response
             .on_disabled_hover_text(
@@ -413,12 +417,12 @@ impl Studio {
         let (position, count) = self.plates.position();
         for (name, help, copy_of) in [
             (
-                "Copy frame",
+                "+ Copy",
                 "Add a copy after this frame, to change it a little",
                 Some(id()),
             ),
             (
-                "Empty frame",
+                "+ Empty",
                 "Add an empty frame after this one, with your palette",
                 None,
             ),
@@ -473,7 +477,7 @@ impl Studio {
         }
         if self.plates.can_restore()
             && ui
-                .button("Bring back")
+                .add(egui::Button::new("⟲").small())
                 .on_hover_text("Bring back what you deleted last")
                 .clicked()
         {
@@ -509,7 +513,7 @@ impl Studio {
                     let frame_at = |x: f32| ((x - start) / width).clamp(0., frames as f32 - 1.);
                     let pointer = response.interact_pointer_pos();
                     if let Some(at) = pointer.map(|pointer| frame_at(pointer.x) as u32) {
-                        if response.dragged() && !playing && !self.is_filming() {
+                        if response.dragged() && !playing && !self.film_is_busy() {
                             dragged = Some(at);
                         }
                         if response.clicked() || response.drag_stopped() {

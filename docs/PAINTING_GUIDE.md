@@ -200,6 +200,7 @@ Every glass plate can hold several drawings that follow each other in a film. Th
 {"op":"select_frame","frame":4,"plate":"plate-1"}
 {"op":"capture","out":"C:/film/frame-04.png","frame":4}
 {"op":"capture","out":"C:/film/onion-04.png","frame":4,"onion":true}
+{"op":"add_in_betweens","from":"drawing-1","to":"drawing-2","count":3,"ease":"both"}
 {"op":"change_film","fps":12}
 {"op":"render_film","out":"C:/film/fish.gif","max_edge":640}
 {"op":"render_film","out":"C:/film/fish.mp4","repeat":4}
@@ -216,9 +217,31 @@ Every glass plate can hold several drawings that follow each other in a film. Th
 - `capture` with `frame` looks at a frame and leaves you where you are. Look at each frame before you call a movement done, and at the last one next to the first.
 - `"onion":true` lays an onion skin over the capture: the drawing before in red and the one after in blue, as thin outlines of the active plate. The shown drawing covers most of what lies behind it. Use it to judge the spacing: lines close together move slowly, and lines far apart move fast. It never becomes part of the painting, so take a plain `capture` for the finished frame.
 - `render_film` writes the whole film with all visible plates. The name in `out` decides the format: `.gif` loops forever with at most 255 colors, `.mp4` has the best colors for its size, and a name without an ending becomes a new folder of `frame-0001.png` and so on. `repeat` plays a video several times, which short cycles need. `max_edge` makes the picture smaller. A GIF at 640 pixels or less is a good size to share.
+- `add_in_betweens` paints the drawings between two poses. See [In-betweens](#in-betweens).
 - `delete_drawing` can be taken back with `restore_plate` until the next deletion. A plate keeps at least one drawing.
 - Make every pose from a copy of the resting pose, not from the pose before it. Then small errors don't add up.
-- In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **Copy frame**, **Empty frame**, **Hold**, **Onion skin** and **Play**. They save the film with **File > Share Painting > Film**. Attached agents share the strip with the person.
+- In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **+ Copy**, **+ Empty**, **Hold**, **In-betweens**, **Onion** and **Play**. They save the film with **File > Share Painting > Film**. Attached agents share the strip with the person.
+
+### In-betweens
+
+Draw the two poses at the ends of a movement, and let Studio paint the way between them:
+
+```json
+{"op":"add_drawing","copy_of":"drawing-1"}
+{"op":"change_strokes","changes":[{"do":"move","group":"tail","rotate_deg":40,"pivot":[400,300]}]}
+{"op":"add_in_betweens","from":"drawing-1","to":"drawing-2","count":3}
+{"op":"add_in_betweens","from":"drawing-2","to":"drawing-1","count":3,"ease":"both"}
+```
+
+- Make the second pose from a copy of the first. In-betweens match the strokes by their place in the recording, so they need the same strokes in both. Strokes that only one pose has switch halfway. `strokes_in_one_pose_only` in the reply counts them.
+- `from` is the active drawing unless you name one, and `to` is the one after it. The new drawings come right after `from`. After the last drawing comes the first, so the last request above closes the loop: from the second pose back to the first.
+- `ease` sets the speed. `both` starts and ends softly and suits most movement, such as a swinging tail. `speed_up` suits falling, `slow_down` suits landing and coming to rest, and `even` suits spinning and steady travel.
+- Strokes that turn together swing around their common point, such as a joint, and keep their length. The largest part carries the others. A turn always takes the short way, so make another pose for more than 180°.
+- To roll or spin something while it travels, turn it around its own middle and carry it with the `offset` of the drawings. In-betweens ease the `offset` too.
+- Size, bends, pressure and brush angle change along the way. Colors and loads don't: they come from the nearer pose.
+- Each new drawing stays for one frame unless you set `hold`. `in_betweens` in the reply lists them. You stay on the drawing you were on.
+- They are ordinary drawings. Look at each one, and change its strokes where the middle of the movement needs more shape. To try other settings, delete them first.
+- Poses matter most. If a movement looks stiff, add a pose in the middle that is not halfway, such as a tail that bends against its swing, and put in-betweens on both sides.
 
 ## Carried paint
 

@@ -368,7 +368,8 @@ pub fn default_points(samples: &[RecordedSample], diameter: f32) -> Vec<f32> {
         .collect()
 }
 
-fn between(a: &RecordedSample, b: &RecordedSample, share: f32) -> RecordedSample {
+/// A sample part of the way from `a` to `b`. Angles turn the short way.
+pub fn between(a: &RecordedSample, b: &RecordedSample, share: f32) -> RecordedSample {
     let mix = |a: f32, b: f32| a + (b - a) * share;
     let turn = |a: f32, b: f32| a + ((b - a + 180.).rem_euclid(360.) - 180.) * share;
     RecordedSample {

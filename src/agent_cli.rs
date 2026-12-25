@@ -248,6 +248,7 @@ fn film() -> Value {
         "drawings": "Each glass plate holds drawings that follow each other. add_drawing adds an empty one, or a copy with copy_of, after the current one or at position, and makes it active. All painting and stroke operations work on the active drawing. The board stays the same in the whole film.",
         "change": "change_drawing sets hold (frames it stays), offset (added to that of the plate) or position. delete_drawing can be taken back with restore_plate.",
         "frames": "Frames count from 1. select_frame goes to one, on plate if given. Shorter plates repeat until the longest one ends. change_film sets fps.",
+        "in_betweens": "add_in_betweens paints count drawings that lead from one pose to another, by default from the active drawing to the next one. After the last drawing comes the first. Make the second pose from a copy of the first with change_strokes. ease is both (slow at both ends), speed_up, slow_down or even.",
         "render": "render_film writes the whole film to out: a looping .gif, an .mp4 that plays it repeat times, or a new folder of numbered PNG images. max_edge makes it smaller.",
         "look": "capture with frame shows any frame and stays on the current one. With onion true it traces the drawing before in red and the one after in blue. plates lists all drawings with their first frame.",
         "example_requests": [
@@ -305,6 +306,7 @@ const LIVE_OPERATIONS: &[&str] = &[
     "delete_drawing",
     "select_frame",
     "change_film",
+    "add_in_betweens",
     "render_film",
 ];
 
@@ -335,6 +337,7 @@ const SERVE_OPERATIONS: &[&str] = &[
     "delete_drawing",
     "select_frame",
     "change_film",
+    "add_in_betweens",
     "render_film",
     "inspect_pixel",
     "inspect_region",

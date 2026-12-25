@@ -8336,6 +8336,155 @@ fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
     assert!(glass.shown() == moved.shown());
 }
 
+impl in_betweens::Studio for Glass {
+    fn run(&mut self, request: plates::PlateRequest) -> Result<serde_json::Value, String> {
+        Glass::run(self, request)
+    }
+
+    fn on_easel(&self) -> (&str, usize) {
+        (self.plates.drawing_id(), self.recording.events.len())
+    }
+
+    fn start(
+        &self,
+        mover: &mut stroke_move::StrokeMover,
+        changes: Vec<(usize, RecordedEvent)>,
+    ) -> Result<(), String> {
+        let start = self.plates.start();
+        mover.start(&self.rig.paint, &self.recording, start, changes)
+    }
+
+    fn repaint(
+        &self,
+        mover: &mut stroke_move::StrokeMover,
+    ) -> Result<Option<stroke_move::Moved>, String> {
+        let _ = self.rig.device.poll(wgpu::Maintain::Wait);
+        mover.step(&self.rig.device, &self.rig.queue, &self.rig.paint)
+    }
+
+    fn put(&mut self, moved: stroke_move::Moved) {
+        self.rig.canvas(&[moved.paste]);
+        for (index, event) in moved.changes {
+            self.recording.events[index] = event;
+        }
+    }
+
+    fn way_back(&self, drawing: &str, frame: u32, plate: String) -> plates::PlateRequest {
+        self.plates.way_back(drawing, frame, plate)
+    }
+}
+
+#[test]
+fn dx12_in_betweens_look_like_painted_poses() {
+    use in_betweens::Studio;
+    use plates::{DrawingChange, PlateRequest::*};
+    let dims = gpu::CanvasDims::new(256, 192);
+    let mut glass = Glass::new(dims);
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    glass.paint(&plate_strokes(1, "body", &[[120., 100., 230., 100.]], 1));
+    glass.paint(&plate_strokes(4, "tail", &[[110., 100., 40., 100.]], 1));
+    let tail = glass.recording.events.len() - 1;
+    let copy = |id: &str| AddDrawing {
+        plate: None,
+        copy_of: Some(id.into()),
+        position: None,
+        hold: None,
+    };
+    let turn = |glass: &mut Glass, turn_deg: f32| {
+        let mut event = glass.recording.events[tail].clone();
+        stroke_parts::Transform {
+            pivot: [110., 100.].into(),
+            turn_deg,
+            scale: 1.,
+            by: egui::Vec2::ZERO,
+        }
+        .apply(&mut event);
+        let mut mover = Default::default();
+        Studio::start(glass, &mut mover, vec![(tail, event)]).unwrap();
+        let moved = loop {
+            if let Some(moved) = Studio::repaint(glass, &mut mover).unwrap() {
+                break moved;
+            }
+        };
+        glass.put(moved);
+    };
+    let rest = glass.shown();
+    glass.run(copy("drawing-1")).unwrap();
+    turn(&mut glass, 60.);
+    let change = DrawingChange {
+        offset: Some([20, 0]),
+        ..Default::default()
+    };
+    let drawing = "drawing-2".to_owned();
+    glass.run(ChangeDrawing { drawing, change }).unwrap();
+    let raised = glass.shown();
+    let look = |glass: &mut Glass, frame: u32| {
+        glass.plates.peek(Some(frame - 1));
+        let shown = glass.shown();
+        glass.plates.peek(None);
+        shown
+    };
+
+    let request = |from: &str, count| in_betweens::Request {
+        from: Some(from.into()),
+        to: None,
+        count,
+        ease: in_betweens::Ease::Even,
+        hold: None,
+    };
+    let add = |glass: &mut Glass, from: &str, count| {
+        let request = request(from, count);
+        let plan = (glass.plates).plan_in_betweens(&request, &glass.recording)?;
+        let (drawing, frame) = (glass.plates.drawing_id(), glass.plates.frame() + 1);
+        let mut painter = in_betweens::Painter::new(plan, drawing, frame, "plate-1");
+        loop {
+            if let Some(result) = painter.step(glass) {
+                break result.map(|_| painter.made);
+            }
+        }
+    };
+    let made = add(&mut glass, "drawing-1", 3).unwrap();
+    assert_eq!(made, ["drawing-3", "drawing-4", "drawing-5"]);
+    // You stay where you were, and both poses stay as they were.
+    assert_eq!(
+        (glass.plates.drawing_id(), glass.plates.frames()),
+        ("drawing-2", 5)
+    );
+    assert!(glass.shown() == raised);
+    let film: Vec<_> = (1..=5).map(|frame| look(&mut glass, frame)).collect();
+    assert!(film[0] == rest && film[4] == raised);
+    assert!(film.windows(2).all(|pair| pair[0] != pair[1]));
+
+    // Back to the first pose comes after the last one.
+    add(&mut glass, "drawing-2", 1).unwrap();
+    assert_eq!(glass.plates.frames(), 6);
+    let back = look(&mut glass, 6);
+
+    // The middle looks like the pose painted that way in the first place.
+    let first = SelectFrame {
+        frame: 1,
+        plate: None,
+    };
+    glass.run(first).unwrap();
+    glass.run(copy("drawing-1")).unwrap();
+    turn(&mut glass, 30.);
+    glass.plates.slide([10, 0], false);
+    let expected = glass.shown();
+    for middle in [&film[2], &back] {
+        let off = expected
+            .iter()
+            .zip(middle)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max();
+        assert!(off <= Some(2), "off by {off:?}");
+    }
+    assert!(add(&mut glass, "drawing-9", 1).is_err());
+}
+
 #[test]
 fn dx12_films_are_written_as_shown() {
     use plates::PlateRequest::*;
