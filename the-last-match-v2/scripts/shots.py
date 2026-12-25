@@ -117,6 +117,7 @@ def flame(shot, t):
         return go(t, 0, 1.4, 0.72, 1.0) * (1 + 0.035 * n), go(t, 0.1, 1.5, -0.22, 0.04) + 0.05 * n
     if shot == "gust":
         _, lean, h = fire(t)
+        h *= go(t, 2.0, 2.9, 1.0, 0.74)                      # it stays clear of the sheltering fingers
         wild = 1 + 2.0 * min(lean, 1) if lean > 0.3 else 1
         return max(h * (1 + 0.05 * n * wild), 0.12), lean + 0.07 * n * wild
     if shot == "light":

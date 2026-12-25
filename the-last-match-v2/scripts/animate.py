@@ -1,4 +1,5 @@
 """Paint every drawing of a shot: python animate.py <shot> [last drawing]
+One at a time: a session needs about 8 GB. Drawings that exist are kept, so delete them to paint them again.
 The first drawing is a full painting. Each later one goes over it, only where the picture changed."""
 import math
 import sys
@@ -203,6 +204,8 @@ def main(shot, last=None):
     a.cream = recipe("#fff3cf")
     a.palette()
     for i, key in enumerate(a.keys):
+        if (out / f"{key}.png").exists():          # painted before an interruption
+            continue
         t = time.time()
         # Studio remembers every stroke and slows down. When most of the picture changes anyway, start on a clean canvas.
         change = a.share(key) if used > 90000 else 0
