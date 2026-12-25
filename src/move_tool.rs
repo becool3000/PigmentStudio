@@ -34,6 +34,8 @@ pub struct MoveTool {
     /// The bending points of strokes that were bent or got more points, as distances
     /// along the path. Other strokes have evenly spaced ones.
     points: HashMap<usize, Vec<f32>>,
+    /// The pointer is on a button that acts on the selected stroke.
+    pointing_at_button: bool,
     /// The points that belong to the running recalculation.
     new_points: Option<Vec<f32>>,
     /// The number of events the running recalculation knows about.
@@ -231,21 +233,23 @@ impl Studio {
             self.set_move_tool(!self.move_tool.on);
         }
         let mut adding = self.move_tool.adding;
-        ui.add_enabled_ui(adding || self.can_edit_stroke(), |ui| {
-            ui.toggle_value(&mut adding, "Add point")
-                .on_hover_text(
-                    "While this is on, click the selected stroke to put a point there. Close \
-                     points bend a small part of the stroke.",
-                )
-                .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.");
-        });
+        let add = ui
+            .add_enabled_ui(adding || self.can_edit_stroke(), |ui| {
+                ui.toggle_value(&mut adding, "Add point")
+                    .on_hover_text(
+                        "While this is on, click the selected stroke to put a point there. \
+                         Close points bend a small part of the stroke.",
+                    )
+                    .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.")
+            })
+            .inner;
         self.move_tool.adding = adding;
-        if ui
+        let delete = ui
             .add_enabled(self.can_edit_stroke(), egui::Button::new("Delete stroke"))
             .on_hover_text("Remove the selected stroke. Undo brings it back.")
-            .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.")
-            .clicked()
-        {
+            .on_disabled_hover_text("Turn on Move stroke and click a paint stroke first.");
+        self.move_tool.pointing_at_button = add.hovered() || delete.hovered();
+        if delete.clicked() {
             self.delete_stroke();
         }
     }
@@ -358,8 +362,9 @@ impl Studio {
         self.move_tool.mover.invalidate_from(undo.index);
     }
 
-    /// Outlines the stroke under the pointer and marks the selected one, which a drag
-    /// shows in its new place.
+    /// Marks strokes as faintly as possible, so the paint stays visible: small dots for
+    /// the points of the selected stroke, and a dashed line only for a path that a drag, a
+    /// click or a button would change. Nothing shows while the pointer is elsewhere.
     pub(crate) fn move_tool_overlay(
         &self,
         painter: &egui::Painter,
@@ -368,11 +373,12 @@ impl Studio {
         pointer: Option<Pos2>,
     ) {
         let tool = &self.move_tool;
-        if !tool.on {
+        let shown = pointer.is_some() || tool.drag.is_some() || tool.pointing_at_button;
+        if !tool.on || !shown || tool.is_busy() {
             return;
         }
         let hovered = pointer
-            .filter(|_| tool.drag.is_none() && !tool.is_busy())
+            .filter(|_| tool.drag.is_none())
             .and_then(|point| stroke_at(&self.recording, point));
         let size = Vec2::new(self.paint.dims.width as f32, self.paint.dims.height as f32);
         let on_screen = |point: Pos2| {
@@ -382,22 +388,23 @@ impl Studio {
                 None => canvas.min + uv * canvas.size(),
             }
         };
-        // Light on dark, so the line shows on any paint.
-        let dark = egui::Stroke::new(3.5, studio_style::INK);
-        let light = egui::Stroke::new(1.5, egui::Color32::WHITE);
+        // Light beside dark, so the marks show on any paint.
+        let light = |alpha| egui::Color32::from_white_alpha(alpha);
+        let dark = |alpha| egui::Color32::from_black_alpha(alpha);
         let draw = |samples: &[RecordedSample]| {
             let mut points: Vec<_> = samples
                 .iter()
                 .map(|sample| on_screen(Pos2::new(sample.x, sample.y)))
                 .collect();
-            // Tiny steps between pen samples would give the line spikes.
             points.dedup_by(|next, kept| next.distance(*kept) < 2.);
-            for stroke in [dark, light] {
-                if let [point] = points[..] {
-                    painter.circle_stroke(point, 6., stroke);
-                } else {
-                    painter.add(egui::Shape::line(points.clone(), stroke));
-                }
+            if let [point] = points[..] {
+                painter.circle_stroke(point, 6., egui::Stroke::new(1., dark(90)));
+                painter.circle_stroke(point, 7., egui::Stroke::new(1., light(110)));
+                return;
+            }
+            for (width, color) in [(2., dark(60)), (1., light(130))] {
+                let stroke = egui::Stroke::new(width, color);
+                painter.extend(egui::Shape::dashed_line(&points, stroke, 5., 7.));
             }
         };
 
@@ -423,12 +430,22 @@ impl Studio {
             }
             drag.apply(samples, &places).0
         });
-        draw(changed.as_deref().unwrap_or(samples));
-        if !tool.is_busy() {
-            let ring = egui::Stroke::new(1.5, studio_style::INK);
-            for point in points {
-                painter.circle(on_screen(point), 5., egui::Color32::WHITE, ring);
-            }
+        if changed.is_some() || tool.pointing_at_button {
+            draw(changed.as_deref().unwrap_or(samples));
+        }
+        let pointer = pointer.map(on_screen);
+        for (index, point) in points.into_iter().enumerate() {
+            let point = on_screen(point);
+            let near = match tool.drag {
+                Some(drag) => drag.handle == Some(index),
+                None => pointer.is_some_and(|at| at.distance(point) <= HANDLE_REACH),
+            };
+            let (radius, fill, ring) = if near {
+                (4.5, light(220), dark(170))
+            } else {
+                (2., light(130), dark(90))
+            };
+            painter.circle(point, radius, fill, egui::Stroke::new(1., ring));
         }
     }
 
