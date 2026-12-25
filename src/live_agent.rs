@@ -43,6 +43,8 @@ pub struct PaintBatch {
 
 pub struct CanvasCapture {
     pub bounds: [u32; 4],
+    /// A frame of the film, counted from 1, or the one on the easel.
+    pub frame: Option<u32>,
     pub complete: SyncSender<Result<Vec<u8>, String>>,
 }
 
@@ -291,6 +293,7 @@ impl LiveSession {
                 surface,
                 region,
                 max_edge,
+                frame,
             } => {
                 if !matches!(surface, crate::serve::CaptureSurface::Canvas) {
                     return Err("Live capture supports the canvas surface.".into());
@@ -301,7 +304,11 @@ impl LiveSession {
                 let bounds = capture_bounds(self.dims, &out, surface, region, max_edge)?;
                 let (complete, result) = mpsc::sync_channel(1);
                 capture_send
-                    .send(CanvasCapture { bounds, complete })
+                    .send(CanvasCapture {
+                        bounds,
+                        frame,
+                        complete,
+                    })
                     .map_err(|_| "Studio disconnected before capture.")?;
                 let bytes = result
                     .recv()
@@ -350,7 +357,8 @@ impl LiveSession {
                 return Err(
                     "Live attachment supports ping, apply_batch, capture, read_strokes, \
                      strokes_at, change_strokes, undo_strokes, plates, add_plate, select_plate, \
-                     change_plate, delete_plate and restore_plate."
+                     change_plate, delete_plate, restore_plate, add_drawing, change_drawing, \
+                     delete_drawing, select_frame and change_film."
                         .into(),
                 )
             }

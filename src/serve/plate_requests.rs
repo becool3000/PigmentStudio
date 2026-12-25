@@ -8,7 +8,7 @@ use crate::{
 use serde_json::Value;
 use std::collections::VecDeque;
 
-/// What a session keeps for each plate besides its paint.
+/// What a session keeps for each drawing besides its paint.
 #[derive(Default)]
 pub struct Progress {
     tile_state: bool,
@@ -24,6 +24,19 @@ impl PerPlate for Progress {
             tile_state: self.tile_state,
             ..Default::default()
         }
+    }
+
+    fn for_copy(&self) -> Self {
+        Self {
+            tile_state: self.tile_state,
+            applied_len: self.applied_len,
+            ..Default::default()
+        }
+    }
+
+    fn forget_undo(&mut self) {
+        self.checkpoints.clear();
+        self.batch_undo.clear();
     }
 
     // A session doesn't follow which jars are full.
@@ -73,9 +86,6 @@ impl ServeSession {
         self.batch_undo = progress.batch_undo;
         self.stroke_undo = progress.stroke_undo;
         let mut reply = result?;
-        if self.checkpoints.is_empty() {
-            self.save_checkpoint(0)?;
-        }
         self.revision += u64::from(changes);
         reply["revision"] = self.revision.into();
         Ok(reply)

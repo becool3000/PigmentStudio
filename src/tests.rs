@@ -8248,15 +8248,15 @@ fn dx12_plates_look_like_paint_laid_in_place() {
     assert!(after[..wet] == easel[..wet] && after[wet..dry] == easel[wet..dry]);
 
     // Sliding uncovers what lies behind.
-    glass.plates.slide([400, 0]);
+    glass.plates.slide([400, 0], false);
     assert!(colors(&glass.shown(), &alone) <= Some(1));
-    glass.plates.slide([-60, 9]);
+    glass.plates.slide([-60, 9], false);
     let slid = glass.shown();
     assert!(colors(&slid, &shown) > Some(20));
     // New paint lands on the slid glass, and a full repaint of the stack agrees.
     glass.paint(&plate_strokes(0, "dot", &[[120., 90., 150., 90.]], 1));
     let touched = glass.shown();
-    glass.plates.slide([-60, 9]);
+    glass.plates.slide([-60, 9], false);
     assert!(colors(&touched, &glass.shown()) == Some(0));
 
     // A project brings the same plates back.
@@ -8326,6 +8326,127 @@ fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
     glass.rig.canvas(&[done.paste]);
     let mut moved = moved;
     assert!(glass.shown() == moved.shown());
+}
+
+#[test]
+fn dx12_frames_keep_their_drawings() {
+    use plates::{DrawingChange, PlateRequest::*};
+    let dims = gpu::CanvasDims::new(256, 192);
+    let dot = |x: f32| plate_strokes(0, "dot", &[[x, 90., x + 10., 90.]], 1);
+    let copy = |id: &str| AddDrawing {
+        plate: None,
+        copy_of: Some(id.into()),
+        position: None,
+        hold: None,
+    };
+    let go = |frame| SelectFrame { frame, plate: None };
+    let mut glass = Glass::new(dims);
+    glass.paint(&plate_strokes(4, "back", &[[20., 60., 230., 60.]], 1));
+    assert!(glass.run(copy("board")).is_err());
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    glass.paint(&plate_strokes(1, "front", &[[100., 20., 130., 170.]], 1));
+    let first = glass.shown();
+
+    // A copy looks the same until it is changed, and undo stays with its drawing.
+    let reply = glass.run(copy("drawing-1")).unwrap();
+    assert_eq!((&reply["frame"], &reply["frames"]), (&2.into(), &2.into()));
+    assert!(glass.shown() == first);
+    glass.rig.canvas(&[Command::Snapshot]);
+    glass.paint(&dot(180.));
+    let second = glass.shown();
+    assert!(second != first);
+    glass.run(go(1)).unwrap();
+    assert!(glass.shown() == first);
+    glass.run(go(2)).unwrap();
+    assert!(glass.shown() == second);
+    glass.rig.canvas(&[Command::Undo]);
+    assert!(glass.shown() == first);
+    glass.paint(&dot(180.));
+    assert!(glass.shown() == second);
+
+    // Holding, sliding and reordering. Looking at a frame leaves the easel alone.
+    let empty = AddDrawing {
+        plate: None,
+        copy_of: None,
+        position: Some(3),
+        hold: Some(2),
+    };
+    assert_eq!(glass.run(empty).unwrap()["frames"], 4);
+    glass.paint(&dot(40.));
+    glass.plates.slide([5, 0], false);
+    let third = glass.shown();
+    let look = |glass: &mut Glass, frame: u32| {
+        glass.plates.peek(Some(frame - 1));
+        let shown = glass.shown();
+        glass.plates.peek(None);
+        shown
+    };
+    let film = [&first, &second, &third, &third];
+    for (index, expected) in film.iter().enumerate() {
+        assert!(look(&mut glass, index as u32 + 1) == **expected);
+    }
+    assert!(glass.shown() == third);
+
+    // A shorter plate repeats.
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    glass.paint(&dot(60.));
+    glass.run(copy("drawing-4")).unwrap();
+    glass.paint(&dot(80.));
+    let cycle: Vec<_> = (1..=4).map(|frame| look(&mut glass, frame)).collect();
+    assert!(cycle[2] == look(&mut glass, 3) && cycle[2] != cycle[3]);
+
+    // A project keeps the film and stores shared paint once.
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("film.pigment");
+    let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
+    recording::save_with_plates(
+        &device,
+        &queue,
+        &glass.rig.paint,
+        &glass.recording,
+        &glass.plates,
+        &path,
+    )
+    .unwrap();
+    let (meta, bytes) = crate::project::read_project(&path).unwrap();
+    let mut opened = Glass::new(dims);
+    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    opened.recording = meta.recording;
+    (opened.rig).canvas(&[Command::LoadProject(bytes), Command::SetCoats(coats)]);
+    for (index, expected) in cycle.iter().enumerate() {
+        assert!(look(&mut opened, index as u32 + 1) == *expected);
+    }
+
+    // Changing the order, deleting and bringing back.
+    let last = ChangeDrawing {
+        drawing: "drawing-1".into(),
+        change: DrawingChange {
+            position: Some(3),
+            ..Default::default()
+        },
+    };
+    let delete = Delete {
+        plate: "plate-2".into(),
+    };
+    opened.run(delete).unwrap();
+    opened.run(last).unwrap();
+    for (index, expected) in [&second, &third, &third, &first].iter().enumerate() {
+        assert!(look(&mut opened, index as u32 + 1) == **expected);
+    }
+    let drawing = "drawing-3".to_owned();
+    let reply = opened.run(DeleteDrawing { drawing }).unwrap();
+    assert_eq!(reply["frames"], 2);
+    assert!(look(&mut opened, 2) == first);
+    opened.run(Restore).unwrap();
+    assert!(opened.shown() == third);
 }
 
 /// Films a scene: `PIGMENT_PLATES=<folder>` holds `scene.json` and gets `film.rgba`. Run it

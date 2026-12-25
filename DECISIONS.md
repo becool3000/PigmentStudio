@@ -181,6 +181,10 @@ A plate keeps every coat as its own film of pigment. The composite lays the film
 
 A part is the group name that strokes in recordings already have, so parts that people name and groups that agents paint are the same thing and need no new file format. One click selects a whole part and a second click one of its strokes. Turning and scaling happen around one point that people drag to a joint. It is kept until the painting is closed.
 
+A film belongs to the plates: each glass plate holds its own drawings, with a hold in frames, and the board stays still. A drawing is what a plate was before, with its own palette, brushes, recording and undo, so repainting one can never change another. Plates repeat their drawings until the longest plate ends, because cycles are the usual case and an extra setting for it would only add a choice. Copies share the paint, palette and recording start of the original until something changes them, in memory and in project files. A drawing slides on its plate, and the plate slides with all drawings, which keeps a cycle apart from the path it travels.
+
+Playing and dragging along the strip only change what the stack shows. The easel keeps its drawing, so looking at a film never copies paint and can't disturb a painting. A press on the canvas stops the film first. Undo steps are large, so only the 8 drawings set aside last keep theirs, up to 512 MB.
+
 Each plate has its own palette, brushes, recording and undo steps, and starts with a copy of the current palette and clean brushes. Repainting one plate then never depends on another, which frames will need. One plate at a time is on the easel, where the brushes work as before. A second canvas shows the stack and only repeats the part that changed. Paintings without glass don't use it.
 
 Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.

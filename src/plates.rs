@@ -5,30 +5,41 @@
 //! each other from the back, and drying in between, runs the same optics as painting them in
 //! place. The colors stay right when something moves behind a thin coat.
 //!
-//! One plate at a time is on the easel, which is the [`PaintGpu`] that brushes work on. Each
-//! plate has its own palette, brushes, recording and undo steps, so repainting one never
+//! A glass plate has one or more drawings that follow each other in a film. The board stays
+//! the same in the whole film.
+//!
+//! One drawing at a time is on the easel, which is the [`PaintGpu`] that brushes work on. Each
+//! drawing has its own palette, brushes, recording and undo steps, so repainting one never
 //! touches another. A second canvas shows the stack.
 
+mod file;
+mod film;
+
+pub use file::PlatesMeta;
+pub use film::{DrawingChange, FASTEST};
+
 use crate::{
-    gpu::{
-        CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, BRUSH_BYTES,
-        MAX_COMMANDS,
-    },
+    gpu::{CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, MAX_COMMANDS},
     recording::{RecordedEvent, Recording},
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 
 pub const BOARD: &str = "board";
 const MOST_PLATES: usize = 16;
 /// The stack needs about 208 bytes of graphics memory for every pixel.
 const LARGEST_CANVAS: u64 = 2048 * 2048;
+/// Drawings set aside keep their undo steps up to this many drawings and bytes.
+const MOST_UNDOABLE: usize = 8;
+const MOST_UNDO_BYTES: u64 = 512 << 20;
 
-/// What a user of the plates keeps for each plate besides its paint.
+/// What a user of the plates keeps for each drawing besides its paint.
 pub trait PerPlate {
-    /// For a new plate with the same jars and clean brushes.
+    /// For an empty drawing with the same jars and clean brushes.
     fn for_new_plate(&self) -> Self;
+    /// For a copy of the drawing, without its undo steps.
+    fn for_copy(&self) -> Self;
+    fn forget_undo(&mut self);
     fn jars(&self) -> Vec<bool>;
     /// `state` is the content of [`Desk::state`].
     fn open(jars: &[bool], state: &[u8]) -> Self;
@@ -37,6 +48,8 @@ pub trait PerPlate {
 /// Without anything to keep, for paintings outside the workbench.
 impl PerPlate for () {
     fn for_new_plate(&self) {}
+    fn for_copy(&self) {}
+    fn forget_undo(&mut self) {}
     fn jars(&self) -> Vec<bool> {
         Vec::new()
     }
@@ -47,11 +60,21 @@ struct Plate<E> {
     id: String,
     name: String,
     visible: bool,
-    /// How far the glass slid, in canvas pixels.
+    /// How far the glass slid with all its drawings, in canvas pixels.
+    offset: [i32; 2],
+    /// In the order of the film. Never empty, and always one for the board.
+    drawings: Vec<Drawing<E>>,
+}
+
+struct Drawing<E> {
+    id: String,
+    /// The number of frames that show it before the next one.
+    hold: u32,
+    /// How far this drawing slid on its plate.
     offset: [i32; 2],
     /// The palette that the recording starts with. The board starts with the full cabinet.
     start: Option<Arc<Desk>>,
-    /// `None` while the plate is on the easel.
+    /// `None` while the drawing is on the easel.
     parked: Option<Parked<E>>,
 }
 
@@ -60,10 +83,26 @@ struct Parked<E> {
     coats: Option<Coats>,
     wet: Option<Arc<Film>>,
     ground: Option<Ground>,
-    desk: Desk,
+    desk: Arc<Desk>,
     history: UndoHistory,
     recording: Recording,
     extra: E,
+    /// Grows with every drawing that is set aside.
+    turn: u64,
+}
+
+/// The copies that the drawing on the easel came from. What did not change since then is
+/// not copied again, so copies of a drawing share their paint.
+struct Loaded {
+    wet: Option<Arc<Film>>,
+    ground: Option<Ground>,
+    desk: Arc<Desk>,
+}
+
+enum Removed<E> {
+    Plate(usize, Plate<E>),
+    /// The plate and the place that the drawing had.
+    Drawing(String, usize, Drawing<E>),
 }
 
 /// The easel and everything that changes along with the plate on it.
@@ -92,7 +131,31 @@ pub enum PlateRequest {
     Delete {
         plate: String,
     },
+    /// Brings back the plate or drawing deleted last.
     Restore,
+    /// Puts an empty drawing, or a copy of one, after the current drawing of the plate or
+    /// at `position`.
+    AddDrawing {
+        plate: Option<String>,
+        copy_of: Option<String>,
+        position: Option<usize>,
+        hold: Option<u32>,
+    },
+    ChangeDrawing {
+        drawing: String,
+        change: DrawingChange,
+    },
+    DeleteDrawing {
+        drawing: String,
+    },
+    /// Goes to a frame, counted from 1, and paints on `plate` there.
+    SelectFrame {
+        frame: u32,
+        plate: Option<String>,
+    },
+    SetSpeed {
+        fps: u32,
+    },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -116,12 +179,23 @@ pub struct Plates<E> {
     /// From the back to the front. The board comes first.
     list: Vec<Plate<E>>,
     active: usize,
-    /// The plate deleted last, and its place.
-    removed: Option<(usize, Plate<E>)>,
+    /// The drawing of the active plate that is on the easel. The frame always shows it.
+    current: usize,
+    loaded: Option<Loaded>,
+    /// The frame to work on, counted from 0.
+    frame: u32,
+    /// Frames in a second.
+    fps: u32,
+    /// Another frame to look at, while the easel stays as it is.
+    peek: Option<u32>,
+    removed: Option<Removed<E>>,
     view: Option<PaintGpu>,
     /// The whole stack has to be shown again.
     stale: bool,
+    /// Numbers for new names.
     named: usize,
+    drawn: usize,
+    turn: u64,
 }
 
 impl<E> Default for Plates<E> {
@@ -132,14 +206,26 @@ impl<E> Default for Plates<E> {
                 name: "Board".into(),
                 visible: true,
                 offset: [0, 0],
-                start: None,
-                parked: None,
+                drawings: vec![Drawing {
+                    id: BOARD.into(),
+                    hold: 1,
+                    offset: [0, 0],
+                    start: None,
+                    parked: None,
+                }],
             }],
             active: 0,
+            current: 0,
+            loaded: None,
+            frame: 0,
+            fps: film::USUAL_FPS,
+            peek: None,
             removed: None,
             view: None,
             stale: true,
             named: 0,
+            drawn: 0,
+            turn: 0,
         }
     }
 }
@@ -216,9 +302,13 @@ impl<E: PerPlate> Plates<E> {
         check_event(event, self.in_use(), self.on_glass())
     }
 
-    /// How far the plate on the easel slid.
+    fn on_easel(&self) -> &Drawing<E> {
+        &self.list[self.active].drawings[self.current]
+    }
+
+    /// How far the drawing on the easel slid.
     pub fn offset(&self) -> [i32; 2] {
-        self.list[self.active].offset
+        self.list[self.active].place_of(self.on_easel())
     }
 
     pub fn active_is_visible(&self) -> bool {
@@ -231,7 +321,7 @@ impl<E: PerPlate> Plates<E> {
 
     /// The palette that the recording of the plate on the easel starts with.
     pub fn start(&self) -> Option<Arc<Desk>> {
-        self.list[self.active].start.clone()
+        self.on_easel().start.clone()
     }
 
     pub fn can_restore(&self) -> bool {
@@ -250,36 +340,16 @@ impl<E: PerPlate> Plates<E> {
             })
     }
 
-    /// The recordings of the plates that are not on the easel.
-    pub fn parked_recordings(&self) -> impl Iterator<Item = &Recording> {
+    fn parked(&self) -> impl Iterator<Item = &Parked<E>> {
         self.list
             .iter()
-            .filter_map(|plate| Some(&plate.parked.as_ref()?.recording))
+            .flat_map(|plate| &plate.drawings)
+            .filter_map(|drawing| drawing.parked.as_ref())
     }
 
-    fn describe(&self, recording: &Recording) -> Value {
-        let strokes = |recording: &Recording| {
-            let painted = |event: &&RecordedEvent| {
-                matches!(event, RecordedEvent::Stroke { samples, .. }
-                    | RecordedEvent::Splatter { samples, .. } if !samples.is_empty())
-            };
-            recording.events.iter().filter(painted).count()
-        };
-        let plates: Vec<_> = self
-            .list
-            .iter()
-            .map(|plate| {
-                let recording = plate
-                    .parked
-                    .as_ref()
-                    .map_or(recording, |parked| &parked.recording);
-                json!({
-                    "id": plate.id, "name": plate.name, "visible": plate.visible,
-                    "offset": plate.offset, "strokes": strokes(recording),
-                })
-            })
-            .collect();
-        json!({"active": self.active_id(), "back_to_front": plates})
+    /// The recordings of the drawings that are not on the easel.
+    pub fn parked_recordings(&self) -> impl Iterator<Item = &Recording> {
+        self.parked().map(|parked| &parked.recording)
     }
 
     fn find(&self, id: &str) -> Result<usize, String> {
@@ -299,55 +369,61 @@ impl<E: PerPlate> Plates<E> {
     ///
     /// The canvas must have no commands waiting.
     pub fn run(&mut self, request: PlateRequest, easel: Easel<'_, E>) -> Result<Value, String> {
-        let recording = match request {
-            PlateRequest::List => easel.recording,
-            PlateRequest::Add { name, above } => self.add(name, above, easel)?,
+        let mut easel = easel;
+        let in_full = matches!(request, PlateRequest::List);
+        match request {
+            PlateRequest::List => {}
+            PlateRequest::Add { name, above } => self.add(name, above, &mut easel)?,
             PlateRequest::Select { plate } => {
                 let index = self.find(&plate)?;
                 self.list[index].visible = true;
-                self.stale = true;
-                self.switch(index, easel)
+                self.switch_plate(index, &mut easel);
             }
-            PlateRequest::Change { plate, change } => {
-                self.change(&plate, change)?;
-                easel.recording
-            }
+            PlateRequest::Change { plate, change } => self.change(&plate, change)?,
             PlateRequest::Delete { plate } => {
                 let index = self.find(&plate)?;
                 if index == 0 {
                     return Err("The board can't be deleted. Hide or clear it instead.".into());
                 }
-                let recording = if index == self.active {
-                    self.switch(index - 1, easel)
-                } else {
-                    easel.recording
-                };
-                self.removed = Some((index, self.list.remove(index)));
+                if index == self.active {
+                    self.switch_plate(index - 1, &mut easel);
+                }
+                self.removed = Some(Removed::Plate(index, self.list.remove(index)));
                 self.active -= usize::from(self.active > index);
-                self.stale = true;
-                recording
             }
-            PlateRequest::Restore => {
-                let (index, plate) = self
-                    .removed
-                    .take()
-                    .ok_or("There is no deleted plate to bring back.")?;
-                let index = index.min(self.list.len());
-                self.list.insert(index, plate);
-                self.active += usize::from(self.active >= index);
-                self.stale = true;
-                easel.recording
+            PlateRequest::Restore => self.restore(&mut easel)?,
+            PlateRequest::AddDrawing {
+                plate,
+                copy_of,
+                position,
+                hold,
+            } => self.add_drawing(plate, copy_of, position, hold, &mut easel)?,
+            PlateRequest::ChangeDrawing { drawing, change } => {
+                self.change_drawing(&drawing, change)?
             }
-        };
-        Ok(self.describe(recording))
+            PlateRequest::DeleteDrawing { drawing } => self.delete_drawing(&drawing, &mut easel)?,
+            PlateRequest::SelectFrame { frame, plate } => {
+                let index = plate.map_or(Ok(self.active), |plate| self.find(&plate))?;
+                self.go_to(self.check_frame(frame)?, index, &mut easel);
+            }
+            PlateRequest::SetSpeed { fps } => {
+                if !(1..=FASTEST).contains(&fps) {
+                    return Err(format!("fps has to be from 1 to {FASTEST}."));
+                }
+                self.fps = fps;
+            }
+        }
+        self.follow_easel();
+        self.stale = true;
+        Ok(self.describe(easel.recording, in_full))
     }
 
-    fn add<'a>(
+    fn add(
         &mut self,
         name: Option<String>,
         above: Option<String>,
-        easel: Easel<'a, E>,
-    ) -> Result<&'a mut Recording, String> {
+        easel: &mut Easel<'_, E>,
+    ) -> Result<(), String> {
         let dims = easel.paint.dims;
         if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
             return Err("Glass plates need a canvas of at most 2048 × 2048 pixels.".into());
@@ -365,51 +441,36 @@ impl<E: PerPlate> Plates<E> {
             Some(id) => self.find(&id)?,
             None => self.active,
         };
-        self.named += 1;
-        while self
-            .list
-            .iter()
-            .chain(self.removed.iter().map(|(_, plate)| plate))
-            .any(|plate| plate.id == format!("plate-{}", self.named))
+        let removed = match &self.removed {
+            Some(Removed::Plate(_, plate)) => Some(&plate.id),
+            _ => None,
+        };
+        let mut number = self.named + 1;
+        while (self.list.iter().map(|plate| &plate.id))
+            .chain(removed)
+            .any(|id| *id == format!("plate-{number}"))
         {
-            self.named += 1;
+            number += 1;
         }
+        self.named = number;
         let name = name
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| format!("Plate {}", self.named));
-        let mut encoder = easel.device.create_command_encoder(&Default::default());
-        let start = Arc::new(easel.paint.keep_desk(&mut encoder, true));
-        let desk = Desk {
-            palette: start.palette.clone(),
-            state: start.state.clone(),
-        };
-        easel.queue.submit([encoder.finish()]);
+            .unwrap_or_else(|| format!("Plate {number}"));
+        self.park(easel);
+        let mut drawing = self.empty_drawing(easel);
+        drawing.offset = [0, 0];
+        drawing.hold = 1;
         let plate = Plate {
-            id: format!("plate-{}", self.named),
+            id: format!("plate-{number}"),
             name,
             visible: true,
             offset: [0, 0],
-            start: Some(start),
-            parked: Some(Parked {
-                coats: Some(Coats::default()),
-                wet: None,
-                ground: None,
-                desk,
-                history: UndoHistory::default(),
-                recording: Recording {
-                    canvas_width: Some(dims.width),
-                    canvas_height: Some(dims.height),
-                    tile: Some(easel.paint.tile),
-                    ..Default::default()
-                },
-                extra: easel.extra.for_new_plate(),
-            }),
+            drawings: vec![drawing],
         };
         self.list.insert(below + 1, plate);
-        self.active += usize::from(self.active > below);
-        self.stale = true;
-        Ok(self.switch(below + 1, easel))
+        self.load(below + 1, 0, easel);
+        Ok(())
     }
 
     fn change(&mut self, id: &str, change: PlateChange) -> Result<(), String> {
@@ -441,33 +502,119 @@ impl<E: PerPlate> Plates<E> {
             self.list.insert(above + usize::from(above < index), plate);
             self.active = self.find(&active)?;
         }
-        self.stale = true;
         Ok(())
     }
 
-    /// Slides the plate on the easel.
-    pub fn slide(&mut self, offset: [i32; 2]) {
-        if self.on_glass() {
-            self.list[self.active].offset = offset;
-            self.stale = true;
+    /// Slides the drawing on the easel, or its plate with all drawings.
+    pub fn slide(&mut self, offset: [i32; 2], all: bool) {
+        if !self.on_glass() {
+            return;
+        }
+        let before = self.offset();
+        let plate = &mut self.list[self.active];
+        let slid = if all || plate.drawings.len() == 1 {
+            &mut plate.offset
+        } else {
+            &mut plate.drawings[self.current].offset
+        };
+        for axis in 0..2 {
+            slid[axis] += offset[axis] - before[axis];
+        }
+        self.stale = true;
+    }
+
+    /// Puts the drawing that `plate` shows in the current frame on the easel.
+    fn switch_plate(&mut self, plate: usize, easel: &mut Easel<'_, E>) {
+        self.switch(plate, self.list[plate].at(self.frame), easel);
+    }
+
+    fn switch(&mut self, plate: usize, drawing: usize, easel: &mut Easel<'_, E>) {
+        if self.list[plate].drawings[drawing].parked.is_some() {
+            self.park(easel);
+            self.load(plate, drawing, easel);
         }
     }
 
-    /// Puts the plate at `index` on the easel and sets the current one aside.
-    fn switch<'a>(&mut self, index: usize, easel: Easel<'a, E>) -> &'a mut Recording {
-        let Some(next) = self.list[index].parked.take() else {
-            return easel.recording;
-        };
-        let paint = easel.paint;
-        let whole = paint.dims.canvas_bounds();
+    /// Sets the drawing on the easel aside. Load one right after this.
+    fn park(&mut self, easel: &mut Easel<'_, E>) {
+        let paint = &mut *easel.paint;
         let mut encoder = easel.device.create_command_encoder(&Default::default());
+        let changes = paint.take_changes();
+        let loaded = self.loaded.take();
         let coats = paint.coats().cloned();
+        let (mut wet, mut ground, mut palette) = (None, None, None);
+        if let Some(loaded) = loaded {
+            palette = (!changes.palette).then(|| loaded.desk.palette.clone());
+            if !changes.canvas {
+                (wet, ground) = (loaded.wet, loaded.ground);
+            }
+        }
+        let whole = paint.dims.canvas_bounds();
         let painted = coats.as_ref().map_or(Some(whole), |coats| coats.painted);
-        let wet = painted.map(|part| Arc::new(paint.film(&mut encoder, part)));
-        let ground = coats.is_none().then(|| paint.keep_ground(&mut encoder));
-        let desk = paint.keep_desk(&mut encoder, false);
-        let history = paint.take_history();
+        if wet.is_none() {
+            wet = painted.map(|part| Arc::new(paint.film(&mut encoder, part)));
+        }
+        if coats.is_none() && ground.is_none() {
+            ground = Some(paint.keep_ground(&mut encoder));
+        }
+        let desk = Arc::new(paint.keep_desk(&mut encoder, palette));
+        easel.queue.submit([encoder.finish()]);
 
+        // The light belongs to the whole painting.
+        let blank = Recording {
+            lighting: easel.recording.lighting.clone(),
+            ..Default::default()
+        };
+        let next = easel.extra.for_new_plate();
+        self.turn += 1;
+        let parked = Parked {
+            coats,
+            wet,
+            ground,
+            desk,
+            history: paint.take_history(),
+            recording: std::mem::replace(easel.recording, blank),
+            extra: std::mem::replace(easel.extra, next),
+            turn: self.turn,
+        };
+        self.list[self.active].drawings[self.current].parked = Some(parked);
+        self.forget_old_undo();
+    }
+
+    /// Undo steps are large, so only the drawings set aside last keep theirs.
+    fn forget_old_undo(&mut self) {
+        let mut parked: Vec<_> = self
+            .list
+            .iter_mut()
+            .flat_map(|plate| &mut plate.drawings)
+            .filter_map(|drawing| drawing.parked.as_mut())
+            .collect();
+        parked.sort_by_key(|parked| std::cmp::Reverse(parked.turn));
+        let mut bytes = 0;
+        for (index, parked) in parked.into_iter().enumerate() {
+            bytes += parked.history.bytes();
+            // The last one can always be undone after coming back.
+            if index > 0 && (index >= MOST_UNDOABLE || bytes > MOST_UNDO_BYTES) {
+                bytes -= parked.history.bytes();
+                parked.history = UndoHistory::default();
+                parked.extra.forget_undo();
+            }
+        }
+    }
+
+    /// Puts a drawing on the empty easel.
+    fn load(&mut self, plate: usize, drawing: usize, easel: &mut Easel<'_, E>) {
+        let next = self.list[plate].drawings[drawing]
+            .parked
+            .take()
+            .expect("the easel is empty");
+        let paint = &mut *easel.paint;
+        let whole = paint.dims.canvas_bounds();
+        self.loaded = Some(Loaded {
+            wet: next.wet.clone(),
+            ground: next.ground.clone(),
+            desk: next.desk.clone(),
+        });
         let mut commands = vec![Command::ClearPart(whole)];
         commands.extend(next.ground.map(|ground| Command::LayGround(ground, whole)));
         for film in next.coats.iter().flat_map(|coats| &coats.dried) {
@@ -475,32 +622,34 @@ impl<E: PerPlate> Plates<E> {
             commands.push(Command::DryPart(whole));
         }
         commands.extend(next.wet.map(|wet| Command::LayFilm(wet, [0, 0], whole)));
-        commands.push(Command::LoadDesk(Arc::new(next.desk)));
+        commands.push(Command::LoadDesk(next.desk));
         commands.push(Command::SetCoats(next.coats));
         for commands in commands.chunks(MAX_COMMANDS) {
+            let mut encoder = easel.device.create_command_encoder(&Default::default());
             paint.encode(easel.device, easel.queue, &mut encoder, commands);
             easel.queue.submit([encoder.finish()]);
-            encoder = easel.device.create_command_encoder(&Default::default());
         }
         paint.put_history(next.history);
+        paint.take_changes();
 
-        // The light belongs to the whole painting.
-        let lighting = easel.recording.lighting.clone();
-        let recording = std::mem::replace(easel.recording, next.recording);
+        let lighting = easel.recording.lighting.take();
+        *easel.recording = next.recording;
         easel.recording.lighting = lighting;
-        let extra = std::mem::replace(easel.extra, next.extra);
-        self.list[self.active].parked = Some(Parked {
-            coats,
-            wet,
-            ground,
-            desk,
-            history,
-            recording,
-            extra,
-        });
-        self.active = index;
+        *easel.extra = next.extra;
+        self.active = plate;
+        self.current = drawing;
         self.stale = true;
-        easel.recording
+    }
+
+    /// The commands that return the easel to where the recording of a glass plate starts.
+    /// `None` for the board.
+    pub fn rewind(&self, dims: CanvasDims) -> Option<[Command; 3]> {
+        let start = self.start()?;
+        Some([
+            Command::ClearPart(dims.canvas_bounds()),
+            Command::LoadDesk(start),
+            Command::SetCoats(Some(Coats::default())),
+        ])
     }
 
     /// Shows the latest paint in the stack. Submit `encoder` after the paint it shows.
@@ -544,8 +693,10 @@ impl<E: PerPlate> Plates<E> {
     fn show(&self, paint: &PaintGpu, part: [u32; 4]) -> Vec<Command> {
         let mut board = None;
         let mut films = Vec::new();
+        let frame = self.peek.unwrap_or(self.frame);
         for plate in self.list.iter().filter(|plate| plate.visible) {
-            let (coats, wet, ground) = match &plate.parked {
+            let drawing = &plate.drawings[plate.at(frame)];
+            let (coats, wet, ground) = match &drawing.parked {
                 Some(parked) => (
                     parked.coats.as_ref(),
                     parked.wet.clone(),
@@ -560,8 +711,9 @@ impl<E: PerPlate> Plates<E> {
                 }
             };
             board = board.or(ground);
+            let offset = plate.place_of(drawing);
             let dried = coats.iter().flat_map(|coats| coats.dried.iter().cloned());
-            films.extend(dried.chain(wet).map(|film| (film, plate.offset)));
+            films.extend(dried.chain(wet).map(|film| (film, offset)));
         }
         stack(part, paint.dims, board, films)
     }
@@ -590,191 +742,6 @@ impl<E: PerPlate> Plates<E> {
         self.refresh(device, queue, &mut encoder, paint);
         queue.submit([encoder.finish()]);
         self.shown(paint)
-    }
-
-    /// Describes the plates for a project file and copies the paint that only they hold.
-    /// `None` without plates.
-    pub fn save(
-        &self,
-        paint: &PaintGpu,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Option<(PlatesMeta, Vec<wgpu::Buffer>)> {
-        if !self.in_use() {
-            return None;
-        }
-        let mut parts = Vec::new();
-        let mut plates = Vec::new();
-        for plate in &self.list {
-            let coats = match &plate.parked {
-                Some(parked) => parked.coats.as_ref(),
-                None => paint.coats(),
-            };
-            let dried = coats.map_or(&[][..], |coats| &coats.dried);
-            let desk = |desk: &Desk| [desk.palette.clone(), desk.state.clone()];
-            parts.extend(plate.start.as_deref().map(desk).into_iter().flatten());
-            parts.extend(dried.iter().map(|film| film.buffer().clone()));
-            if let Some(parked) = &plate.parked {
-                parts.extend(parked.wet.iter().map(|film| film.buffer().clone()));
-                if let Some(ground) = &parked.ground {
-                    parts.push(ground.dry_canvas.clone());
-                    parts.push(ground.dry_substrate.clone());
-                }
-                parts.extend(desk(&parked.desk));
-            }
-            plates.push(PlateMeta {
-                id: plate.id.clone(),
-                name: plate.name.clone(),
-                visible: plate.visible,
-                offset: plate.offset,
-                dried: dried.iter().map(|film| film.bounds()).collect(),
-                wet: match &plate.parked {
-                    Some(parked) => parked.wet.as_ref().map(|film| film.bounds()),
-                    None => coats.and_then(|coats| coats.painted),
-                },
-                recording: plate.parked.as_ref().map(|parked| parked.recording.clone()),
-                jars: plate
-                    .parked
-                    .as_ref()
-                    .map(|parked| parked.extra.jars())
-                    .unwrap_or_default(),
-            });
-        }
-        let parts = parts
-            .into_iter()
-            .map(|part| {
-                let copy = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Plate readback"),
-                    size: part.size(),
-                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                });
-                encoder.copy_buffer_to_buffer(&part, 0, &copy, 0, part.size());
-                copy
-            })
-            .collect();
-        let meta = PlatesMeta {
-            plates,
-            parts: Vec::new(),
-        };
-        Some((meta, parts))
-    }
-
-    /// Sets up the plates of a project file. Returns the coats of the plate on the easel,
-    /// for [`Command::SetCoats`] after the project was loaded.
-    pub fn open(&mut self, device: &wgpu::Device, meta: PlatesMeta) -> Option<Coats> {
-        let mut parts = meta.parts.into_iter();
-        let mut part = || parts.next().unwrap_or_default();
-        let mut on_easel = None;
-        self.list.clear();
-        for (index, plate) in meta.plates.into_iter().enumerate() {
-            let start = (index > 0).then(|| Arc::new(Desk::open(device, &part(), &part())));
-            let dried = plate
-                .dried
-                .iter()
-                .map(|bounds| Arc::new(Film::open(device, *bounds, &part())))
-                .collect();
-            let coats = (index > 0).then_some(Coats {
-                dried,
-                painted: plate.wet,
-            });
-            let parked = if let Some(recording) = plate.recording {
-                let wet = plate
-                    .wet
-                    .map(|bounds| Arc::new(Film::open(device, bounds, &part())));
-                let ground = (index == 0).then(|| Ground::open(device, &part(), &part()));
-                let (palette, state) = (part(), part());
-                Some(Parked {
-                    coats,
-                    wet,
-                    ground,
-                    desk: Desk::open(device, &palette, &state),
-                    history: UndoHistory::default(),
-                    extra: E::open(&plate.jars, &state),
-                    recording,
-                })
-            } else {
-                self.active = index;
-                on_easel = coats;
-                None
-            };
-            self.list.push(Plate {
-                id: plate.id,
-                name: plate.name,
-                visible: plate.visible,
-                offset: plate.offset,
-                start,
-                parked,
-            });
-        }
-        self.removed = None;
-        self.view = None;
-        self.stale = true;
-        on_easel
-    }
-}
-
-/// The plates of a project file, from the back to the front.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct PlatesMeta {
-    plates: Vec<PlateMeta>,
-    /// The paint of the plates in the order of [`PlatesMeta::part_sizes`]. It lies outside
-    /// of the description.
-    #[serde(skip)]
-    pub parts: Vec<Vec<u8>>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct PlateMeta {
-    id: String,
-    name: String,
-    visible: bool,
-    offset: [i32; 2],
-    /// The bounds of the dried films.
-    dried: Vec<[u32; 4]>,
-    /// The bounds of the wet film.
-    wet: Option<[u32; 4]>,
-    /// The plate on the easel has none, because the project holds it.
-    recording: Option<Recording>,
-    #[serde(default)]
-    jars: Vec<bool>,
-}
-
-impl PlatesMeta {
-    /// The sizes of the parts in bytes. Fails if the description makes no sense.
-    pub fn part_sizes(&self, dims: CanvasDims) -> Result<Vec<usize>, String> {
-        let broken = || "Corrupt plates in .pigment file.".to_owned();
-        let on_easel = self.plates.iter().filter(|plate| plate.recording.is_none());
-        if self.plates.len() > MOST_PLATES || on_easel.count() != 1 {
-            return Err(broken());
-        }
-        let film = |bounds: &[u32; 4]| {
-            let [x, y, width, height] = bounds.map(u64::from);
-            let inside = x + width <= u64::from(dims.width) && y + height <= u64::from(dims.height);
-            (inside && width > 0 && height > 0)
-                .then(|| Film::size(*bounds))
-                .ok_or_else(broken)
-        };
-        let desk = [Desk::palette_size(dims), BRUSH_BYTES];
-        let mut sizes = Vec::new();
-        for (index, plate) in self.plates.iter().enumerate() {
-            if index > 0 {
-                sizes.extend(desk);
-            }
-            for bounds in &plate.dried {
-                sizes.push(film(bounds)?);
-            }
-            if plate.recording.is_some() {
-                if let Some(bounds) = &plate.wet {
-                    sizes.push(film(bounds)?);
-                }
-                if index == 0 {
-                    sizes.extend([dims.dry_bytes(), dims.substrate_bytes()]);
-                }
-                sizes.extend(desk);
-            }
-        }
-        Ok(sizes.into_iter().map(|size| size as usize).collect())
     }
 }
 

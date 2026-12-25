@@ -788,7 +788,7 @@ impl Studio {
             || tool.lasso.is_some()
             || tool.pointing_at_button
             || self.agent_attachment.is_some();
-        if !tool.on || !shown || tool.is_busy() {
+        if !tool.on || !shown || tool.is_busy() || self.film_is_moving() {
             return;
         }
         let hovered = pointer

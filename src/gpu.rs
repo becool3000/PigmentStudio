@@ -689,9 +689,9 @@ impl Film {
         &self.paint
     }
 
-    pub fn open(device: &wgpu::Device, bounds: [u32; 4], paint: &[u8]) -> Self {
+    pub fn open(bounds: [u32; 4], paint: wgpu::Buffer) -> Self {
         Self {
-            paint: kept_buffer(device, "Paint film", paint),
+            paint,
             bounds,
             stride: bounds[2],
         }
@@ -706,6 +706,7 @@ pub struct Ground {
 }
 
 /// A palette with its jars, and the paint in the brushes.
+#[derive(Clone)]
 pub struct Desk {
     pub palette: wgpu::Buffer,
     pub state: wgpu::Buffer,
@@ -724,22 +725,35 @@ pub struct Coats {
 #[derive(Default)]
 pub struct UndoHistory(std::collections::VecDeque<UndoStep>);
 
+impl UndoHistory {
+    /// The graphics memory these steps hold.
+    pub fn bytes(&self) -> u64 {
+        undo_bytes(&self.0)
+    }
+}
+
+fn undo_bytes(steps: &std::collections::VecDeque<UndoStep>) -> u64 {
+    let bands = |step: &UndoStep| step.bands.iter().map(|band| band.data.size()).sum::<u64>();
+    steps
+        .iter()
+        .map(|step| step.state.size() + bands(step))
+        .sum()
+}
+
+/// What changed on a canvas since [`PaintGpu::take_changes`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Changes {
+    pub canvas: bool,
+    pub palette: bool,
+}
+
 /// Paint set aside in graphics memory.
-fn kept_buffer(device: &wgpu::Device, label: &str, contents: &[u8]) -> wgpu::Buffer {
+pub fn kept_buffer(device: &wgpu::Device, label: &str, contents: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(label),
         contents,
         usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
     })
-}
-
-impl Ground {
-    pub fn open(device: &wgpu::Device, dry_canvas: &[u8], dry_substrate: &[u8]) -> Self {
-        Self {
-            dry_canvas: kept_buffer(device, "Dry paint", dry_canvas),
-            dry_substrate: kept_buffer(device, "Dry color", dry_substrate),
-        }
-    }
 }
 
 impl Desk {
@@ -750,13 +764,6 @@ impl Desk {
     /// Where the palette begins below the canvas.
     fn start(dims: CanvasDims) -> u64 {
         u64::from(dims.height) * u64::from(dims.atlas_width()) * PIGMENT_BYTES as u64
-    }
-
-    pub fn open(device: &wgpu::Device, palette: &[u8], state: &[u8]) -> Self {
-        Self {
-            palette: kept_buffer(device, "Palette", palette),
-            state: kept_buffer(device, "Brushes", state),
-        }
     }
 }
 
@@ -1055,6 +1062,7 @@ pub struct PaintGpu {
     coats: Option<Coats>,
     /// The part of the canvas that changed since [`PaintGpu::take_touched`].
     touched: Option<[u32; 4]>,
+    changes: Changes,
     ink_canvas: wgpu::Buffer,
     flow_ink: wgpu::ComputePipeline,
     flow_paint: wgpu::ComputePipeline,
@@ -1316,6 +1324,7 @@ impl PaintGpu {
             ink: None,
             coats: None,
             touched: None,
+            changes: Changes::default(),
             ink_canvas,
             flow_ink: pipeline("flow_ink"),
             flow_paint: pipeline("flow_paint"),
@@ -1377,6 +1386,7 @@ impl PaintGpu {
             ink: None,
             coats: self.coats.as_ref().map(|_| Coats::default()),
             touched: None,
+            changes: Changes::default(),
             ink_canvas: self.ink_canvas.clone(),
             flow_ink: self.flow_ink.clone(),
             flow_paint: self.flow_paint.clone(),
@@ -1620,6 +1630,11 @@ impl PaintGpu {
         self.touched.take()
     }
 
+    /// What changed since the last call.
+    pub fn take_changes(&mut self) -> Changes {
+        std::mem::take(&mut self.changes)
+    }
+
     /// Makes the canvas an ordinary one again.
     pub fn drop_coats(&mut self) {
         self.coats = None;
@@ -1673,19 +1688,28 @@ impl PaintGpu {
         }
     }
 
-    /// Keeps the palette, jars and brushes. `clean` brushes hold no paint.
-    pub fn keep_desk(&self, encoder: &mut wgpu::CommandEncoder, clean: bool) -> Desk {
-        let palette = self.copied(encoder, &self.canvas, Desk::start(self.dims));
-        let state = if clean {
-            let mut state = vec![0; BRUSH_BYTES as usize];
-            state[STATE_DIMS_OFFSET..STATE_DIMS_OFFSET + 12].copy_from_slice(bytemuck::cast_slice(
-                &[self.dims.width, self.dims.height, self.dims.atlas_width()],
-            ));
-            kept_buffer(&self.device, "Clean brushes", &state)
-        } else {
-            self.copied(encoder, &self.state, 0)
-        };
-        Desk { palette, state }
+    /// Keeps the palette, jars and brushes. `palette` is an earlier copy that still holds.
+    pub fn keep_desk(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        palette: Option<wgpu::Buffer>,
+    ) -> Desk {
+        Desk {
+            palette: palette
+                .unwrap_or_else(|| self.copied(encoder, &self.canvas, Desk::start(self.dims))),
+            state: self.copied(encoder, &self.state, 0),
+        }
+    }
+
+    /// Brushes without paint, for a [`Desk`].
+    pub fn clean_brushes(&self) -> wgpu::Buffer {
+        let mut state = vec![0; BRUSH_BYTES as usize];
+        state[STATE_DIMS_OFFSET..STATE_DIMS_OFFSET + 12].copy_from_slice(bytemuck::cast_slice(&[
+            self.dims.width,
+            self.dims.height,
+            self.dims.atlas_width(),
+        ]));
+        kept_buffer(&self.device, "Clean brushes", &state)
     }
 
     /// Notes that wet paint may now cover `bounds`.
@@ -1762,12 +1786,7 @@ impl PaintGpu {
 
     #[cfg(test)]
     pub fn undo_payload_bytes(&self) -> u64 {
-        self.history
-            .iter()
-            .map(|step| {
-                step.state.size() + step.bands.iter().map(|band| band.data.size()).sum::<u64>()
-            })
-            .sum()
+        undo_bytes(&self.history)
     }
 
     fn snapshot(&mut self, encoder: &mut wgpu::CommandEncoder) {
@@ -2549,6 +2568,8 @@ impl PaintGpu {
                 }
             }
         }
+        self.changes.canvas |= dirty[0].is_some();
+        self.changes.palette |= dirty[1].is_some() || dirty[2].is_some();
         for bounds in dirty.iter_mut().flatten() {
             let is_canvas = bounds[1] < self.dims.height;
             let display_bounds = if is_canvas {

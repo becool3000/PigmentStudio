@@ -10,6 +10,7 @@ All notable changes to Pigment Studio are documented in this file.
 - An attached agent can read and change the stroke you clicked with **Move stroke**, or any other, on your open canvas. Undo takes it back.
 - Agents can read, move, rotate, bend, redraw and delete finished strokes, alone or as a named group, in one undoable step with `change_strokes`, `read_strokes` and `undo_strokes`.
 - Added **Glass plates** to the workbench, for people and agents: paint on clear sheets over your painting, then show, hide, reorder and slide them. Wet paint mixes only on its own plate, and thin paint tints what lies behind it. Paintings with plates are saved as `PIGMENT5`, which earlier versions can't open. Other paintings stay `PIGMENT4`.
+- Added frames: each glass plate can hold several drawings that follow each other. Copy, hold, reorder and slide them in the strip below the canvas, drag along it to look at frames, and play the film. Shorter plates repeat. Copies share their paint, so they need little memory. Agents have the same tools.
 - Explained in the agent painting guide how to change finished strokes, and how to stop or use the paint that brushes carry between them.
 - Fixed a new painting showing dried paint from the previous one when both had the same size.
 

@@ -21,7 +21,10 @@ The repository is a Cargo workspace with four crates:
 | `src/recording.rs` | `pigment-studio-recording-v3` JSON format (with `v1`/`v2` auto-upgrade), `--render`, and `--batch` runner. |
 | `src/serve.rs` | Persistent `--serve` JSON-RPC daemon with RLE GPU checkpoints and non-destructive stroke editing. |
 | `src/stroke_parts.rs` | Parts: picking several strokes, naming them, and turning and scaling them together. |
-| `src/plates.rs` | Glass plates: films of paint that lie over each other and slide, the plate on the easel, and saving them. |
+| `src/plates.rs` | Glass plates: films of paint that lie over each other and slide, and the drawing on the easel. |
+| `src/plates/film.rs` | The drawings of each plate one after another, holds, frames and shared copies. |
+| `src/plates/file.rs` | Plates and their drawings in a project file. |
+| `src/frames_panel.rs` | The frame strip below the canvas, scrubbing and playback. |
 | `src/plates_panel.rs` | The plates list, the slide tool and plate requests in the window. |
 | `src/serve/stroke_changes.rs` | Lets agents read, move, bend, redraw and delete finished strokes by id or group, with undo. |
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |

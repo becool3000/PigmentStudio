@@ -9,6 +9,7 @@ mod cabinet;
 mod codex_chat;
 mod color_mix;
 mod document;
+mod frames_panel;
 mod gif_export;
 mod gpu;
 mod html_viewer;
@@ -1051,6 +1052,9 @@ impl ApplicationHandler for App {
             preview.next += delay * steps.min(u32::MAX as u128) as u32;
             studio.window.request_redraw();
         }
+        if can_animate {
+            studio.advance_film(now);
+        }
         let polling = studio.exporting.is_some()
             || studio.saving_note.is_some()
             || studio.agent_attachment.is_some()
@@ -1074,6 +1078,7 @@ impl ApplicationHandler for App {
             .dry_notice_until
             .into_iter()
             .chain(previewing.then_some(studio.gif_preview.next))
+            .chain(studio.film.next.filter(|_| can_animate))
             .min()
         {
             ControlFlow::WaitUntil(deadline)
@@ -1131,6 +1136,7 @@ struct Studio {
     stack_texture: Option<egui::TextureId>,
     plates: plates::Plates<plates_panel::WindowPlate>,
     slide_tool: plates_panel::SlideTool,
+    film: frames_panel::FilmPanel,
     plate_request: Option<(plates::PlateRequest, Option<live_agent::PlateReply>)>,
     drawable: bool,
     canvas: Option<Rect>,
@@ -1354,6 +1360,7 @@ impl Studio {
             stack_texture: None,
             plates: Default::default(),
             slide_tool: Default::default(),
+            film: Default::default(),
             plate_request: None,
             selected_dossier: None,
             sheen_menu: None,
@@ -1600,6 +1607,7 @@ impl Studio {
         self.move_tool.reset();
         self.plates = Default::default();
         self.slide_tool = Default::default();
+        self.film = Default::default();
         self.plate_request = None;
         self.paint.drop_coats();
     }
@@ -1637,6 +1645,7 @@ impl Studio {
 
     fn perform_undo(&mut self) {
         self.end_stroke();
+        self.stop_film();
         self.reset_pen();
         self.rag_gesture = None;
         if self.undo_slide() || self.plate_request.is_some() {
@@ -1884,6 +1893,13 @@ impl Studio {
             || self.rag_gesture.is_some()
             || self.plate_request.is_some()
         {
+            return;
+        }
+        if self.film_is_moving() {
+            // The easel holds another frame than the one that shows.
+            if self.point_on(Surface::Canvas, position).is_some() {
+                self.stop_film();
+            }
             return;
         }
         if self.slide_tool.on && self.point_on(Surface::Canvas, position).is_some() {
@@ -3370,6 +3386,15 @@ impl Studio {
             .and_then(|a| a.captures.try_recv().ok())
         {
             let [x, y, width, height] = capture.bounds;
+            let frame = capture.frame.map(|frame| self.plates.check_frame(frame));
+            let frame = match frame.transpose() {
+                Ok(frame) => frame,
+                Err(message) => {
+                    let _ = capture.complete.send(Err(message));
+                    return;
+                }
+            };
+            let looking_at = self.plates.peek(frame);
             let mut encoder = self.device.create_command_encoder(&Default::default());
             let shown = (self.plates).show_now(&self.device, &self.queue, &mut self.paint);
             let buffer = shown.readback_region(
@@ -3380,6 +3405,8 @@ impl Studio {
                 gpu::CanvasDims { width, height },
             );
             self.queue.submit([encoder.finish()]);
+            self.plates.peek(looking_at);
+            self.window.request_redraw();
             self.agent_capture = Some((PaintGpu::map_bytes_async(buffer), capture.complete));
             return;
         }
@@ -4230,6 +4257,8 @@ impl Studio {
                     self.workbench_ui(ui);
                 });
         }
+
+        self.frames_ui(ctx);
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(studio_style::INK).inner_margin(8))
@@ -6482,6 +6511,16 @@ impl Studio {
             }
             Err(error) => return Err(format!("The GPU stopped presenting the canvas. Reopen the app and check your graphics driver. {error}")),
         };
+        let looks =
+            matches!(&self.export_path, Some(path) if !matches!(path, PendingExport::Project(_)));
+        if looks
+            || self.pending_texture_set.is_some()
+            || self.pending_note.is_some()
+            || self.show_gif_export
+        {
+            // These show the frame on the easel.
+            self.stop_film();
+        }
         self.run_plate_request();
         let had_paint_work =
             self.commands.iter().any(|c| matches!(c, Command::Dab(_))) || self.gravity.enabled;

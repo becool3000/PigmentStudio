@@ -374,6 +374,7 @@ pub fn read_project_bytes(bytes: &[u8]) -> Result<(ProjectMeta, std::sync::Arc<V
         let mut sections = payload;
         payload = read_section(&mut sections)?;
         let plates = meta.plates.as_mut().ok_or("The plates are missing.")?;
+        plates.upgrade();
         for size in plates.part_sizes(dims)? {
             let part = rle_decode_u32(read_section(&mut sections)?, size)?;
             plates.parts.push(part);

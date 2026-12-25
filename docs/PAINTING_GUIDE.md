@@ -185,7 +185,34 @@ Plates are sheets of clear glass over your painting. Put the background on the b
 - `capture` and `render` show all visible plates. To check one plate, hide the others. `inspect_pixel` and `brush_state` look at the active plate.
 - The board stays at the back and can't slide. Paint a background that moves on a plate.
 - Charcoal and underlayers go on the board only, and ink doesn't work with plates yet. A plate loses the direction of metallic brush strokes. Canvases can have at most 2048 × 2048 pixels.
-- `render` to a `.pigment` file keeps the plates. `save_recording` saves only the active plate, and `load_recording` starts over without plates.
+- `render` to a `.pigment` file keeps the plates and their frames. `save_recording` saves only the recording on the easel, and `load_recording` starts over without plates.
+
+### Frames
+
+Every glass plate can hold several drawings that follow each other in a film. The board stays the same in the whole film. Frames count from 1.
+
+```json
+{"op":"add_drawing","copy_of":"drawing-1"}
+{"op":"change_strokes","changes":[{"do":"move","group":"tail","rotate_deg":-15,"pivot":[400,300]}]}
+{"op":"add_drawing","plate":"plate-1","hold":2}
+{"op":"change_drawing","drawing":"drawing-2","hold":3,"offset":[12,0]}
+{"op":"change_drawing","drawing":"drawing-2","position":1}
+{"op":"select_frame","frame":4,"plate":"plate-1"}
+{"op":"capture","out":"C:/film/frame-04.png","frame":4}
+{"op":"change_film","fps":12}
+{"op":"delete_drawing","drawing":"drawing-2"}
+```
+
+- `add_drawing` puts a drawing after the current one, or at `position`, and makes it active. With `copy_of` it starts as a copy, strokes and all, and costs almost no memory until you change it. Without it the glass is empty, with clean brushes and the palette of the drawing before it.
+- Painting, reading, changing and undoing strokes work on the drawing in `drawing` of every reply. `select_frame` changes it. Each drawing has its own palette, brushes and recording.
+- `hold` is the number of frames a drawing stays. At 12 frames a second, 2 is the usual pace for drawn movement and 1 is for fast action.
+- Each plate repeats its drawings until the longest plate ends. A swimming tail needs one full swing, not a drawing for every frame. For a clean loop, let the length of the film be a multiple of the length of every plate.
+- The `offset` of a drawing adds to the `offset` of its plate. To carry a figure across the picture while it moves, add copies of the cycle and give each a further offset.
+- `plates` lists all drawings with their first frame. Other replies only count them.
+- `capture` with `frame` looks at a frame and leaves you where you are. Look at each frame before you call a movement done, and at the last one next to the first.
+- `delete_drawing` can be taken back with `restore_plate` until the next deletion. A plate keeps at least one drawing.
+- Make every pose from a copy of the resting pose, not from the pose before it. Then small errors don't add up.
+- In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **Copy frame**, **Empty frame**, **Hold** and **Play**. Attached agents share the strip with the person.
 
 ## Carried paint
 

@@ -17,7 +17,7 @@ mod portrait;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 
-use crate::plates::{PlateChange, PlateRequest, Plates};
+use crate::plates::{DrawingChange, PlateChange, PlateRequest, Plates};
 use stroke_changes::{StrokeChange, StrokeUndo, Target};
 use stroke_report::StrokeMark;
 
@@ -180,8 +180,50 @@ pub enum ServeRequest {
         #[serde(default)]
         expected_revision: Option<u64>,
     },
-    /// Brings back the plate deleted last.
+    /// Brings back the plate or drawing deleted last.
     RestorePlate {
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    /// Adds an empty drawing, or a copy of one, to the film of a plate and paints on it.
+    AddDrawing {
+        #[serde(default)]
+        plate: Option<String>,
+        #[serde(default)]
+        copy_of: Option<String>,
+        #[serde(default)]
+        position: Option<usize>,
+        #[serde(default)]
+        hold: Option<u32>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    ChangeDrawing {
+        drawing: String,
+        #[serde(default)]
+        hold: Option<u32>,
+        #[serde(default)]
+        offset: Option<[i32; 2]>,
+        #[serde(default)]
+        position: Option<usize>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    DeleteDrawing {
+        drawing: String,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    /// Goes to a frame of the film, counted from 1, and paints on `plate` there.
+    SelectFrame {
+        frame: u32,
+        #[serde(default)]
+        plate: Option<String>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    ChangeFilm {
+        fps: u32,
         #[serde(default)]
         expected_revision: Option<u64>,
     },
@@ -240,6 +282,9 @@ pub enum ServeRequest {
         region: Option<CaptureRegion>,
         #[serde(default)]
         max_edge: Option<u32>,
+        /// Look at this frame of the film, counted from 1, and stay on the current one.
+        #[serde(default)]
+        frame: Option<u32>,
     },
     BrushState {
         #[serde(default)]
@@ -311,6 +356,54 @@ impl ServeRequest {
                 expected_revision,
             } => (PlateRequest::Delete { plate }, expected_revision),
             Self::RestorePlate { expected_revision } => (PlateRequest::Restore, expected_revision),
+            Self::AddDrawing {
+                plate,
+                copy_of,
+                position,
+                hold,
+                expected_revision,
+            } => (
+                PlateRequest::AddDrawing {
+                    plate,
+                    copy_of,
+                    position,
+                    hold,
+                },
+                expected_revision,
+            ),
+            Self::ChangeDrawing {
+                drawing,
+                hold,
+                offset,
+                position,
+                expected_revision,
+            } => {
+                let change = DrawingChange {
+                    hold,
+                    offset,
+                    position,
+                };
+                (
+                    PlateRequest::ChangeDrawing { drawing, change },
+                    expected_revision,
+                )
+            }
+            Self::DeleteDrawing {
+                drawing,
+                expected_revision,
+            } => (PlateRequest::DeleteDrawing { drawing }, expected_revision),
+            Self::SelectFrame {
+                frame,
+                plate,
+                expected_revision,
+            } => (
+                PlateRequest::SelectFrame { frame, plate },
+                expected_revision,
+            ),
+            Self::ChangeFilm {
+                fps,
+                expected_revision,
+            } => (PlateRequest::SetSpeed { fps }, expected_revision),
             other => return Err(other),
         })
     }
@@ -486,6 +579,11 @@ impl ServeSession {
             self.tile_state = tile;
             self.paint.tile = tile;
             self.applied_len = ckpt_idx;
+        } else if let Some(rewind) = self.plates.rewind(self.paint.dims) {
+            self.submit(&rewind);
+            self.tile_state = self.recording.tile.unwrap_or(false);
+            self.paint.tile = self.tile_state;
+            self.applied_len = 0;
         } else {
             self.reset_gpu_to_start()?;
         }
@@ -1034,7 +1132,14 @@ impl ServeSession {
                 surface,
                 region,
                 max_edge,
-            } => self.capture(&out, surface, region, max_edge),
+                frame,
+            } => {
+                let frame = frame.map(|frame| self.plates.check_frame(frame));
+                self.plates.peek(frame.transpose()?);
+                let result = self.capture(&out, surface, region, max_edge);
+                self.plates.peek(None);
+                result
+            }
             ServeRequest::BrushState { brush } => {
                 let d = self
                     .paint
@@ -1216,7 +1321,12 @@ impl ServeSession {
             | ServeRequest::SelectPlate { .. }
             | ServeRequest::ChangePlate { .. }
             | ServeRequest::DeletePlate { .. }
-            | ServeRequest::RestorePlate { .. } => unreachable!("handled above"),
+            | ServeRequest::RestorePlate { .. }
+            | ServeRequest::AddDrawing { .. }
+            | ServeRequest::ChangeDrawing { .. }
+            | ServeRequest::DeleteDrawing { .. }
+            | ServeRequest::SelectFrame { .. }
+            | ServeRequest::ChangeFilm { .. } => unreachable!("handled above"),
         }
     }
 }

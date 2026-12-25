@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 
 const MOST_SLIDE_UNDOS: usize = 32;
 
-/// What the window keeps for each plate besides its paint.
+/// What the window keeps for each drawing besides its paint.
 #[derive(Default)]
 pub struct WindowPlate {
     session: workbench::Session,
@@ -33,6 +33,20 @@ impl PerPlate for WindowPlate {
             },
             ..Default::default()
         }
+    }
+
+    fn for_copy(&self) -> Self {
+        Self {
+            session: self.session,
+            handles: self.handles.clone(),
+            ..Default::default()
+        }
+    }
+
+    fn forget_undo(&mut self) {
+        self.session_history.clear();
+        self.undo_marks.clear();
+        self.undo_depth = 0;
     }
 
     fn jars(&self) -> Vec<bool> {
@@ -57,8 +71,11 @@ pub struct SlideTool {
     pub on: bool,
     /// The pointer device, the canvas point it grabbed and the offset at that time.
     drag: Option<(Source, Pos2, [i32; 2])>,
-    /// Offsets of the plate on the easel before each slide since its last brush stroke.
-    undo: Vec<[i32; 2]>,
+    /// Slide the plate with all its drawings, not only the one on the easel.
+    all_frames: bool,
+    /// Offsets of the drawing on the easel before each slide since its last brush stroke,
+    /// and if the slide moved all drawings.
+    undo: Vec<([i32; 2], bool)>,
     /// The plate that is getting a new name.
     renaming: Option<(String, String)>,
 }
@@ -108,8 +125,8 @@ impl Studio {
         if let Some(point) = self.point_on(Surface::Canvas, position) {
             let by = point - from;
             let slid = [by.x, by.y].map(|by| by.round() as i32);
-            self.plates
-                .slide([before[0] + slid[0], before[1] + slid[1]]);
+            let offset = [before[0] + slid[0], before[1] + slid[1]];
+            self.plates.slide(offset, self.slide_tool.all_frames);
             self.window.request_redraw();
         }
         true
@@ -129,17 +146,18 @@ impl Studio {
         if self.slide_tool.undo.len() == MOST_SLIDE_UNDOS {
             self.slide_tool.undo.remove(0);
         }
-        self.slide_tool.undo.push(before);
+        let all = self.slide_tool.all_frames;
+        self.slide_tool.undo.push((before, all));
         self.document.changed();
         self.window.request_redraw();
     }
 
     /// Takes back the last slide, if nothing newer can be undone.
     pub(crate) fn undo_slide(&mut self) -> bool {
-        let Some(before) = self.slide_tool.undo.pop() else {
+        let Some((before, all)) = self.slide_tool.undo.pop() else {
             return false;
         };
-        self.plates.slide(before);
+        self.plates.slide(before, all);
         self.document.changed();
         self.window.request_redraw();
         true
@@ -181,8 +199,11 @@ impl Studio {
         };
         self.gravity.enabled = false;
         self.reset_pen();
-        let changes = !matches!(request, PlateRequest::List | PlateRequest::Select { .. });
-        let before = self.plates.active_id().to_owned();
+        let changes = !matches!(
+            request,
+            PlateRequest::List | PlateRequest::Select { .. } | PlateRequest::SelectFrame { .. }
+        );
+        let before = self.plates.drawing_id().to_owned();
         let mut plate = WindowPlate {
             session: self.workbench.session,
             session_history: std::mem::take(&mut self.workbench.history),
@@ -204,8 +225,8 @@ impl Studio {
         self.workbench.history = plate.session_history;
         self.undo_marks = plate.undo_marks;
         self.gpu_undo_depth = plate.undo_depth;
-        if self.plates.active_id() != before {
-            // The other plate has its own strokes, palette and brushes.
+        if self.plates.drawing_id() != before {
+            // The other drawing has its own strokes, palette and brushes.
             self.move_tool.reset();
             self.slide_tool.forget_undo();
             self.load_readback = None;
@@ -406,7 +427,7 @@ impl Studio {
             if self.plates.can_restore()
                 && ui
                     .button("Bring back")
-                    .on_hover_text("Bring back the plate you deleted last")
+                    .on_hover_text("Bring back what you deleted last")
                     .clicked()
             {
                 request = Some(PlateRequest::Restore);
@@ -418,7 +439,7 @@ impl Studio {
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .selectable_label(self.slide_tool.on, "Slide plate")
-                    .on_hover_text("Drag on the canvas to slide the active plate")
+                    .on_hover_text("Drag on the canvas to slide what this plate shows")
                     .clicked()
                 {
                     self.set_slide_tool(!self.slide_tool.on);
@@ -429,9 +450,13 @@ impl Studio {
                 if before != [0, 0] && ui.small_button("Put back").clicked() {
                     offset = [0, 0];
                 }
+                if self.plates.position().1 > 1 {
+                    ui.checkbox(&mut self.slide_tool.all_frames, "All frames")
+                        .on_hover_text("Slide all drawings of this plate, not only this one");
+                }
             });
             if offset != before {
-                self.plates.slide(offset);
+                self.plates.slide(offset, self.slide_tool.all_frames);
                 self.plate_slid_from(before);
             }
         }

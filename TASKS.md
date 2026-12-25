@@ -513,7 +513,7 @@ The user chose separate glass plates as the base for animation. Each step brings
 - Validation of the plates: 25 targeted tests pass, including exact switching, sliding, saving, undo and stroke changes on glass. A 1024 × 576 scene with three plates gave exact pixels through `--serve` and from an attached agent. Hiding, renaming, reordering, sliding and painting on a slid plate were tried with a mouse in the window. The full suite has not run on this code. The 120 Hz benchmark without plates measured 1.95 ms and 1.76 ms p95, as before. A first run at 10.34 ms, while Chrome used 68% of the graphics card, was discarded.
 - [x] Select several strokes on a plate, name them as a part, and move, turn or scale them.
 - Validation of the parts: 24 targeted tests pass, two of them on the graphics card for changed strokes. Through `--serve`, an outline named a fish tail of 7 strokes; turning it took 0.5 s, and undo and a repeated turn gave the exact pixels. With a mouse in the window: loop, moving the cross to the joint, turning, scaling, splitting up, picking one stroke, Ctrl+click and deleting two strokes, with undo of the turn, scale and split. Not seen in the window yet: typing a new part name, undoing a delete of several strokes, and an attached agent changing several selected strokes. The full suite has not run on this code.
-- [ ] Frames for each plate: add, copy, reorder, hold and play.
+- [x] Frames for each plate: add, copy, reorder, hold and play.
 - [ ] Onion skin.
 - [ ] Export looping GIFs, numbered images and video.
 - [ ] In-betweens from two poses, with easing.
