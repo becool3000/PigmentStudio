@@ -1287,51 +1287,7 @@ impl Recording {
 
     pub fn edit_stroke(&mut self, target_id: &str, edit: &StrokeEdit) -> Result<usize, String> {
         let idx = self.find_stroke_index(target_id)?;
-        if let RecordedEvent::Stroke {
-            diameter,
-            angle_deg,
-            brush,
-            group,
-            samples,
-            round_pressure,
-            bristle_sweep,
-            filbert_sweep,
-            fan_sweep,
-            knife_sweep,
-            mop_sweep,
-            ..
-        } = &mut self.events[idx]
-        {
-            if let Some(d) = edit.diameter {
-                *diameter = d.max(1.0);
-            }
-            if let Some(a) = edit.angle_deg {
-                *angle_deg = a;
-            }
-            if let Some(b) = edit.brush {
-                // Keep the current contact model when a stroke changes brush.
-                let flags = [
-                    round_pressure,
-                    bristle_sweep,
-                    filbert_sweep,
-                    fan_sweep,
-                    knife_sweep,
-                    mop_sweep,
-                ];
-                if *flags[*brush as usize] {
-                    *flags[b as usize] = true;
-                }
-                *brush = b;
-            }
-            if let Some(ref g) = edit.group {
-                *group = Some(g.clone());
-            }
-            if let Some(ps) = edit.pressure_scale {
-                for s in samples {
-                    s.pressure = (s.pressure * ps).clamp(0.0, 1.0);
-                }
-            }
-        }
+        edit_event(&mut self.events[idx], edit);
         Ok(idx)
     }
 
@@ -1354,6 +1310,54 @@ impl Recording {
         };
         self.events.insert(new_idx, ev);
         Ok(old_idx.min(new_idx))
+    }
+}
+
+pub fn edit_event(event: &mut RecordedEvent, edit: &StrokeEdit) {
+    if let RecordedEvent::Stroke {
+        diameter,
+        angle_deg,
+        brush,
+        group,
+        samples,
+        round_pressure,
+        bristle_sweep,
+        filbert_sweep,
+        fan_sweep,
+        knife_sweep,
+        mop_sweep,
+        ..
+    } = event
+    {
+        if let Some(d) = edit.diameter {
+            *diameter = d.max(1.0);
+        }
+        if let Some(a) = edit.angle_deg {
+            *angle_deg = a;
+        }
+        if let Some(b) = edit.brush {
+            // Keep the current contact model when a stroke changes brush.
+            let flags = [
+                round_pressure,
+                bristle_sweep,
+                filbert_sweep,
+                fan_sweep,
+                knife_sweep,
+                mop_sweep,
+            ];
+            if *flags[*brush as usize] {
+                *flags[b as usize] = true;
+            }
+            *brush = b;
+        }
+        if let Some(ref g) = edit.group {
+            *group = Some(g.clone());
+        }
+        if let Some(ps) = edit.pressure_scale {
+            for s in samples {
+                s.pressure = (s.pressure * ps).clamp(0.0, 1.0);
+            }
+        }
     }
 }
 

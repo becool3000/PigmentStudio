@@ -353,6 +353,7 @@ fn capabilities() -> Value {
             "operations": [
                 "ping", "load_recording", "save_recording", "apply", "apply_batch", "undo_batch", "move_stroke",
                 "edit_stroke", "delete_stroke", "reorder_stroke", "strokes_at",
+                "read_strokes", "change_strokes", "undo_strokes",
                 "inspect_pixel", "inspect_region", "inspect_palette", "inspect_custom_jars", "capture",
                 "brush_state", "render", "tilt_sweep", "texture_set", "set_canvas_size", "set_lighting",
                 "workflow_start", "workflow_resume", "workflow_status", "workflow_frame",
@@ -365,9 +366,18 @@ fn capabilities() -> Value {
                 "validation": "Unknown fields are errors. An invalid apply or apply_batch paints nothing and keeps the revision."
             },
             "stroke_changes": {
-                "operations": ["strokes_at", "move_stroke", "edit_stroke", "delete_stroke", "reorder_stroke"],
-                "behavior": "Repaints the stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
-                "undo": "None, and earlier batches can't be undone afterwards. Use save_recording before and load_recording to go back."
+                "find": "read_strokes lists groups, or describes strokes named by id, ids or group. strokes_at finds them by place.",
+                "change": "change_strokes applies up to 64 changes to finished strokes, or none, and repaints once. do is move, bend, path, edit or delete.",
+                "undo": "undo_strokes takes back the latest stroke change, up to 16 in a row, until apply, a resize or a load. Batches from before a stroke change can't be undone.",
+                "behavior": "Repaints the first changed stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
+                "example_requests": [
+                    {"op": "read_strokes", "group": "tail"},
+                    {"op": "change_strokes", "changes": [
+                        {"do": "move", "group": "tail", "rotate_deg": 12, "pivot": [400, 300]},
+                        {"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}
+                    ]},
+                    {"op": "undo_strokes"}
+                ]
             },
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",

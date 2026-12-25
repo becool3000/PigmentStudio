@@ -502,3 +502,42 @@ pub fn bent(
         .collect();
     (path, points)
 }
+
+/// The path with everything within `reach` of `at` pulled by `by`, less and less towards
+/// the edge. `None` if the path does not come that close.
+pub fn bent_around(
+    samples: &[RecordedSample],
+    at: Pos2,
+    by: egui::Vec2,
+    reach: f32,
+) -> Option<Vec<RecordedSample>> {
+    let spacing = (reach / 12.).max(1.);
+    let mut near_path = false;
+    let mut path = Vec::with_capacity(samples.len() + 32);
+    let mut push = |sample: RecordedSample| {
+        let near = (1. - Pos2::new(sample.x, sample.y).distance(at) / reach).max(0.);
+        near_path |= near > 0.;
+        let by = by * (near * near * (3. - 2. * near));
+        path.push(RecordedSample {
+            x: sample.x + by.x,
+            y: sample.y + by.y,
+            ..sample
+        });
+    };
+    for (index, sample) in samples.iter().enumerate() {
+        if index > 0 {
+            let pair = &samples[index - 1..=index];
+            if distance(pair, at) < reach {
+                // Widely spaced samples need more points to show the bend.
+                let length =
+                    Pos2::new(pair[0].x, pair[0].y).distance(Pos2::new(sample.x, sample.y));
+                let parts = (length / spacing).ceil() as usize;
+                for part in 1..parts {
+                    push(between(&pair[0], sample, part as f32 / parts as f32));
+                }
+            }
+        }
+        push(*sample);
+    }
+    near_path.then_some(path)
+}

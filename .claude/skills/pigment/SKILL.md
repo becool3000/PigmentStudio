@@ -35,7 +35,7 @@ Get recipes with `S cli mix "#c89878" "#3a4a60"`. Never guess them.
 - Judge the image, not the replies. A pass that ran without errors can still look wrong.
 - Expect 10 to 30 passes for a finished painting. After each one, name the biggest difference from the goal and fix that next.
 - Undo a bad pass instead of painting over it.
-- Brushes carry wet paint into later strokes. Read **Carried paint** in the guide before you move or delete strokes, or paint something that has to change pose.
+- Brushes carry wet paint into later strokes. Read **Carried paint** in the guide before you change finished strokes or pose something. Give parts that may move their own `group`.
 
 ## Finish
 

@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 mod agent_events;
 mod portrait;
+mod stroke_changes;
 mod stroke_report;
 
+use stroke_changes::{StrokeChange, StrokeUndo};
 use stroke_report::StrokeMark;
 
 const CHECKPOINT_STRIDE: usize = 64;
@@ -129,6 +131,27 @@ pub enum ServeRequest {
         id: String,
         #[serde(default)]
         before_id: Option<String>,
+    },
+    /// Applies all changes, or none, and repaints once.
+    ChangeStrokes {
+        changes: Vec<StrokeChange>,
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    /// Takes back the latest request that changed finished strokes.
+    UndoStrokes {
+        #[serde(default)]
+        expected_revision: Option<u64>,
+    },
+    ReadStrokes {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        ids: Vec<String>,
+        #[serde(default)]
+        group: Option<String>,
+        #[serde(default)]
+        samples: bool,
     },
     StrokesAt {
         x: f32,
@@ -247,6 +270,7 @@ pub struct ServeSession {
     revision: u64,
     batch_receipts: HashMap<String, BatchReceipt>,
     batch_undo: VecDeque<BatchUndo>,
+    stroke_undo: VecDeque<StrokeUndo>,
 }
 
 impl ServeSession {
@@ -271,6 +295,7 @@ impl ServeSession {
             revision: 0,
             batch_receipts: HashMap::new(),
             batch_undo: VecDeque::new(),
+            stroke_undo: VecDeque::new(),
         };
         session.reset_gpu_to_start()?;
         Ok(session)
@@ -449,6 +474,12 @@ impl ServeSession {
     }
 
     fn start_undo_boundary(&mut self) {
+        self.stroke_undo.clear();
+        self.start_batch_undo_boundary();
+    }
+
+    /// Batches from before this can't be undone, but stroke changes still can.
+    fn start_batch_undo_boundary(&mut self) {
         self.revision += 1;
         self.batch_undo.clear();
         self.paint.clear_undo_history();
@@ -673,12 +704,7 @@ impl ServeSession {
 
         if matches!(
             req,
-            ServeRequest::LoadRecording { .. }
-                | ServeRequest::MoveStroke { .. }
-                | ServeRequest::EditStroke { .. }
-                | ServeRequest::DeleteStroke { .. }
-                | ServeRequest::ReorderStroke { .. }
-                | ServeRequest::SetCanvasSize { .. }
+            ServeRequest::LoadRecording { .. } | ServeRequest::SetCanvasSize { .. }
         ) {
             self.start_undo_boundary();
         }
@@ -701,6 +727,7 @@ impl ServeSession {
                 "checkpoints": self.checkpoints.len(),
                 "revision": self.revision,
                 "undo_depth": self.batch_undo.len(),
+                "stroke_undo_depth": self.stroke_undo.len(),
             })),
             ServeRequest::ApplyBatch {
                 id,
@@ -744,12 +771,7 @@ impl ServeSession {
             }
             ServeRequest::Apply { events } => self.apply_events(events),
             ServeRequest::MoveStroke { id, dx, dy } => {
-                let backup = self.recording.clone();
-                let idx = self.recording.move_stroke(&id, dx, dy)?;
-                if let Err(err) = self.replay_from(idx) {
-                    self.recording = backup;
-                    return Err(err);
-                }
+                let idx = self.change_recording(|recording| recording.move_stroke(&id, dx, dy))?;
                 Ok(serde_json::json!({ "id": id, "replayed_from": idx }))
             }
             ServeRequest::EditStroke {
@@ -767,34 +789,32 @@ impl ServeSession {
                     brush,
                     group,
                 };
-                let backup = self.recording.clone();
-                let idx = self.recording.edit_stroke(&id, &edit)?;
-                if let Err(err) = self.replay_from(idx) {
-                    self.recording = backup;
-                    return Err(err);
-                }
+                let idx = self.change_recording(|recording| recording.edit_stroke(&id, &edit))?;
                 Ok(serde_json::json!({ "id": id, "replayed_from": idx }))
             }
             ServeRequest::DeleteStroke { id } => {
-                let backup = self.recording.clone();
-                let idx = self.recording.delete_stroke(&id)?;
-                if let Err(err) = self.replay_from(idx) {
-                    self.recording = backup;
-                    return Err(err);
-                }
+                let idx = self.change_recording(|recording| recording.delete_stroke(&id))?;
                 Ok(
                     serde_json::json!({ "id": id, "replayed_from": idx, "events": self.recording.events.len() }),
                 )
             }
             ServeRequest::ReorderStroke { id, before_id } => {
-                let backup = self.recording.clone();
-                let idx = self.recording.reorder_stroke(&id, before_id.as_deref())?;
-                if let Err(err) = self.replay_from(idx) {
-                    self.recording = backup;
-                    return Err(err);
-                }
+                let idx = self.change_recording(|recording| {
+                    recording.reorder_stroke(&id, before_id.as_deref())
+                })?;
                 Ok(serde_json::json!({ "id": id, "replayed_from": idx }))
             }
+            ServeRequest::ChangeStrokes {
+                changes,
+                expected_revision,
+            } => self.change_strokes(&changes, expected_revision),
+            ServeRequest::UndoStrokes { expected_revision } => self.undo_strokes(expected_revision),
+            ServeRequest::ReadStrokes {
+                id,
+                ids,
+                group,
+                samples,
+            } => self.read_strokes(id, ids, group, samples),
             ServeRequest::StrokesAt { x, y, radius } => {
                 let hits = self.recording.strokes_at(x, y, radius);
                 Ok(serde_json::json!({ "hits": hits }))

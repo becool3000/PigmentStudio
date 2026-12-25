@@ -104,17 +104,36 @@ Lighting is saved with the painting and does not change the paint. It lifts the 
 
 ## Change finished strokes
 
+Find them first. `read_strokes` without a name lists the groups. A batch puts its strokes in a group with the batch's name unless you set `group`, so name parts you may want to pose: `tail`, `left-arm`.
+
 ```json
+{"op":"read_strokes"}
+{"op":"read_strokes","group":"tail"}
+{"op":"read_strokes","id":"tail-3","samples":true}
 {"op":"strokes_at","x":420,"y":310,"radius":12}
-{"op":"move_stroke","id":"tail-3","dx":18,"dy":-6}
-{"op":"edit_stroke","id":"tail-3","diameter":40,"pressure_scale":0.8}
-{"op":"delete_stroke","id":"tail-3"}
-{"op":"reorder_stroke","id":"tail-3","before_id":"water-1"}
 ```
 
-Studio repaints that stroke and everything after it. The result is what you would have if you had painted it that way from the start, so the recording always describes the painting. These edits have no undo, and earlier batches can't be undone after one: `save_recording` first, and `load_recording` to go back. Changing an early stroke takes longer.
+Then send everything one pose needs in one `change_strokes`. It applies all changes in order or none, repaints once, and one `undo_strokes` takes it back.
 
-In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles oil strokes on canvases up to 2048 × 2048, without ink or gravity.
+```json
+{"op":"change_strokes","changes":[{"do":"move","group":"tail","rotate_deg":12,"pivot":[400,300]},{"do":"bend","group":"tail","at":[520,310],"dx":0,"dy":-30,"reach":90}]}
+{"op":"capture","out":"pose.png","max_edge":512}
+{"op":"undo_strokes"}
+```
+
+| `do` | Effect |
+| --- | --- |
+| `move` | `dx`, `dy`, `rotate_deg` (clockwise) and `scale` around `pivot`, which is the middle of the strokes if you leave it out |
+| `bend` | Pulls what lies within `reach` px of `at` by `dx`, `dy`, less and less towards the edge. Strokes of a group bend together |
+| `path` | Replaces the `samples` of one stroke |
+| `edit` | `diameter`, `angle_deg`, `pressure_scale`, `brush` or `set_group` |
+| `delete` | Removes the strokes |
+
+Name strokes with `id`, `ids` or `group`. To swing a limb, tail or branch, `move` with the joint as `pivot`, then `bend` the tip a little further so it does not look stiff. Several small bends look more natural than one large one: keep `dx` and `dy` below half of `reach`.
+
+Studio repaints the first changed stroke and everything after it. The result is what you would have if you had painted it that way from the start, so the recording always describes the painting. Changing an early stroke takes longer. The last 16 stroke changes can be undone, until you use `apply`, resize or load. Batches from before a stroke change can no longer be undone.
+
+In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles one oil stroke at a time, on canvases up to 2048 × 2048, without ink or gravity.
 
 ## Carried paint
 
@@ -132,7 +151,7 @@ A brush that crosses wet paint picks some up and lays it down in its later strok
 
 A little goes a long way: 2% cadmium red turns ultramarine strokes clearly darker and duller.
 
-**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the tail, load water color into the same brush with `"clean":false`, then paint the water strokes behind it. Bend those strokes with the tail in every pose. Keep the same strokes in the same order in each pose, and change only their paths, or colors will flicker.
+**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the tail, load water color into the same brush with `"clean":false`, then paint the water strokes behind it. Bend those strokes with the tail in every pose. Make each pose with `change_strokes` on the same strokes, `render` or `capture` it, then `undo_strokes` and make the next one from the same start. Colors then stay steady, and small errors do not add up.
 
 Check with two captures, before and after, and look away from the stroke you changed.
 
@@ -145,7 +164,7 @@ Check with two captures, before and after, and look away from the stroke you cha
 | White slivers between strokes | Space rows at 0.6 × `diameter` or closer |
 | Flat, weak image | Compare a thumbnail and widen the value range |
 | Looks computer-drawn | Vary strokes, lose some edges, leave some brushwork |
-| One mark is wrong | `strokes_at`, then change it. See [Change finished strokes](#change-finished-strokes) |
+| One mark is wrong | `strokes_at`, then `change_strokes`. See [Change finished strokes](#change-finished-strokes) |
 | A color shows up where nobody put it | A brush carried it there. See [Carried paint](#carried-paint) |
 
 ## Save

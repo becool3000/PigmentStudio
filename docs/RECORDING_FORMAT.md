@@ -96,6 +96,9 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "move_stroke", "id": "s1", "dx": 40.0, "dy": -20.0}`
 * `{"op": "edit_stroke", "id": "s1", "diameter": 64.0, "angle_deg": 45.0, "pressure_scale": 0.8}`
 * `{"op": "delete_stroke", "id": "s1"}` / `{"op": "reorder_stroke", "id": "s1", "before_id": "s0"}`
+* `{"op": "read_strokes"}` lists groups. Add `id`, `ids` or `group` to describe strokes, and `"samples": true` for their paths.
+* `{"op": "change_strokes", "changes": [{"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}]}` applies up to 64 `move`, `bend`, `path`, `edit` or `delete` changes, or none, and repaints once.
+* `{"op": "undo_strokes"}` takes back the latest of the operations above that changed strokes, up to 16 in a row.
 * `{"op": "strokes_at", "x": 500.0, "y": 500.0, "radius": 24.0}`
 * `{"op": "inspect_pixel", "x": 500, "y": 500}` / `{"op": "inspect_region", "x": 400, "y": 400, "w": 128, "h": 128}`
 * `{"op": "brush_state", "brush": "round"}`
