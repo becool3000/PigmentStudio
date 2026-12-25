@@ -648,6 +648,24 @@ pub enum Command {
     /// Copies the brush loads into entry `usize` of a [`PaintGpu::brush_load_log`].
     LogBrushLoads(std::sync::Arc<wgpu::Buffer>, usize),
     Paste(std::sync::Arc<Patch>),
+    /// Lays a film of wet paint on the canvas, moved by whole pixels. It replaces the wet
+    /// paint it covers, so dry the canvas first.
+    #[cfg_attr(not(test), allow(dead_code))]
+    LayFilm(std::sync::Arc<Film>, [i32; 2]),
+}
+
+/// The wet paint in a part of a canvas, without anything below it.
+pub struct Film {
+    paint: wgpu::Buffer,
+    /// Left, top, width and height of the part.
+    bounds: [u32; 4],
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+impl Film {
+    pub fn bytes(&self) -> u64 {
+        self.paint.size()
+    }
 }
 
 /// The paint, palette, jars and brushes of another canvas of the same size.
@@ -1662,6 +1680,55 @@ impl PaintGpu {
         encoder.copy_buffer_to_buffer(&patch.state, 0, &self.state, 0, BRUSH_BYTES);
     }
 
+    /// Keeps the wet paint on a part of the canvas for [`Command::LayFilm`].
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn film(&self, encoder: &mut wgpu::CommandEncoder, bounds: [u32; 4]) -> Film {
+        let [left, top, width, height] = bounds;
+        assert!(left + width <= self.dims.width && top + height <= self.dims.height);
+        let row = u64::from(width) * PIGMENT_BYTES as u64;
+        let paint = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Paint film"),
+            size: row * u64::from(height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        for y in 0..height {
+            let from = u64::from(top + y) * u64::from(self.dims.atlas_width()) + u64::from(left);
+            let from = from * PIGMENT_BYTES as u64;
+            encoder.copy_buffer_to_buffer(&self.canvas, from, &paint, u64::from(y) * row, row);
+        }
+        Film { paint, bounds }
+    }
+
+    fn lay(&mut self, encoder: &mut wgpu::CommandEncoder, film: &Film, offset: [i32; 2]) {
+        let [left, top, width, height] = film.bounds.map(i64::from);
+        let [x, y] = [left + i64::from(offset[0]), top + i64::from(offset[1])];
+        // The part of the film that still lies over the canvas.
+        let columns = (-x).max(0)..width.min(i64::from(self.dims.width) - x);
+        let rows = (-y).max(0)..height.min(i64::from(self.dims.height) - y);
+        if columns.is_empty() || rows.is_empty() {
+            return;
+        }
+        let first = (y + rows.start) as u32;
+        self.save_undo_rows(
+            encoder,
+            UndoLayer::Paint,
+            first,
+            (rows.end - rows.start) as u32,
+        );
+        let atlas_width = i64::from(self.dims.atlas_width());
+        let bytes = |pixels: i64| pixels as u64 * PIGMENT_BYTES as u64;
+        for row in rows {
+            encoder.copy_buffer_to_buffer(
+                &film.paint,
+                bytes(row * width + columns.start),
+                &self.canvas,
+                bytes((y + row) * atlas_width + x + columns.start),
+                bytes(columns.end - columns.start),
+            );
+        }
+    }
+
     fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
         use UndoLayer::*;
         let layers: &[UndoLayer] = match dab.mode[0] {
@@ -1739,6 +1806,11 @@ impl PaintGpu {
                             1,
                         ]),
                     ];
+                    continue;
+                }
+                Command::LayFilm(ref film, offset) => {
+                    self.lay(encoder, film, offset);
+                    dirty[0] = Some(self.dims.canvas_bounds());
                     continue;
                 }
                 Command::Initialize => {

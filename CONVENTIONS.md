@@ -20,6 +20,7 @@ The repository is a Cargo workspace with four crates:
 | `src/workbench.rs` | Workbench session state, adaptive undo history, brush sizing/angle, swatch strip, and pigment dossiers. |
 | `src/recording.rs` | `pigment-studio-recording-v3` JSON format (with `v1`/`v2` auto-upgrade), `--render`, and `--batch` runner. |
 | `src/serve.rs` | Persistent `--serve` JSON-RPC daemon with RLE GPU checkpoints and non-destructive stroke editing. |
+| `src/plates.rs` | Glass plates: films of paint that lie over each other and slide. Used only by tests so far. |
 | `src/serve/stroke_changes.rs` | Lets agents read, move, bend, redraw and delete finished strokes by id or group, with undo. |
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
 | `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |

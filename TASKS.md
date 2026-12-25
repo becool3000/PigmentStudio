@@ -501,3 +501,23 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [ ] Before a merge, run all tests on this branch, and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
 - The full run on `b61f945`, before the buttons and points, was stopped at the user's request: 129 tests passed, none failed and 4 did not run. The stroke tests were rewritten for the full remix and have not run yet.
 - Validation so far: the picking test and three DX12 tests pass. They cover undo, both modes, unrecorded paint and a new painting after drying. The 1024 × 1024 benchmark measured 1.93 ms p95 with 1199 of 1200 samples presented. Runs with another program using the graphics card were discarded.
+
+## Animation on glass plates
+
+The user chose separate glass plates as the base for animation. Each step brings its agent operations and guide section with it. Animation comes before a release.
+
+- [x] Prove the plates: `src/plates.rs` stacks films of wet paint with the existing glaze optics. A test shows that two plates look exactly like the same paint laid in place. A 1024 × 576 film with 48 frames, a slid fish in 8 drawings, a held background and held seaweed stacked in about 10 ms per frame on an RX 5700 XT. One fish drawing took 0.11 s to paint and 5 MB to keep, because films hold only the painted part.
+- [ ] Plates in the workbench, projects and `--serve`: add, name, hide, reorder and slide. Show the plates around the active one while painting.
+- [ ] Select several strokes on a plate, name them as a part, and move, turn or scale them.
+- [ ] Frames for each plate: add, copy, reorder, hold and play.
+- [ ] Onion skin.
+- [ ] Export looping GIFs, numbered images and video.
+- [ ] In-betweens from two poses, with easing.
+- [ ] Camera moves with depth between plates, and optional paint wobble.
+- [ ] A guide chapter on animating well. Test it with a new agent that makes a short film from the guide alone.
+
+Open points from the proof:
+
+- Thin characters let the background shine through, so passing over light and dark water changes their color. That is right for paint. The guide should say to lay a white coat below a character that has to look solid.
+- Films do not keep the direction of metallic brush marks, which lies in the dried layer.
+- Slides move by whole pixels. Very slow slides and turning need resampling.

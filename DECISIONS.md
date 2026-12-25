@@ -172,3 +172,9 @@ The user chose a click to install over automatic updates, one stable channel, an
 A checksum beside the ZIP does not help if the GitHub account is taken over, so a minisign key held by the user signs each release. Studio trusts a list of public keys, which allows an offline spare. HTTPS uses Windows' own TLS, because the usual Rust alternative needs a C compiler to build.
 
 Rollback covers the moment of updating: the old process stays until the new one shows a window. A version that starts and fails later needs a manual download. If power fails during the file swap, the previous program may be left in `.pigment-update`, and extracting the ZIP again repairs it.
+
+## Glass plates for animation
+
+Confirmed by the user. Animation and layered paintings use glass plates instead of one shared canvas. Wet paint mixes only on its own plate, and thin paint tints what lies behind it. There are no blend modes or opacity sliders.
+
+A plate keeps every coat as its own film of pigment. The composite lays the films over each other from the back and dries in between, so it uses the same Kubelka–Munk steps as painting in place. Storing one dried color per plate would be smaller, but it is only right over the ground it dried on. Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.

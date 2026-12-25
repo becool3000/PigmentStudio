@@ -19,6 +19,7 @@ mod paint_material;
 mod pen;
 mod pigment;
 mod pigment_sheen;
+mod plates;
 mod project;
 mod recent_paintings;
 mod recording;

@@ -8085,3 +8085,162 @@ fn dx12_measure_moving_strokes() {
         );
     }
 }
+
+/// Paints a recording on clear glass, one film for every coat it dries.
+fn paint_plate(rig: &mut Rig, recording: &Recording) -> plates::Plate {
+    let mut start = vec![Command::Initialize];
+    recording::equip_cabinet(&mut start);
+    rig.canvas(&start);
+    let mut coats = Vec::new();
+    let is_dry =
+        |event: &recording::RecordedEvent| matches!(event, recording::RecordedEvent::DryCanvas);
+    for coat in recording
+        .events
+        .split(is_dry)
+        .filter(|coat| !coat.is_empty())
+    {
+        let commands =
+            recording::compile_events_dims(coat, &mut false, None, rig.paint.dims).unwrap();
+        for batch in commands.chunks(gpu::MAX_COMMANDS) {
+            rig.canvas(batch);
+        }
+        let mut encoder = rig.device.create_command_encoder(&Default::default());
+        let bounds = plates::painted_bounds(&commands, rig.paint.dims).unwrap();
+        coats.push(Arc::new(rig.paint.film(&mut encoder, bounds)));
+        rig.queue.submit([encoder.finish()]);
+        rig.canvas(&[Command::Clear(Surface::Canvas)]);
+    }
+    plates::Plate {
+        coats,
+        offset: [0, 0],
+    }
+}
+
+fn plate_strokes(color: usize, group: &str, paths: &[[f32; 4]], coats: usize) -> Recording {
+    let mut recipe = [0.; 8];
+    recipe[color] = 1.;
+    let mut events = Vec::new();
+    for coat in 0..coats {
+        if coat > 0 {
+            events.push(serde_json::json!({"type": "dry_canvas"}));
+        }
+        events.push(serde_json::json!({"type": "set_mix", "brush": "round", "recipe": recipe}));
+        for [x0, y0, x1, y1] in paths {
+            events.push(serde_json::json!({
+                "type": "stroke", "group": group, "surface": "canvas", "brush": "round",
+                "diameter": 40, "round_pressure": true, "samples": [
+                    {"x": x0, "y": y0, "pressure": 0.4, "timestamp_ms": 0},
+                    {"x": x1, "y": y1, "pressure": 0.9, "timestamp_ms": 160}]
+            }));
+        }
+    }
+    serde_json::from_value(serde_json::json!({"format": "pigment-studio-recording-v2", "version": 1, "events": events})).unwrap()
+}
+
+#[test]
+fn dx12_plates_look_like_paint_laid_in_place() {
+    let mut rig = Rig::new();
+    let dims = gpu::CanvasDims::new(256, 192);
+    rig.paint.resize_canvas(dims);
+    let back = plate_strokes(
+        4,
+        "back",
+        &[[20., 60., 230., 60.], [20., 130., 230., 120.]],
+        1,
+    );
+    let front = |x: f32| plate_strokes(1, "front", &[[x, 20., x + 30., 170.]], 2);
+    let mut together = back.clone();
+    together.events.push(recording::RecordedEvent::DryCanvas);
+    together.events.extend(front(100.).events);
+
+    // Everything on one canvas, from the back to the front.
+    paint_recording(&mut rig, &together);
+    let show = [Command::Dab(Dab::operation(dims.canvas_bounds(), 1))];
+    let expected = (rig.canvas(&show), whole(&rig));
+    let mut plates = [
+        paint_plate(&mut rig, &back),
+        paint_plate(&mut rig, &front(100.)),
+    ];
+    let shown = (rig.canvas(&plates::stack(&plates)), whole(&rig));
+    let colors = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
+    assert_eq!(colors(&shown.0, &expected.0), Some(0));
+    let dry = dims.paint_bytes() as usize..(dims.paint_bytes() + dims.dry_bytes()) as usize;
+    assert!(shown.1[dry.clone()] == expected.1[dry]);
+
+    // Sliding uncovers what lies behind.
+    plates[1].offset = [400, 0];
+    let gone = rig.canvas(&plates::stack(&plates));
+    // The plate behind counts as dried now, which can round a color by one step.
+    let alone = rig.canvas(&plates::stack(&plates[..1]));
+    assert!(colors(&gone, &alone) <= Some(1));
+    plates[1].offset = [-60, 9];
+    let moved = rig.canvas(&plates::stack(&plates));
+    assert!(colors(&moved, &gone) > Some(20));
+    plates[1].offset = [0, 0];
+    assert!(rig.canvas(&plates::stack(&plates)) == shown.0);
+}
+
+/// Films a scene: `PIGMENT_PLATES=<folder>` holds `scene.json` and gets `film.rgba`. Run it
+/// with `--ignored --nocapture`.
+#[test]
+#[ignore = "films a scene given by the caller"]
+fn dx12_film_plates() {
+    #[derive(serde::Deserialize)]
+    struct Scene {
+        width: u32,
+        height: u32,
+        /// Recordings of the drawings for each plate, starting at the back.
+        plates: Vec<Vec<Recording>>,
+        /// The drawing and offset of each plate in each frame.
+        frames: Vec<Vec<(usize, [i32; 2])>>,
+    }
+    let folder = std::path::PathBuf::from(std::env::var("PIGMENT_PLATES").unwrap());
+    let scene: Scene =
+        serde_json::from_slice(&std::fs::read(folder.join("scene.json")).unwrap()).unwrap();
+    let mut rig = Rig::new();
+    let dims = gpu::CanvasDims::new(scene.width, scene.height);
+    rig.paint.resize_canvas(dims);
+    let mut drawings = Vec::new();
+    for (index, recordings) in scene.plates.iter().enumerate() {
+        let started = Instant::now();
+        let plates: Vec<_> = recordings
+            .iter()
+            .map(|recording| paint_plate(&mut rig, recording))
+            .collect();
+        let coats = || plates.iter().flat_map(|plate| &plate.coats);
+        let films = coats().count();
+        let megabytes = coats().map(|film| film.bytes()).sum::<u64>() / 1_000_000;
+        let each = started.elapsed() / recordings.len() as u32;
+        println!("plate {index}: {films} films, {megabytes} MB, {each:?} per drawing");
+        drawings.push(plates);
+    }
+    let mut times = Vec::new();
+    let mut film = Vec::new();
+    for frame in &scene.frames {
+        let plates: Vec<_> = frame
+            .iter()
+            .zip(&drawings)
+            .map(|((drawing, offset), plates)| plates::Plate {
+                coats: plates[*drawing].coats.clone(),
+                offset: *offset,
+            })
+            .collect();
+        let commands = plates::stack(&plates);
+        let started = Instant::now();
+        let mut encoder = rig.device.create_command_encoder(&Default::default());
+        rig.paint
+            .encode(&rig.device, &rig.queue, &mut encoder, &commands);
+        rig.queue.submit([encoder.finish()]);
+        rig.device.poll(wgpu::Maintain::Wait);
+        times.push(started.elapsed());
+        let pixels = rig.canvas(&[Command::Dab(Dab::operation(dims.canvas_bounds(), 1))]);
+        film.extend(gpu::unpad_rgba(&pixels, dims));
+    }
+    std::fs::write(folder.join("film.rgba"), film).unwrap();
+    times.sort();
+    println!(
+        "stacking a frame: {:?} typical, {:?} slowest",
+        times[times.len() / 2],
+        times[times.len() - 1]
+    );
+}
