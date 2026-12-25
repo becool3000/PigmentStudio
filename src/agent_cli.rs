@@ -40,6 +40,7 @@ Agent and painting commands
                                       Export the built-in pigment palette.
   --replay <recording.json>           Open the workbench with a recording.
   --benchmark                         Measure the desktop's 120 Hz input path.
+  --benchmark-plates <count>          Paint over this many glass plates in the benchmark.
 
 Start here
   pigment-studio-ink.exe example stroke --out first-stroke

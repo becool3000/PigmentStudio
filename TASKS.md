@@ -500,9 +500,18 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Let people select and move several strokes at once.
 - [ ] Give the Codex panel the stroke operations.
 - [ ] Try the tool with a pen and at 150% display scaling. The user tried it in the window and approved the faint dots.
-- [ ] Before a merge, run all tests on this branch, and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
+- [x] Run all tests, and time moves in a 2048-pixel painting with `dx12_measure_moving_strokes`. In the unoptimized test build, with 150 strokes, repainting took 1.8 to 3.7 s after a move. A painting with 18,945 strokes did not finish repainting in 100 s there. Moves in such paintings have not been timed in the release build.
 - The full run on `b61f945`, before the buttons and points, was stopped at the user's request: 129 tests passed, none failed and 4 did not run. The stroke tests were rewritten for the full remix and have not run yet.
 - Validation so far: the picking test and three DX12 tests pass. They cover undo, both modes, unrecorded paint and a new painting after drying. The 1024 × 1024 benchmark measured 1.93 ms p95 with 1199 of 1200 samples presented. Runs with another program using the graphics card were discarded.
+
+## Release 0.7.0
+
+- [x] Raise the version, write the release notes and describe plates and animation in the README.
+- [x] Let the benchmark paint over glass plates with `--benchmark-plates`, ignore the mouse and keyboard, and stop with a message when its window is minimized. Before, someone's typing could interrupt it, and it then waited forever.
+- All 194 tests passed on the RX 5700 XT, each in its own process. One ran out of memory beside another graphics test and passed on its own. The download from GitHub over HTTPS passed too. Afterwards only the benchmark's own code changed; the 110 tests without `dx12` in their names passed again on the final code.
+- 120 Hz benchmark: 2.68 to 2.97 ms p95 without plates (1178 to 1198 of 1200 frames), and 3.28 ms p95 over three wet plates (1199 frames, one run, in a build with extra logging). Later runs while Chrome used about 45% of the graphics card measured 7.68 and 11.88 ms with plates, and 16.07 to 20.94 ms without, which is over the 16.7 ms target. Repeat both on the final build with other programs closed.
+- The release build opens a `PIGMENT3` demo and a `PIGMENT4` painting. Not checked by hand: pen, 150% scaling, and a real mouse on **In-betweens** and the camera.
+- [ ] Try the draft by hand, then publish it. See [Releasing](docs/RELEASING.md).
 
 ## Animation on glass plates
 
@@ -511,7 +520,8 @@ The user chose separate glass plates as the base for animation. Each step brings
 - [x] Prove the plates: `src/plates.rs` stacks films of wet paint with the existing glaze optics. A test shows that two plates look exactly like the same paint laid in place. A 1024 × 576 film with 48 frames, a slid fish in 8 drawings, a held background and held seaweed stacked in about 10 ms per frame on an RX 5700 XT. One fish drawing took 0.11 s to paint and 5 MB to keep, because films hold only the painted part.
 - [x] Plates in the workbench, projects, `--serve` and attached agents: add, name, hide, reorder, slide, delete and bring back. The stack stays visible while painting on one plate. Each plate has its own palette, brushes, recording and undo. The agent guide has a section.
 - [ ] Give the Codex panel the plate operations, and allow ink with plates.
-- [ ] Before a merge, run all tests, measure the 120 Hz benchmark with plates in use, and try plates with a pen and at 150% scaling.
+- [x] Run all tests and measure the 120 Hz benchmark with plates in use. See [Release 0.7.0](#release-070).
+- [ ] Try plates, **In-betweens** and the camera with a mouse and a pen, and at 150% scaling.
 - Validation of the plates: 25 targeted tests pass, including exact switching, sliding, saving, undo and stroke changes on glass. A 1024 × 576 scene with three plates gave exact pixels through `--serve` and from an attached agent. Hiding, renaming, reordering, sliding and painting on a slid plate were tried with a mouse in the window. The full suite has not run on this code. The 120 Hz benchmark without plates measured 1.95 ms and 1.76 ms p95, as before. A first run at 10.34 ms, while Chrome used 68% of the graphics card, was discarded.
 - [x] Select several strokes on a plate, name them as a part, and move, turn or scale them.
 - Validation of the parts: 24 targeted tests pass, two of them on the graphics card for changed strokes. Through `--serve`, an outline named a fish tail of 7 strokes; turning it took 0.5 s, and undo and a repeated turn gave the exact pixels. With a mouse in the window: loop, moving the cross to the joint, turning, scaling, splitting up, picking one stroke, Ctrl+click and deleting two strokes, with undo of the turn, scale and split. Not seen in the window yet: typing a new part name, undoing a delete of several strokes, and an attached agent changing several selected strokes. The full suite has not run on this code.

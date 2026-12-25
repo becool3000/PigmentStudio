@@ -14,15 +14,20 @@ pub struct FrameTiming {
 
 pub struct Benchmark {
     pub brush: Brush,
+    /// Glass plates to paint over, and how many were asked for so far.
+    pub plates: usize,
+    pub laid: usize,
     start: Option<Instant>,
     sample: usize,
     frames: Vec<FrameTiming>,
 }
 
 impl Benchmark {
-    pub fn new(brush: Brush) -> Self {
+    pub fn new(brush: Brush, plates: usize) -> Self {
         Self {
             brush,
+            plates,
+            laid: 0,
             start: None,
             sample: 0,
             frames: Vec::new(),

@@ -31,6 +31,19 @@ Use **File → Export Assets** for height and normal maps, game engine texture s
 - **3-Layer Stack & Exports:** Paint across **Reference → Sketch → Paint** layers, cure wet paint with **Dry Canvas (`Ctrl+D`)**, enable **Seamless Tiling (`T`)**, undo up to **64 steps (`Ctrl+Z`)**, save/load `.pigment` projects, and export **Color, Transparent, Albedo, Height, Normal, Roughness, and Specular** PNGs or `.gpl`/JSON palettes.
 - **Pinned Diagnostic Notes:** Use the Note tool (`N`) to pin spots and capture GPU pigment diagnostics (inspired by [Klad](https://github.com/klad-app/klad) and conversations with its creator, Quantum Whisker).
 
+## Glass plates and animation
+
+Open **Glass plates** and choose **Add plate** to lay a clear sheet over your painting. Put the background on the board and everything that moves on plates above it. Plates can be hidden, reordered and slid without repainting anything.
+
+The strip below the canvas turns plates into a film:
+
+- **+ Copy** and **+ Empty** add drawings, **Hold** sets how long each one stays, and **Onion** outlines its neighbors.
+- **In-betweens** paints the drawings between two poses. Make the second pose from a copy of the first with **Move stroke**.
+- The camera button lets you drag and zoom the picture at any frame. Give plates a **Distance** for depth.
+- **File → Share Painting → Film** saves a GIF, an MP4 or numbered PNG images.
+
+Glass plates need a canvas of at most 2048 × 2048 pixels. Ink doesn't work with them yet, and charcoal stays on the board. Versions before 0.7.0 can't open paintings with plates.
+
 ## Built-in painting guidance
 
 From the folder containing the Windows executable, an artist or agent can read the bundled painting guidance without a repository, separate skill install or GPU initialization.
@@ -56,7 +69,7 @@ Then start a new Claude Code session and type `/pigment` followed by what to pai
 
 Studio puts the skill in `~/.claude/skills/pigment` (or under `CLAUDE_CONFIG_DIR`) and records its own location there. It refreshes the skill after an update, but never changes files you edited. To replace those, add `--replace`; your copies stay beside the new files. Delete the folder to remove the skill.
 
-The source is in [`.claude/skills/pigment`](.claude/skills/pigment/SKILL.md) and works automatically inside this repository. Its [helper](.claude/skills/pigment/scripts/studio.py) keeps one headless session open between shell commands, because Studio can take a minute or more to start.
+The source is in [`.claude/skills/pigment`](.claude/skills/pigment/SKILL.md) and works automatically inside this repository. Its [helper](.claude/skills/pigment/scripts/studio.py) keeps one headless session open between shell commands, because the first start on a computer can take a while.
 
 ## Build from source
 

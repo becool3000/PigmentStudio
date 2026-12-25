@@ -45,6 +45,7 @@ Run the same input workload with the swept palette knife using `cargo run --rele
 Use `cargo run --release --locked -- --benchmark-flat` for the hog-bristle flat.
 Use `cargo run --release --locked -- --benchmark-filbert` for the Filbert.
 Use `cargo run --release --locked -- --benchmark-fan` for the Fan.
+Add `--benchmark-plates 3` to paint on the top one of three glass plates, all covered with wet paint.
 
 - Seeds a wet underpainting with a preloaded 64 px brush.
 - Dispatches 1,200 synthetic inputs at 120 Hz over 10 seconds.

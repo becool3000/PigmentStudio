@@ -433,6 +433,11 @@ fn main() -> std::process::ExitCode {
             let (w, h) = s.split_once('x').or_else(|| s.split_once('X'))?;
             Some(gpu::CanvasDims::new(w.parse().ok()?, h.parse().ok()?))
         });
+    let benchmark_plates = args
+        .iter()
+        .position(|a| a == "--benchmark-plates")
+        .and_then(|i| args.get(i + 1)?.parse().ok())
+        .unwrap_or(0);
     let reference = args
         .iter()
         .position(|a| a == "--reference")
@@ -446,7 +451,7 @@ fn main() -> std::process::ExitCode {
     // Neural gloss is on by default; `--conventional-gloss` opts out.
     let neural_gloss = !args.iter().any(|arg| arg == "--conventional-gloss");
     if let Err(error) = run(
-        benchmark,
+        benchmark.map(|brush| benchmark::Benchmark::new(brush, benchmark_plates)),
         benchmark_dims,
         reference,
         replay,
@@ -467,7 +472,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(
-    benchmark: Option<Brush>,
+    benchmark: Option<benchmark::Benchmark>,
     benchmark_dims: Option<gpu::CanvasDims>,
     reference: Option<PathBuf>,
     replay: Option<PathBuf>,
@@ -476,7 +481,7 @@ fn run(
 ) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let mut app = App {
-        benchmark: benchmark.map(benchmark::Benchmark::new),
+        benchmark,
         benchmark_dims,
         reference,
         replay,
@@ -560,6 +565,7 @@ impl ApplicationHandler for App {
             .with_window_icon(workbench_art::window_icon())
             .with_inner_size(LogicalSize::new(1160, 840))
             .with_min_inner_size(window_placement::MIN_SIZE)
+            .with_active(self.benchmark.is_none())
             .with_visible(false);
         if let Some(placement) = placement {
             attributes = attributes
@@ -634,6 +640,19 @@ impl ApplicationHandler for App {
             return;
         };
         if studio.window.id() != id {
+            return;
+        }
+        // Someone may keep working while the benchmark runs. Their input would interrupt it.
+        if self.benchmark.is_some()
+            && matches!(
+                &event,
+                WindowEvent::KeyboardInput { .. }
+                    | WindowEvent::ModifiersChanged(_)
+                    | WindowEvent::CursorMoved { .. }
+                    | WindowEvent::MouseInput { .. }
+                    | WindowEvent::MouseWheel { .. }
+            )
+        {
             return;
         }
         if self.benchmark.is_none()
@@ -975,10 +994,40 @@ impl ApplicationHandler for App {
                 studio.window.request_redraw();
             }
         }
+        if self.benchmark.is_some() && !studio.drawable {
+            self.error =
+                Some("The benchmark needs its window. Run it again without minimizing it.".into());
+            event_loop.exit();
+            return;
+        }
         if let (Some(benchmark), Some(rect)) = (self.benchmark.as_mut(), studio.canvas) {
             if !studio.benchmark_seeded {
-                if let Some(dims) = self.benchmark_dims {
+                if let Some(dims) = self.benchmark_dims.take() {
                     studio.set_canvas_dims(dims);
+                }
+                // Every sheet is covered with wet paint, and the brush paints on the top one.
+                if !studio.commands.is_empty() || studio.plate_request.is_some() {
+                    studio.window.request_redraw();
+                    return;
+                }
+                if studio.plates.infos().count() < benchmark.plates + 1 {
+                    if benchmark.laid == benchmark.plates {
+                        self.error = Some(format!(
+                            "The benchmark could not add a glass plate. {}",
+                            studio.workbench_status
+                        ));
+                        event_loop.exit();
+                        return;
+                    }
+                    benchmark.laid += 1;
+                    studio.commands.push(Command::SeedBenchmark);
+                    let request = plates::PlateRequest::Add {
+                        name: None,
+                        above: None,
+                    };
+                    studio.plate_request = Some((request, None));
+                    studio.window.request_redraw();
+                    return;
                 }
                 studio.brush = benchmark.brush;
                 studio.workbench.sizes[studio.brush.size_index()] = 64.;
