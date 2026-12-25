@@ -491,7 +491,10 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 - [x] Drag one finished oil stroke with `Tools → Move Stroke (test)` and repaint the paint it touches. Other strokes keep the paint their brush carried unless **Remix everything after it** is on.
 - [x] Refuse when the recording does not repaint the same painting, and for ink, gravity and canvases above 2048 × 2048.
+- [x] Put **Move stroke** and **Delete stroke** below the canvas tilt and light controls, and bend the selected stroke by dragging its points. A deleted stroke stays in the recording without a path, so later events keep their places.
+- [ ] Try the buttons and the points in the window. The user tests these by hand. The new DX12 deletion test `dx12_deleted_stroke_leaves_no_paint_and_undo_brings_it_back` has not run yet, and bending has no test.
 - [ ] If the test is kept: save the brush states in the project, so strokes can still be moved after reopening a painting that was changed this way.
 - [ ] Try the tool in the window, then with a pen and at 150% display scaling. A first trial stopped before the tool was opened, because the graphics driver timed out.
-- [ ] Run all tests on this branch and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
+- [ ] Before a merge, run all tests on this branch, and time moves in a 2048 × 2048 painting with `dx12_measure_moving_strokes`.
+- The full run on `b61f945`, before the buttons and points, was stopped at the user's request: 129 tests passed, none failed and 4 did not run.
 - Validation so far: the picking test and three DX12 tests pass. They cover undo, both modes, unrecorded paint and a new painting after drying. The 1024 × 1024 benchmark measured 1.93 ms p95 with 1199 of 1200 samples presented. Runs with another program using the graphics card were discarded.

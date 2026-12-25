@@ -5,7 +5,7 @@ All notable changes to Pigment Studio are documented in this file.
 ## [Unreleased]
 
 - Added `Help → Add /pigment to Claude Code` and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
-- Added `Tools → Move Stroke (test)`: drag a finished paint stroke somewhere else and Studio repaints the paint around it.
+- Added a **Move stroke** test tool below the canvas tilt and light controls: drag a finished paint stroke, bend it by its points or delete it, and Studio repaints the paint around it.
 - Fixed a new painting showing dried paint from the previous one when both had the same size.
 
 ## [0.6.0] - 2026-12-24

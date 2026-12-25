@@ -1,4 +1,4 @@
-//! Moves a finished stroke and recalculates the paint around it.
+//! Moves or deletes a finished stroke and recalculates the paint around it.
 //!
 //! The brush state at the start of every stroke is kept. By default a later stroke
 //! is repainted from its own kept state, so it still lays down the paint it carried
@@ -215,10 +215,14 @@ fn compile(event: &RecordedEvent, tile: &mut bool, dims: CanvasDims) -> Result<S
             ink: true,
             surface: SurfaceKind::Canvas,
             ..
-        } => return Err("Strokes can't be moved yet in a painting that uses ink.".into()),
+        } => {
+            return Err("Strokes can't be moved or deleted yet in a painting that uses ink.".into())
+        }
         // Live drips interleave with strokes in ways the recording does not keep.
         RecordedEvent::GravityStep { .. } => {
-            return Err("Strokes can't be moved yet in a painting that uses gravity.".into());
+            return Err(
+                "Strokes can't be moved or deleted yet in a painting that uses gravity.".into(),
+            );
         }
         RecordedEvent::Stroke { .. } | RecordedEvent::Splatter { .. } => true,
         _ => false,
@@ -350,6 +354,7 @@ impl StrokeMover {
     }
 
     /// Starts to recalculate `recording` with the stroke at `index` following `samples`.
+    /// Without samples the stroke leaves no paint.
     pub fn start(
         &mut self,
         device: &wgpu::Device,
@@ -362,7 +367,9 @@ impl StrokeMover {
         self.stop();
         let dims = paint.dims;
         if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
-            return Err("Strokes can't be moved yet on canvases larger than 2048 × 2048.".into());
+            return Err(
+                "Strokes can't be moved or deleted yet on canvases larger than 2048 × 2048.".into(),
+            );
         }
         let mut tile = recording.tile.unwrap_or(false);
         let mut steps = Vec::with_capacity(recording.events.len());
@@ -371,7 +378,7 @@ impl StrokeMover {
             if event_index == index {
                 let mut event = event.clone();
                 let RecordedEvent::Stroke { samples: path, .. } = &mut event else {
-                    return Err("Only paint strokes can be moved.".into());
+                    return Err("Only paint strokes can be moved or deleted.".into());
                 };
                 path.clone_from(&samples);
                 changed = Some(compile(&event, &mut tile.clone(), dims)?);
@@ -496,7 +503,7 @@ impl StrokeMover {
                 self.stop();
                 return Err(
                     "This painting can't be repainted exactly from its recording, so \
-                            its strokes can't be moved."
+                            its strokes can't be moved or deleted."
                         .into(),
                 );
             }
@@ -606,4 +613,105 @@ pub fn shifted(samples: &[RecordedSample], by: egui::Vec2) -> Vec<RecordedSample
             ..*sample
         })
         .collect()
+}
+
+/// The distance along the path from its start to every sample.
+fn lengths(samples: &[RecordedSample]) -> Vec<f32> {
+    let mut total = 0.;
+    let mut previous = None;
+    samples
+        .iter()
+        .map(|sample| {
+            let point = Pos2::new(sample.x, sample.y);
+            total += previous
+                .replace(point)
+                .map_or(0., |p: Pos2| p.distance(point));
+            total
+        })
+        .collect()
+}
+
+/// The path length between neighboring handles, and the number of such gaps.
+fn handle_gap(lengths: &[f32], diameter: f32) -> Option<(f32, usize)> {
+    let total = lengths.last().copied().filter(|total| *total >= 4.)?;
+    let gaps = (total / (diameter * 2.).max(30.)).round().clamp(2., 8.);
+    Some((total / gaps, gaps as usize))
+}
+
+fn between(a: &RecordedSample, b: &RecordedSample, share: f32) -> RecordedSample {
+    let mix = |a: f32, b: f32| a + (b - a) * share;
+    let turn = |a: f32, b: f32| a + ((b - a + 180.).rem_euclid(360.) - 180.) * share;
+    RecordedSample {
+        x: mix(a.x, b.x),
+        y: mix(a.y, b.y),
+        pressure: mix(a.pressure, b.pressure),
+        timestamp_ms: a.timestamp_ms
+            + (b.timestamp_ms.saturating_sub(a.timestamp_ms) as f32 * share) as u32,
+        angle_deg: match (a.angle_deg, b.angle_deg) {
+            (Some(a), Some(b)) => Some(turn(a, b)),
+            (a, _) => a,
+        },
+    }
+}
+
+/// Evenly spaced points along a stroke that `bent` can pull. A dot has none.
+pub fn handles(samples: &[RecordedSample], diameter: f32) -> Vec<Pos2> {
+    let lengths = lengths(samples);
+    let Some((gap, gaps)) = handle_gap(&lengths, diameter) else {
+        return Vec::new();
+    };
+    (0..=gaps)
+        .map(|handle| {
+            let along = gap * handle as f32;
+            let next = lengths
+                .partition_point(|length| *length < along)
+                .clamp(1, samples.len() - 1);
+            let (from, to) = (lengths[next - 1], lengths[next]);
+            let share = ((along - from) / (to - from).max(1e-6)).clamp(0., 1.);
+            let point = between(&samples[next - 1], &samples[next], share);
+            Pos2::new(point.x, point.y)
+        })
+        .collect()
+}
+
+/// The path with one handle pulled by `by`. It bends smoothly up to the next handles.
+pub fn bent(
+    samples: &[RecordedSample],
+    diameter: f32,
+    handle: usize,
+    by: egui::Vec2,
+) -> Vec<RecordedSample> {
+    let lengths = lengths(samples);
+    let Some((gap, _)) = handle_gap(&lengths, diameter) else {
+        return samples.to_vec();
+    };
+    let center = gap * handle as f32;
+    let mut path = Vec::with_capacity(samples.len() + 32);
+    let mut push = |sample: RecordedSample, along: f32| {
+        let near = (1. - (along - center).abs() / gap).max(0.);
+        let by = by * (near * near * (3. - 2. * near));
+        path.push(RecordedSample {
+            x: sample.x + by.x,
+            y: sample.y + by.y,
+            ..sample
+        });
+    };
+    for (index, sample) in samples.iter().enumerate() {
+        if index > 0 {
+            // Widely spaced samples need more points to show the bend.
+            let (from, to) = (lengths[index - 1], lengths[index]);
+            if to > center - gap && from < center + gap {
+                let parts = ((to - from) / (gap / 12.)).ceil() as usize;
+                for part in 1..parts {
+                    let share = part as f32 / parts as f32;
+                    push(
+                        between(&samples[index - 1], sample, share),
+                        from + (to - from) * share,
+                    );
+                }
+            }
+        }
+        push(*sample, lengths[index]);
+    }
+    path
 }

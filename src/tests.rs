@@ -7919,6 +7919,17 @@ fn move_stroke(
         panic!("not a stroke");
     };
     let samples = stroke_move::shifted(samples, by);
+    repaint_stroke(rig, mover, recording, log, (index, samples), remix)
+}
+
+fn repaint_stroke(
+    rig: &mut Rig,
+    mover: &mut stroke_move::StrokeMover,
+    recording: &mut Recording,
+    log: &mut stroke_move::BrushLog,
+    (index, samples): (usize, Vec<recording::RecordedSample>),
+    remix: bool,
+) -> Vec<u8> {
     mover
         .start(
             &rig.device,
@@ -8106,6 +8117,87 @@ fn dx12_full_remix_equals_painting_the_stroke_there() {
     *samples = stroke_move::shifted(samples, by);
     let painted = paint_with_log(&mut rig, &edited, &mut log, false);
     assert!(painted == results[1], "a remix equals painting it there");
+}
+
+#[test]
+fn dx12_deleted_stroke_leaves_no_paint_and_undo_brings_it_back() {
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(gpu::CanvasDims::new(256, 256));
+    let original = crossing_strokes();
+    let mut log = stroke_move::BrushLog::default();
+    let before = paint_with_log(&mut rig, &original, &mut log, false);
+    let shown = rig.canvas(&[]);
+    let red = 1;
+
+    let mut close = original.clone();
+    let mut close_log = log.clone();
+    let mut mover = stroke_move::StrokeMover::default();
+    let deleted = (red, Vec::new());
+    let kept = repaint_stroke(
+        &mut rig,
+        &mut mover,
+        &mut close,
+        &mut close_log,
+        deleted.clone(),
+        false,
+    );
+    let kept_shown = rig.canvas(&[]);
+    assert_ne!(
+        small_pixel(&shown, 60, 60),
+        small_pixel(&kept_shown, 60, 60)
+    );
+    assert_eq!(
+        small_pixel(&kept_shown, 60, 60),
+        small_pixel(&kept_shown, 120, 60),
+        "the bare canvas shows where only the deleted stroke was"
+    );
+    for [x, y] in [[220, 60], [210, 220]] {
+        assert_eq!(small_pixel(&shown, x, y), small_pixel(&kept_shown, x, y));
+    }
+    let brushes = before.len() - gpu::BRUSH_BYTES as usize;
+    assert!(kept[brushes..] == before[brushes..]);
+    assert_eq!(
+        stroke_move::stroke_at(&close, egui::pos2(60., 60.)),
+        None,
+        "a deleted stroke can't be picked"
+    );
+    // A saved painting keeps the deleted stroke's place without a path.
+    let saved = serde_json::to_string(&close).unwrap();
+    let mut reopened = Recording::parse(&saved).unwrap();
+    assert_eq!(reopened.events.len(), original.events.len());
+
+    // Another stroke can still be moved, and comes back exactly.
+    let by = egui::vec2(10., 0.);
+    for by in [by, -by] {
+        let _ = move_stroke(
+            &mut rig,
+            &mut mover,
+            &mut close,
+            &mut close_log,
+            3,
+            by,
+            false,
+        );
+    }
+    assert!(whole(&rig) == kept);
+    for _ in 0..3 {
+        rig.canvas(&[Command::Undo]);
+    }
+    assert!(whole(&rig) == before, "undo must bring the stroke back");
+
+    let mut remixed = original.clone();
+    let mut mover = stroke_move::StrokeMover::default();
+    let remix = repaint_stroke(
+        &mut rig,
+        &mut mover,
+        &mut remixed,
+        &mut log.clone(),
+        deleted,
+        true,
+    );
+    reopened.events.remove(red);
+    let painted = paint_with_log(&mut rig, &reopened, &mut log, false);
+    assert!(painted == remix, "a remix equals never painting the stroke");
 }
 
 #[test]

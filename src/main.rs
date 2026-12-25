@@ -4154,6 +4154,8 @@ impl Studio {
                         canvas_tilt_control(ui, &mut self.paint.canvas_tilt);
                         ui.add_space(8.0);
                         light_pad(ui, &mut self.workbench.lighting);
+                        ui.add_space(8.0);
+                        self.move_tool_buttons(ui);
                     });
                 });
                 let viewport = physical_rect(ctx, room);
