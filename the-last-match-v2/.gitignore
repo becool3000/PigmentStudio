@@ -1,0 +1,10 @@
+# Large and rebuilt by the scripts
+__pycache__/
+/refs/
+*.pigment
+*.jsonl
+*.log
+/stills/*/*.json
+/stills/*/look.png
+/stills/*/flat.png
+/stills/*/before_hair.png
