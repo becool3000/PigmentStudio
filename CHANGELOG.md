@@ -13,6 +13,7 @@ All notable changes to Pigment Studio are documented in this file.
 - Added **Glass plates** to the workbench, for people and agents: paint on clear sheets over your painting, then show, hide, reorder and slide them. Wet paint mixes only on its own plate, and thin paint tints what lies behind it. Paintings with plates are saved as `PIGMENT5`, which earlier versions can't open. Other paintings stay `PIGMENT4`.
 - Added frames: each glass plate can hold several drawings that follow each other. Copy, hold, reorder and slide them in the strip below the canvas, drag along it to look at frames, and play the film. Shorter plates repeat. Copies share their paint, so they need little memory. Agents have the same tools.
 - Added **Onion skin** to the frame strip: thin outlines show the drawing before in red and the next one in blue. Agents get the same view with `"onion": true` in `capture`. It is never part of the painting or an export.
+- Films can be saved with **File > Share Painting > Film**: as a GIF that loops, an MP4 video or numbered PNG images. Agents use `render_film`. Videos use the encoder of Windows, so there is nothing to install on most computers.
 - Explained in the agent painting guide how to change finished strokes, and how to stop or use the paint that brushes carry between them.
 - Fixed a new painting showing dried paint from the previous one when both had the same size.
 

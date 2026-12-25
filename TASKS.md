@@ -516,7 +516,7 @@ The user chose separate glass plates as the base for animation. Each step brings
 - [x] Frames for each plate: add, copy, reorder, hold and play.
 - [x] Onion skin.
 - [ ] Open a saved `.pigment` film in a `--serve` session. Agents can write one, but only the window opens it.
-- [ ] Export looping GIFs, numbered images and video.
+- [x] Export looping GIFs, numbered images and video.
 - [ ] In-betweens from two poses, with easing.
 - [ ] Camera moves with depth between plates, and optional paint wobble.
 - [ ] A guide chapter on animating well. Test it with a new agent that makes a short film from the guide alone.

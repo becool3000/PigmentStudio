@@ -123,6 +123,12 @@ impl<E: PerPlate> Plates<E> {
         })
     }
 
+    /// The drawings that a frame shows. Frames with the same ones look the same.
+    pub fn shown_drawings(&self, frame: u32) -> Vec<usize> {
+        let visible = self.list.iter().filter(|plate| plate.visible);
+        visible.map(|plate| plate.at(frame)).collect()
+    }
+
     /// Turns a frame counted from 1 into one counted from 0.
     pub fn check_frame(&self, frame: u32) -> Result<u32, String> {
         let frames = self.frames();

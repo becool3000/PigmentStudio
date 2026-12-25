@@ -129,6 +129,45 @@ impl CanvasDims {
     }
 }
 
+/// The size of a picture whose longest edge is at most `max_edge`. It never grows.
+pub fn fit_within(dims: CanvasDims, max_edge: Option<u32>) -> CanvasDims {
+    let longest = dims.width.max(dims.height);
+    let Some(limit) = max_edge.filter(|limit| *limit < longest) else {
+        return dims;
+    };
+    let scale = |size: u32| ((size * limit + longest / 2) / longest).max(1);
+    CanvasDims {
+        width: scale(dims.width),
+        height: scale(dims.height),
+    }
+}
+
+/// Box-average the sRGB preview. At native size the original pixels are used.
+pub fn downsample_rgba(pixels: &[u8], source: CanvasDims, destination: CanvasDims) -> Vec<u8> {
+    let mut output = Vec::with_capacity((destination.width * destination.height * 4) as usize);
+    for y in 0..destination.height {
+        let y0 = y * source.height / destination.height;
+        let y1 = (y + 1) * source.height / destination.height;
+        for x in 0..destination.width {
+            let x0 = x * source.width / destination.width;
+            let x1 = (x + 1) * source.width / destination.width;
+            let count = (x1 - x0) * (y1 - y0);
+            let mut sum = [0_u64; 4];
+            for row in y0..y1 {
+                let at = ((row * source.width + x0) * 4) as usize;
+                for pixel in pixels[at..at + ((x1 - x0) * 4) as usize].chunks_exact(4) {
+                    for (channel, value) in sum.iter_mut().zip(pixel) {
+                        *channel += u64::from(*value);
+                    }
+                }
+            }
+            let count = u64::from(count);
+            output.extend(sum.map(|value| ((value + count / 2) / count) as u8));
+        }
+    }
+    output
+}
+
 pub fn unpad_rgba(bytes: &[u8], dims: CanvasDims) -> Vec<u8> {
     let row_bytes = (dims.width * 4) as usize;
     let padded_row = dims.readback_padded_row() as usize;

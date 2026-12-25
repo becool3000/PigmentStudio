@@ -1,6 +1,9 @@
 //! The frames of the glass plates in the window: the strip below the canvas and playback.
 
 use crate::{
+    document::SaveStamp,
+    film_export::{Filming, Kind, Plan, Request},
+    live_agent::{FilmJob, PlateReply},
     plates::{DrawingChange, PlateRequest, FASTEST},
     studio_style, Studio,
 };
@@ -20,6 +23,33 @@ pub struct FilmPanel {
     /// The neighbor drawings show as faint tracings while the film stands still.
     onion: bool,
     onion_texture: Option<(wgpu::Texture, egui::TextureId)>,
+    pub show_export: bool,
+    export: ExportChoice,
+    /// The film that is being written.
+    job: Option<ExportJob>,
+}
+
+struct ExportChoice {
+    kind: Kind,
+    max_edge: Option<u32>,
+    repeat: u32,
+}
+
+impl Default for ExportChoice {
+    fn default() -> Self {
+        Self {
+            kind: Kind::Gif,
+            max_edge: Some(640),
+            repeat: 1,
+        }
+    }
+}
+
+struct ExportJob {
+    filming: Filming,
+    /// The painting has to stay like this until the end.
+    painting: SaveStamp,
+    agent: Option<PlateReply>,
 }
 
 impl FilmPanel {
@@ -32,12 +62,17 @@ impl FilmPanel {
 impl Studio {
     /// Another frame than the one on the easel shows.
     pub(crate) fn film_is_moving(&self) -> bool {
-        self.film.next.is_some() || self.film.scrubbing
+        self.film.next.is_some() || self.film.scrubbing || self.is_filming()
+    }
+
+    /// A film is being written.
+    pub(crate) fn is_filming(&self) -> bool {
+        self.film.job.is_some()
     }
 
     /// Returns to the frame on the easel.
     pub(crate) fn stop_film(&mut self) {
-        if self.film_is_moving() {
+        if self.film_is_moving() && !self.is_filming() {
             self.film.stand_still();
             self.plates.peek(None);
             self.window.request_redraw();
@@ -76,6 +111,162 @@ impl Studio {
         let texture = self.plates.onion_skin().filter(|_| shown)?;
         let (known, id) = self.film.onion_texture.as_ref()?;
         (known == texture).then_some(*id)
+    }
+
+    /// Starts to write the film. The answer goes to the agent, or else to the status line.
+    fn start_filming(&mut self, request: Request, agent: Option<PlateReply>) {
+        self.end_stroke();
+        self.stop_film();
+        let (fps, frames) = (self.plates.fps(), self.plates.frames());
+        match Plan::new(request, self.paint.dims, fps, frames) {
+            Ok(plan) => {
+                self.film.job = Some(ExportJob {
+                    filming: Filming::start(plan),
+                    painting: self.document.stamp(self.document_appearance()),
+                    agent,
+                });
+            }
+            Err(message) => self.film_is_done(Err(message), agent),
+        }
+        self.window.request_redraw();
+    }
+
+    pub(crate) fn run_film_job(&mut self, job: FilmJob) {
+        self.start_filming(job.request, Some(job.complete));
+    }
+
+    fn film_is_done(
+        &mut self,
+        result: Result<serde_json::Value, String>,
+        agent: Option<PlateReply>,
+    ) {
+        self.status = match &result {
+            Ok(film) => format!("Saved {}", film["out"].as_str().unwrap_or("the film")),
+            Err(message) => format!("The film was not saved. {message}"),
+        };
+        if let Some(agent) = agent {
+            let _ = agent.send(result);
+        }
+        self.window.request_redraw();
+    }
+
+    /// Draws the next picture for the film that is being written.
+    pub(crate) fn step_filming(&mut self) {
+        let Some(mut job) = self.film.job.take() else {
+            return;
+        };
+        let _ = self.device.poll(wgpu::Maintain::Poll);
+        let result = if job.painting == self.document.stamp(self.document_appearance()) {
+            let (device, queue) = (&self.device, &self.queue);
+            (job.filming).step(&mut self.plates, device, queue, &mut self.paint)
+        } else {
+            Some(Err("The painting changed in the meantime.".into()))
+        };
+        self.window.request_redraw();
+        if let Some(result) = result {
+            self.plates.peek(None);
+            self.film_is_done(result, job.agent);
+        } else {
+            let (drawn, total) = job.filming.progress();
+            self.status = format!("Saving the film: frame {drawn} of {total}");
+            self.film.job = Some(job);
+        }
+    }
+
+    pub(crate) fn film_export_ui(&mut self, ctx: &egui::Context) {
+        if !self.film.show_export {
+            return;
+        }
+        let (fps, frames) = (self.plates.fps(), self.plates.frames());
+        let longest = self.paint.dims.width.max(self.paint.dims.height);
+        let mut open = frames > 1;
+        let mut save = false;
+        let choice = &mut self.film.export;
+        egui::Window::new("Save film")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    for (kind, name) in [
+                        (Kind::Gif, "GIF"),
+                        (Kind::Video, "Video (MP4)"),
+                        (Kind::Images, "Images (PNG)"),
+                    ] {
+                        ui.selectable_value(&mut choice.kind, kind, name);
+                    }
+                });
+                ui.weak(match choice.kind {
+                    Kind::Gif => "Repeats forever. It has at most 255 colors.",
+                    Kind::Video => "The best colors in one small file.",
+                    Kind::Images => "One numbered picture for every frame, for video editors.",
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Longest edge");
+                    for size in [480, 640, 1080].into_iter().filter(|size| *size < longest) {
+                        ui.selectable_value(&mut choice.max_edge, Some(size), format!("{size} px"));
+                    }
+                    let full = choice.max_edge.is_none_or(|size| size >= longest);
+                    if ui
+                        .selectable_label(full, format!("Full ({longest} px)"))
+                        .clicked()
+                    {
+                        choice.max_edge = None;
+                    }
+                });
+                let mut repeat = 1;
+                if choice.kind == Kind::Video {
+                    ui.horizontal(|ui| {
+                        ui.label("Play it");
+                        let times = egui::DragValue::new(&mut choice.repeat).range(1..=100);
+                        ui.add(times.speed(0.05).suffix(" times"));
+                    });
+                    repeat = choice.repeat;
+                }
+                let seconds = f64::from(frames * repeat) / f64::from(fps);
+                ui.label(format!("{} frames, {seconds:.1} seconds", frames * repeat));
+                save = ui.button("Save…").clicked();
+            });
+        self.film.show_export = open;
+        if save {
+            self.save_film_dialog();
+        }
+    }
+
+    fn save_film_dialog(&mut self) {
+        self.end_stroke();
+        let ExportChoice {
+            kind,
+            max_edge,
+            repeat,
+        } = self.film.export;
+        let dialog = rfd::FileDialog::new().set_parent(&*self.window);
+        let file = |dialog: rfd::FileDialog, name, end| {
+            let dialog = dialog.add_filter(name, &[end]);
+            let named = dialog.set_file_name(self.export_name(&format!(".{end}")));
+            named.save_file().map(|path| path.with_extension(end))
+        };
+        let out = match kind {
+            Kind::Gif => file(dialog, "Animated GIF", "gif"),
+            Kind::Video => file(dialog, "Video", "mp4"),
+            Kind::Images => dialog.pick_folder().map(|folder| {
+                // A new folder every time, so old frames never mix with new ones.
+                let name = format!("{} frames", self.export_stem().replace('.', "-"));
+                let numbered = (2..).map(|number| folder.join(format!("{name} {number}")));
+                let mut names = std::iter::once(folder.join(&name)).chain(numbered);
+                names.find(|path| !path.exists()).unwrap_or(folder)
+            }),
+        };
+        if let Some(out) = out {
+            self.film.show_export = false;
+            let repeat = (kind == Kind::Video).then_some(repeat);
+            let request = Request {
+                out,
+                repeat,
+                max_edge,
+            };
+            self.start_filming(request, None);
+        }
     }
 
     fn play_film(&mut self) {
@@ -135,7 +326,10 @@ impl Studio {
     }
 
     fn can_change_frames(&self) -> bool {
-        self.plate_request.is_none() && self.stroke.is_none() && self.agent_attachment.is_none()
+        self.plate_request.is_none()
+            && self.stroke.is_none()
+            && self.agent_attachment.is_none()
+            && !self.is_filming()
     }
 
     fn frame_buttons(&mut self, ui: &mut egui::Ui) -> Option<PlateRequest> {
@@ -162,7 +356,7 @@ impl Studio {
         let playing = self.film.next.is_some();
         let play = egui::Button::new(if playing { "⏹ Stop" } else { "▶ Play" });
         if ui
-            .add_enabled(playing || frames > 1, play)
+            .add_enabled(playing || frames > 1 && !self.is_filming(), play)
             .on_disabled_hover_text("Add a frame first")
             .clicked()
         {
@@ -315,7 +509,7 @@ impl Studio {
                     let frame_at = |x: f32| ((x - start) / width).clamp(0., frames as f32 - 1.);
                     let pointer = response.interact_pointer_pos();
                     if let Some(at) = pointer.map(|pointer| frame_at(pointer.x) as u32) {
-                        if response.dragged() && !playing {
+                        if response.dragged() && !playing && !self.is_filming() {
                             dragged = Some(at);
                         }
                         if response.clicked() || response.drag_stopped() {

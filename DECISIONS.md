@@ -187,6 +187,8 @@ Playing and dragging along the strip only change what the stack shows. The easel
 
 The onion skin is a drawing aid and not paint. It lies over the picture on the screen, so it can't change the optics of the stack or slip into an export. It traces outlines instead of showing faint copies, because a second fish in full color hides the one being painted. It shows one drawing each way in red and blue, which people who don't see red and green apart can still tell from each other. The last drawing counts as the one before the first, since plates repeat. There are no settings for strength or number, until someone misses them.
 
+Films are saved as GIF, MP4 or numbered images. Windows has an H.264 encoder, so Studio brings no video library and no license that comes with one. It is loaded only when a video is saved, because some editions of Windows lack it and linking it would keep Studio from starting there. The colors of a GIF are chosen from the whole film, without dithering, so still parts don't flicker. Pictures are drawn one by one and passed to a writer on another thread. The window stays responsive, long films don't fill the memory, and a stopped or failed film leaves no files behind. The painting is locked while its film is saved.
+
 Each plate has its own palette, brushes, recording and undo steps, and starts with a copy of the current palette and clean brushes. Repainting one plate then never depends on another, which frames will need. One plate at a time is on the easel, where the brushes work as before. A second canvas shows the stack and only repeats the part that changed. Paintings without glass don't use it.
 
 Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.

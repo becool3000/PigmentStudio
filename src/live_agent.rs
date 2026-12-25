@@ -71,6 +71,12 @@ pub struct PlateJob {
     pub complete: PlateReply,
 }
 
+/// A film to write. It changes nothing.
+pub struct FilmJob {
+    pub request: crate::film_export::Request,
+    pub complete: PlateReply,
+}
+
 pub struct Attachment {
     address: SocketAddrV4,
     token: String,
@@ -80,6 +86,7 @@ pub struct Attachment {
     pub captures: Receiver<CanvasCapture>,
     pub strokes: Receiver<StrokeJob>,
     pub plates: Receiver<PlateJob>,
+    pub films: Receiver<FilmJob>,
 }
 
 impl Attachment {
@@ -98,6 +105,14 @@ impl Attachment {
         let (capture_send, captures) = mpsc::sync_channel(1);
         let (stroke_send, strokes) = mpsc::sync_channel(1);
         let (plate_send, plates) = mpsc::sync_channel(1);
+        let (film_send, films) = mpsc::sync_channel(1);
+        let desk = Desk {
+            batches: send,
+            captures: capture_send,
+            strokes: stroke_send,
+            plates: plate_send,
+            films: film_send,
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         let paused = Arc::new(AtomicBool::new(false));
@@ -134,14 +149,7 @@ impl Attachment {
                                 if envelope.token != worker_token {
                                     return Err("Invalid live session token.".into());
                                 }
-                                session.request(
-                                    envelope.request,
-                                    &send,
-                                    &capture_send,
-                                    &stroke_send,
-                                    &plate_send,
-                                    &worker_paused,
-                                )
+                                session.request(envelope.request, &desk, &worker_paused)
                             })();
                             let reply = match result {
                                 Ok(data) => json!({"ok": true, "data": data}),
@@ -166,6 +174,7 @@ impl Attachment {
             captures,
             strokes,
             plates,
+            films,
         })
     }
 
@@ -198,6 +207,15 @@ impl Drop for Attachment {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
     }
+}
+
+/// Where requests wait for the workbench.
+struct Desk {
+    batches: SyncSender<PaintBatch>,
+    captures: SyncSender<CanvasCapture>,
+    strokes: SyncSender<StrokeJob>,
+    plates: SyncSender<PlateJob>,
+    films: SyncSender<FilmJob>,
 }
 
 struct LiveSession {
@@ -265,14 +283,11 @@ impl LiveSession {
     fn request(
         &mut self,
         request: ServeRequest,
-        send: &SyncSender<PaintBatch>,
-        capture_send: &SyncSender<CanvasCapture>,
-        stroke_send: &SyncSender<StrokeJob>,
-        plate_send: &SyncSender<PlateJob>,
+        desk: &Desk,
         paused: &AtomicBool,
     ) -> Result<Value, String> {
         let request = match request.into_plate_request() {
-            Ok((request, expected)) => return self.plates(request, expected, plate_send, paused),
+            Ok((request, expected)) => return self.plates(request, expected, &desk.plates, paused),
             Err(request) => request,
         };
         let (id, name, expected, mut events) = match request {
@@ -306,7 +321,7 @@ impl LiveSession {
                 }
                 let bounds = capture_bounds(self.dims, &out, surface, region, max_edge)?;
                 let (complete, result) = mpsc::sync_channel(1);
-                capture_send
+                desk.captures
                     .send(CanvasCapture {
                         bounds,
                         frame,
@@ -323,6 +338,29 @@ impl LiveSession {
                     write_capture(&out, surface, bounds, self.dims, max_edge, pixels)?;
                 response["revision"] = json!(self.revision);
                 return Ok(response);
+            }
+            ServeRequest::RenderFilm {
+                out,
+                repeat,
+                max_edge,
+            } => {
+                if !out.is_absolute() {
+                    return Err("Live films require an absolute output path.".into());
+                }
+                let request = crate::film_export::Request {
+                    out,
+                    repeat,
+                    max_edge,
+                };
+                let (complete, result) = mpsc::sync_channel(1);
+                (desk.films)
+                    .send(FilmJob { request, complete })
+                    .map_err(|_| "Studio disconnected the attachment.")?;
+                let mut reply = result
+                    .recv()
+                    .map_err(|_| "Studio stopped before the film was done.")??;
+                reply["revision"] = json!(self.revision);
+                return Ok(reply);
             }
             ServeRequest::ReadStrokes {
                 id,
@@ -341,28 +379,28 @@ impl LiveSession {
                     inside,
                     selected,
                 };
-                return self.strokes(StrokeRequest::Read { target, samples }, stroke_send);
+                return self.strokes(StrokeRequest::Read { target, samples }, &desk.strokes);
             }
             ServeRequest::StrokesAt { x, y, radius } => {
-                return self.strokes(StrokeRequest::At { x, y, radius }, stroke_send)
+                return self.strokes(StrokeRequest::At { x, y, radius }, &desk.strokes)
             }
             ServeRequest::ChangeStrokes {
                 changes,
                 expected_revision,
             } => {
                 self.check_writable(expected_revision, paused)?;
-                return self.strokes(StrokeRequest::Change(changes), stroke_send);
+                return self.strokes(StrokeRequest::Change(changes), &desk.strokes);
             }
             ServeRequest::UndoStrokes { expected_revision } => {
                 self.check_writable(expected_revision, paused)?;
-                return self.strokes(StrokeRequest::Undo, stroke_send);
+                return self.strokes(StrokeRequest::Undo, &desk.strokes);
             }
             _ => {
                 return Err(
                     "Live attachment supports ping, apply_batch, capture, read_strokes, \
                      strokes_at, change_strokes, undo_strokes, plates, add_plate, select_plate, \
                      change_plate, delete_plate, restore_plate, add_drawing, change_drawing, \
-                     delete_drawing, select_frame and change_film."
+                     delete_drawing, select_frame, change_film and render_film."
                         .into(),
                 )
             }
@@ -409,13 +447,14 @@ impl LiveSession {
             self.ids.contains(id)
         })?;
         let (complete, result) = mpsc::sync_channel(1);
-        send.send(PaintBatch {
-            name: name.clone(),
-            events,
-            commands,
-            complete,
-        })
-        .map_err(|_| "Studio disconnected the attachment.")?;
+        desk.batches
+            .send(PaintBatch {
+                name: name.clone(),
+                events,
+                commands,
+                complete,
+            })
+            .map_err(|_| "Studio disconnected the attachment.")?;
         result
             .recv()
             .map_err(|_| "Studio canceled or disconnected before starting the batch.")??;

@@ -1,6 +1,7 @@
 //! Glass plates for agents that paint without the window.
 
 use super::{BatchUndo, Checkpoint, ServeSession, StrokeUndo};
+use crate::film_export::{Filming, Plan, Request};
 use crate::{
     gpu::{Command, PaintGpu},
     plates::{Easel, PerPlate, PlateRequest, Plates},
@@ -101,5 +102,21 @@ impl ServeSession {
     pub(super) fn shown(&mut self) -> &mut PaintGpu {
         self.plates
             .show_now(&self.device, &self.queue, &mut self.paint)
+    }
+
+    /// Writes the film and waits for it.
+    pub(super) fn render_film(&mut self, request: Request) -> Result<serde_json::Value, String> {
+        let (fps, frames) = (self.plates.fps(), self.plates.frames());
+        let mut filming = Filming::start(Plan::new(request, self.paint.dims, fps, frames)?);
+        let result = loop {
+            let step = filming.step(&mut self.plates, &self.device, &self.queue, &mut self.paint);
+            if let Some(result) = step {
+                break result;
+            }
+            let _ = self.device.poll(wgpu::Maintain::Wait);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        self.plates.peek(None);
+        result
     }
 }

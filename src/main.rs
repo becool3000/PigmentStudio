@@ -9,6 +9,7 @@ mod cabinet;
 mod codex_chat;
 mod color_mix;
 mod document;
+mod film_export;
 mod frames_panel;
 mod gif_export;
 mod gpu;
@@ -861,6 +862,7 @@ impl ApplicationHandler for App {
             studio.repaint_at = None;
             studio.window.request_redraw();
         }
+        studio.step_filming();
         studio.poll_agent_attachment();
         studio.poll_codex_chat();
         studio.poll_note_capture();
@@ -1062,6 +1064,7 @@ impl ApplicationHandler for App {
             studio.advance_film(now);
         }
         let polling = studio.exporting.is_some()
+            || studio.is_filming()
             || studio.saving_note.is_some()
             || studio.agent_attachment.is_some()
             || studio.codex_run.is_some()
@@ -2795,6 +2798,7 @@ impl Studio {
 
     fn document_action_busy(&self) -> bool {
         self.exporting.is_some()
+            || self.is_filming()
             || self.export_path.is_some()
             || self.pending_texture_set.is_some()
             || self.pending_agent.is_some()
@@ -3212,6 +3216,8 @@ impl Studio {
             && !self.show_new_painting
             && !self.show_texture_set
             && !self.show_gif_export
+            && !self.film.show_export
+            && !self.is_filming()
             && self.active_note_at.is_none()
     }
 
@@ -3386,6 +3392,7 @@ impl Studio {
             || self.restoring_undo
             || self.move_tool.is_busy()
             || self.plate_request.is_some()
+            || self.is_filming()
             || self.document_action.is_some()
             || self.confirm_document_action.is_some()
             || self.action_after_save.is_some()
@@ -3440,6 +3447,11 @@ impl Studio {
         let job = self.agent_attachment.as_ref();
         if let Some(job) = job.and_then(|agent| agent.strokes.try_recv().ok()) {
             self.run_stroke_job(job);
+            return;
+        }
+        let job = self.agent_attachment.as_ref();
+        if let Some(job) = job.and_then(|agent| agent.films.try_recv().ok()) {
+            self.run_film_job(job);
             return;
         }
         let job = self.agent_attachment.as_ref();
@@ -3550,7 +3562,7 @@ impl Studio {
             let typing = showing_dialog || ctx.wants_keyboard_input();
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty()
                 && (self.gpu_undo_depth > 0 || self.slide_tool.can_undo());
-            let can_export = self.exporting.is_none() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
+            let can_export = self.exporting.is_none() && !self.is_filming() && self.export_path.is_none() && self.pending_texture_set.is_none() && !self.loading_uhd_demo;
 
             let undo_shortcut = !typing
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Z));
@@ -3763,6 +3775,15 @@ impl Studio {
                                 self.gif_options.reflection_only = self.paint.reflection_only;
                                 self.gif_preview.restart(self.gif_options.delay_cs);
                                 self.show_gif_export = true;
+                                ui.close_menu();
+                            }
+                            if ui
+                                .add_enabled(self.plates.frames() > 1, egui::Button::new("Film…"))
+                                .on_hover_text("Save all frames as a GIF, a video or numbered images")
+                                .on_disabled_hover_text("Add a frame to a glass plate first")
+                                .clicked()
+                            {
+                                self.film.show_export = true;
                                 ui.close_menu();
                             }
                             if ui.button("PNG (Canvas)…").clicked() {
@@ -4580,6 +4601,7 @@ impl Studio {
             self.new_painting_ui(ctx);
             self.texture_set_ui(ctx);
             self.gif_export_ui(ctx);
+            self.film_export_ui(ctx);
         }
 
         if self.workbench.lighting != prev_lighting

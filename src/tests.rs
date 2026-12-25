@@ -8337,6 +8337,67 @@ fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
 }
 
 #[test]
+fn dx12_films_are_written_as_shown() {
+    use plates::PlateRequest::*;
+    let dims = gpu::CanvasDims::new(256, 192);
+    let mut glass = Glass::new(dims);
+    glass.paint(&plate_strokes(4, "back", &[[20., 60., 230., 60.]], 1));
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    for x in [60., 180.] {
+        let hold = Some(2);
+        if x > 100. {
+            let drawing = AddDrawing {
+                plate: None,
+                copy_of: None,
+                position: None,
+                hold,
+            };
+            glass.run(drawing).unwrap();
+        }
+        glass.paint(&plate_strokes(1, "dot", &[[x, 90., x + 10., 90.]], 1));
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
+    let save = |glass: &mut Glass, name: &str| {
+        let request = film_export::Request {
+            out: folder.path().join(name),
+            repeat: None,
+            max_edge: None,
+        };
+        let (fps, frames) = (glass.plates.fps(), glass.plates.frames());
+        let plan = film_export::Plan::new(request, dims, fps, frames).unwrap();
+        let mut filming = film_export::Filming::start(plan);
+        let result = loop {
+            let paint = &mut glass.rig.paint;
+            if let Some(result) = filming.step(&mut glass.plates, &device, &queue, paint) {
+                break result;
+            }
+            let _ = device.poll(wgpu::Maintain::Wait);
+        };
+        glass.plates.peek(None);
+        result.unwrap()
+    };
+    let still = glass.shown();
+    assert_eq!(save(&mut glass, "images")["frames"], 3);
+    assert_eq!(save(&mut glass, "film.gif")["width"], 256);
+    assert!(glass.shown() == still);
+    for frame in 1..=3 {
+        glass.plates.peek(Some(frame - 1));
+        let path = folder.path().join(format!("images/frame-{frame:04}.png"));
+        let mut png = png::Decoder::new(std::fs::File::open(path).unwrap())
+            .read_info()
+            .unwrap();
+        let mut pixels = vec![0; png.output_buffer_size()];
+        png.next_frame(&mut pixels).unwrap();
+        assert!(pixels == glass.shown(), "frame {frame}");
+    }
+}
+
+#[test]
 fn dx12_onion_skin_traces_the_neighbors() {
     use plates::PlateRequest::*;
     let dims = gpu::CanvasDims::new(256, 192);

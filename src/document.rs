@@ -27,7 +27,7 @@ impl Appearance {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct SaveStamp {
     revision: u64,
     appearance: Appearance,
