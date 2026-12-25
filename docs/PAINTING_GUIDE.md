@@ -199,6 +199,7 @@ Every glass plate can hold several drawings that follow each other in a film. Th
 {"op":"change_drawing","drawing":"drawing-2","position":1}
 {"op":"select_frame","frame":4,"plate":"plate-1"}
 {"op":"capture","out":"C:/film/frame-04.png","frame":4}
+{"op":"capture","out":"C:/film/onion-04.png","frame":4,"onion":true}
 {"op":"change_film","fps":12}
 {"op":"delete_drawing","drawing":"drawing-2"}
 ```
@@ -210,9 +211,10 @@ Every glass plate can hold several drawings that follow each other in a film. Th
 - The `offset` of a drawing adds to the `offset` of its plate. To carry a figure across the picture while it moves, add copies of the cycle and give each a further offset.
 - `plates` lists all drawings with their first frame. Other replies only count them.
 - `capture` with `frame` looks at a frame and leaves you where you are. Look at each frame before you call a movement done, and at the last one next to the first.
+- `"onion":true` lays an onion skin over the capture: the drawing before in red and the one after in blue, as thin outlines of the active plate. The shown drawing covers most of what lies behind it. Use it to judge the spacing: lines close together move slowly, and lines far apart move fast. It never becomes part of the painting, so take a plain `capture` for the finished frame.
 - `delete_drawing` can be taken back with `restore_plate` until the next deletion. A plate keeps at least one drawing.
 - Make every pose from a copy of the resting pose, not from the pose before it. Then small errors don't add up.
-- In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **Copy frame**, **Empty frame**, **Hold** and **Play**. Attached agents share the strip with the person.
+- In the workbench, the strip below the canvas shows the drawings of each plate. People click or drag along it, and use **Copy frame**, **Empty frame**, **Hold**, **Onion skin** and **Play**. Attached agents share the strip with the person.
 
 ## Carried paint
 

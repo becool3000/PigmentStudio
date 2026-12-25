@@ -285,6 +285,9 @@ pub enum ServeRequest {
         /// Look at this frame of the film, counted from 1, and stay on the current one.
         #[serde(default)]
         frame: Option<u32>,
+        /// Trace the drawings before and after the shown one over the picture.
+        #[serde(default)]
+        onion: bool,
     },
     BrushState {
         #[serde(default)]
@@ -814,14 +817,24 @@ impl ServeSession {
         surface: CaptureSurface,
         region: Option<CaptureRegion>,
         max_edge: Option<u32>,
+        onion: bool,
     ) -> Result<serde_json::Value, String> {
         let bounds = capture_bounds(self.paint.dims, out, surface, region, max_edge)?;
         let (device, queue) = (self.device.clone(), self.queue.clone());
-        let source = match surface {
-            CaptureSurface::Canvas => self.shown(),
-            CaptureSurface::Palette => &mut self.paint,
+        let pixels = match surface {
+            CaptureSurface::Canvas if onion => {
+                let [_, _, width, height] = bounds;
+                let buffer =
+                    (self.plates).capture_onion(&device, &queue, &mut self.paint, bounds)?;
+                PaintGpu::read_picture(&device, &buffer, CanvasDims { width, height })?
+            }
+            CaptureSurface::Canvas => {
+                (self.shown()).readback_display_region(&device, &queue, bounds)?
+            }
+            CaptureSurface::Palette => {
+                (self.paint).readback_display_region(&device, &queue, bounds)?
+            }
         };
-        let pixels = source.readback_display_region(&device, &queue, bounds)?;
         write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels)
     }
 
@@ -1133,10 +1146,11 @@ impl ServeSession {
                 region,
                 max_edge,
                 frame,
+                onion,
             } => {
                 let frame = frame.map(|frame| self.plates.check_frame(frame));
                 self.plates.peek(frame.transpose()?);
-                let result = self.capture(&out, surface, region, max_edge);
+                let result = self.capture(&out, surface, region, max_edge, onion);
                 self.plates.peek(None);
                 result
             }

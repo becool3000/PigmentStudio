@@ -17,6 +17,16 @@ pub struct FilmPanel {
     pub next: Option<Instant>,
     /// The pointer drags along the strip to look at frames.
     scrubbing: bool,
+    /// The neighbor drawings show as faint tracings while the film stands still.
+    onion: bool,
+    onion_texture: Option<(wgpu::Texture, egui::TextureId)>,
+}
+
+impl FilmPanel {
+    pub fn stand_still(&mut self) {
+        self.next = None;
+        self.scrubbing = false;
+    }
 }
 
 impl Studio {
@@ -28,10 +38,44 @@ impl Studio {
     /// Returns to the frame on the easel.
     pub(crate) fn stop_film(&mut self) {
         if self.film_is_moving() {
-            self.film = FilmPanel::default();
+            self.film.stand_still();
             self.plates.peek(None);
             self.window.request_redraw();
         }
+    }
+
+    /// Call before the plates are drawn.
+    pub(crate) fn prepare_onion(&mut self) {
+        let on = self.film.onion && !self.film_is_moving();
+        self.plates.show_onion(on);
+    }
+
+    /// Lets the window show the tracing. Call after the plates were drawn.
+    pub(crate) fn register_onion(&mut self) {
+        let new = self.plates.onion_skin();
+        let known = self.film.onion_texture.as_ref();
+        if new.is_none() || new == known.map(|(texture, _)| texture) {
+            return;
+        }
+        let new = new.cloned();
+        if let Some((_, id)) = self.film.onion_texture.take() {
+            self.renderer.free_texture(&id);
+        }
+        self.film.onion_texture = new.map(|texture| {
+            let view = texture.create_view(&Default::default());
+            let filter = wgpu::FilterMode::Linear;
+            let id = (self.renderer).register_native_texture(&self.device, &view, filter);
+            (texture, id)
+        });
+        self.window.request_redraw();
+    }
+
+    /// The tracing to lay over the canvas now.
+    pub(crate) fn onion_texture(&self) -> Option<egui::TextureId> {
+        let shown = self.film.onion && !self.film_is_moving();
+        let texture = self.plates.onion_skin().filter(|_| shown)?;
+        let (known, id) = self.film.onion_texture.as_ref()?;
+        (known == texture).then_some(*id)
     }
 
     fn play_film(&mut self) {
@@ -132,12 +176,21 @@ impl Studio {
             "Frame {} of {frames}",
             self.plates.shown_frame() + 1
         ));
+        let onion = egui::Button::new("Onion skin").selected(self.film.onion);
+        if ui
+            .add_enabled(self.film.onion || self.plates.position().1 > 1, onion)
+            .on_hover_text("Trace the drawing before this one in red and the next one in blue")
+            .on_disabled_hover_text("Select a glass plate with at least two drawings")
+            .clicked()
+        {
+            self.film.onion = !self.film.onion;
+        }
         ui.add_enabled_ui(can_change, |ui| {
             let mut fps = self.plates.fps();
             let speed = egui::DragValue::new(&mut fps)
                 .range(1..=FASTEST)
                 .speed(0.1)
-                .suffix(" a second");
+                .suffix(" fps");
             if ui.add(speed).on_hover_text("Frames in a second").changed() {
                 request = Some(PlateRequest::SetSpeed { fps });
             }

@@ -23,6 +23,7 @@ The repository is a Cargo workspace with four crates:
 | `src/stroke_parts.rs` | Parts: picking several strokes, naming them, and turning and scaling them together. |
 | `src/plates.rs` | Glass plates: films of paint that lie over each other and slide, and the drawing on the easel. |
 | `src/plates/film.rs` | The drawings of each plate one after another, holds, frames and shared copies. |
+| `src/plates/onion.rs`, `onion.wgsl` | The onion skin: outlines of the neighbor drawings over the picture. |
 | `src/plates/file.rs` | Plates and their drawings in a project file. |
 | `src/frames_panel.rs` | The frame strip below the canvas, scrubbing and playback. |
 | `src/plates_panel.rs` | The plates list, the slide tool and plate requests in the window. |

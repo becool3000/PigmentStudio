@@ -100,7 +100,7 @@ Send one JSON object per line on `stdin` and read one JSON response per line on 
 * `{"op": "change_strokes", "changes": [{"do": "bend", "group": "tail", "at": [520, 310], "dy": -30, "reach": 90}]}` applies up to 64 `move`, `bend`, `path`, `edit` or `delete` changes, or none, and repaints once.
 * `{"op": "undo_strokes"}` takes back the latest of the operations above that changed strokes, up to 16 in a row.
 * `{"op": "add_plate", "name": "Fish"}` lays clear glass over the active plate, or over `above`, and paints on it from then on. `select_plate`, `change_plate` (`name`, `visible`, `offset`, `above`), `delete_plate` and `restore_plate` work on the plates that `{"op": "plates"}` lists. All of them but `plates` accept `expected_revision`.
-* `{"op": "add_drawing", "copy_of": "drawing-1"}` adds a drawing to the film of a glass plate and works on it from then on. `change_drawing` (`hold`, `offset`, `position`), `delete_drawing`, `select_frame` (`frame`, `plate`) and `change_film` (`fps`) work on the film, and `capture` takes a `frame`. See Frames in the [painting guide](PAINTING_GUIDE.md#frames).
+* `{"op": "add_drawing", "copy_of": "drawing-1"}` adds a drawing to the film of a glass plate and works on it from then on. `change_drawing` (`hold`, `offset`, `position`), `delete_drawing`, `select_frame` (`frame`, `plate`) and `change_film` (`fps`) work on the film, and `capture` takes a `frame` and `onion`. See Frames in the [painting guide](PAINTING_GUIDE.md#frames).
 * `{"op": "strokes_at", "x": 500.0, "y": 500.0, "radius": 24.0}`
 * `{"op": "inspect_pixel", "x": 500, "y": 500}` / `{"op": "inspect_region", "x": 400, "y": 400, "w": 128, "h": 128}`
 * `{"op": "brush_state", "brush": "round"}`

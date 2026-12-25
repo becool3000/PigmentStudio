@@ -14,6 +14,7 @@
 
 mod file;
 mod film;
+mod onion;
 
 pub use file::PlatesMeta;
 pub use film::{DrawingChange, FASTEST};
@@ -90,6 +91,9 @@ struct Parked<E> {
     /// Grows with every drawing that is set aside.
     turn: u64,
 }
+
+/// A film and how far it slid.
+type Laid = (Arc<Film>, [i32; 2]);
 
 /// The copies that the drawing on the easel came from. What did not change since then is
 /// not copied again, so copies of a drawing share their paint.
@@ -190,6 +194,10 @@ pub struct Plates<E> {
     peek: Option<u32>,
     removed: Option<Removed<E>>,
     view: Option<PaintGpu>,
+    onion: Option<onion::Onion>,
+    onion_on: bool,
+    /// The tracing was off and has to be done again.
+    onion_is_old: bool,
     /// The whole stack has to be shown again.
     stale: bool,
     /// Numbers for new names.
@@ -222,6 +230,9 @@ impl<E> Default for Plates<E> {
             peek: None,
             removed: None,
             view: None,
+            onion: None,
+            onion_on: false,
+            onion_is_old: false,
             stale: true,
             named: 0,
             drawn: 0,
@@ -285,6 +296,30 @@ pub fn check_event(event: &RecordedEvent, plates_used: bool, on_glass: bool) -> 
             Err("An underlayer belongs to the board. Select the board first.".into())
         }
         _ => Ok(()),
+    }
+}
+
+impl<E> Plate<E> {
+    /// The films of a drawing from the back to the front, and the dried paint of the board.
+    fn films(&self, drawing: &Drawing<E>, paint: &PaintGpu) -> (Vec<Laid>, Option<Ground>) {
+        let (coats, wet, ground) = match &drawing.parked {
+            Some(parked) => (
+                parked.coats.as_ref(),
+                parked.wet.clone(),
+                parked.ground.clone(),
+            ),
+            None => {
+                let coats = paint.coats();
+                let bare = coats.is_some_and(|coats| coats.painted.is_none());
+                let wet = (!bare).then(|| Arc::new(paint.live_film()));
+                let ground = coats.is_none().then(|| paint.live_ground());
+                (coats, wet, ground)
+            }
+        };
+        let offset = self.place_of(drawing);
+        let dried = coats.iter().flat_map(|coats| coats.dried.iter().cloned());
+        let films = dried.chain(wet).map(|film| (film, offset)).collect();
+        (films, ground)
     }
 }
 
@@ -665,6 +700,7 @@ impl<E: PerPlate> Plates<E> {
         let touched = paint.take_touched();
         if !self.in_use() {
             self.view = None;
+            self.onion = None;
             return false;
         }
         let dims = paint.dims;
@@ -686,34 +722,19 @@ impl<E: PerPlate> Plates<E> {
             view.encode(device, queue, encoder, &commands);
         }
         self.view = Some(view);
+        self.trace_onion(device, encoder, paint, part, self.stale);
         self.stale = false;
         is_new
     }
 
     fn show(&self, paint: &PaintGpu, part: [u32; 4]) -> Vec<Command> {
         let mut board = None;
-        let mut films = Vec::new();
+        let mut films: Vec<Laid> = Vec::new();
         let frame = self.peek.unwrap_or(self.frame);
         for plate in self.list.iter().filter(|plate| plate.visible) {
-            let drawing = &plate.drawings[plate.at(frame)];
-            let (coats, wet, ground) = match &drawing.parked {
-                Some(parked) => (
-                    parked.coats.as_ref(),
-                    parked.wet.clone(),
-                    parked.ground.clone(),
-                ),
-                None => {
-                    let coats = paint.coats();
-                    let bare = coats.is_some_and(|coats| coats.painted.is_none());
-                    let wet = (!bare).then(|| Arc::new(paint.live_film()));
-                    let ground = coats.is_none().then(|| paint.live_ground());
-                    (coats, wet, ground)
-                }
-            };
+            let (coats, ground) = plate.films(&plate.drawings[plate.at(frame)], paint);
             board = board.or(ground);
-            let offset = plate.place_of(drawing);
-            let dried = coats.iter().flat_map(|coats| coats.dried.iter().cloned());
-            films.extend(dried.chain(wet).map(|film| (film, offset)));
+            films.extend(coats);
         }
         stack(part, paint.dims, board, films)
     }

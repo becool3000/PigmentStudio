@@ -514,7 +514,8 @@ The user chose separate glass plates as the base for animation. Each step brings
 - [x] Select several strokes on a plate, name them as a part, and move, turn or scale them.
 - Validation of the parts: 24 targeted tests pass, two of them on the graphics card for changed strokes. Through `--serve`, an outline named a fish tail of 7 strokes; turning it took 0.5 s, and undo and a repeated turn gave the exact pixels. With a mouse in the window: loop, moving the cross to the joint, turning, scaling, splitting up, picking one stroke, Ctrl+click and deleting two strokes, with undo of the turn, scale and split. Not seen in the window yet: typing a new part name, undoing a delete of several strokes, and an attached agent changing several selected strokes. The full suite has not run on this code.
 - [x] Frames for each plate: add, copy, reorder, hold and play.
-- [ ] Onion skin.
+- [x] Onion skin.
+- [ ] Open a saved `.pigment` film in a `--serve` session. Agents can write one, but only the window opens it.
 - [ ] Export looping GIFs, numbered images and video.
 - [ ] In-betweens from two poses, with easing.
 - [ ] Camera moves with depth between plates, and optional paint wobble.

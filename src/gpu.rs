@@ -679,6 +679,11 @@ impl Film {
         u64::from(bounds[2]) * u64::from(bounds[3]) * PIGMENT_BYTES as u64
     }
 
+    /// Pixels from one row to the next.
+    pub fn stride(&self) -> u32 {
+        self.stride
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> u64 {
         self.paint.size()
@@ -747,12 +752,17 @@ pub struct Changes {
     pub palette: bool,
 }
 
+/// Paint set aside is copied back to the easel, or read for the onion skin.
+const KEPT: wgpu::BufferUsages = wgpu::BufferUsages::COPY_SRC
+    .union(wgpu::BufferUsages::COPY_DST)
+    .union(wgpu::BufferUsages::STORAGE);
+
 /// Paint set aside in graphics memory.
 pub fn kept_buffer(device: &wgpu::Device, label: &str, contents: &[u8]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(label),
         contents,
-        usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+        usage: KEPT,
     })
 }
 
@@ -1945,7 +1955,7 @@ impl PaintGpu {
         let paint = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Paint film"),
             size: row * u64::from(height),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            usage: KEPT,
             mapped_at_creation: false,
         });
         for y in 0..height {
@@ -2689,6 +2699,34 @@ impl PaintGpu {
         y: u32,
         dims: CanvasDims,
     ) -> wgpu::Buffer {
+        Self::read_texture(device, encoder, &self.output, [x, y], dims)
+    }
+
+    /// Copies a part of the shown picture to the whole of `to`.
+    pub fn copy_picture(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        [x, y]: [u32; 2],
+        to: &wgpu::Texture,
+    ) {
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                ..self.output.as_image_copy()
+            },
+            to.as_image_copy(),
+            to.size(),
+        );
+    }
+
+    /// Copies a part of a picture for [`PaintGpu::map_bytes_async`] or [`PaintGpu::read_picture`].
+    pub fn read_texture(
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        [x, y]: [u32; 2],
+        dims: CanvasDims,
+    ) -> wgpu::Buffer {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("PNG readback"),
             size: dims.readback_bytes(),
@@ -2698,7 +2736,7 @@ impl PaintGpu {
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 origin: wgpu::Origin3d { x, y, z: 0 },
-                ..self.output.as_image_copy()
+                ..texture.as_image_copy()
             },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
@@ -3246,7 +3284,16 @@ impl PaintGpu {
         let mut encoder = device.create_command_encoder(&Default::default());
         let buffer = self.readback_region(device, &mut encoder, x, y, dims);
         queue.submit([encoder.finish()]);
-        Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, dims))
+        Self::read_picture(device, &buffer, dims)
+    }
+
+    /// Waits for the pixels of a copied picture.
+    pub fn read_picture(
+        device: &wgpu::Device,
+        buffer: &wgpu::Buffer,
+        dims: CanvasDims,
+    ) -> Result<Vec<u8>, String> {
+        Self::map_readback(device, buffer, |bytes| unpad_rgba(bytes, dims))
     }
 
     /// Buffer for `count` brush states written by [`PaintGpu::copy_brush_loads`].

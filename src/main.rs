@@ -1617,7 +1617,7 @@ impl Studio {
         self.move_tool.reset();
         self.plates = Default::default();
         self.slide_tool = Default::default();
-        self.film = Default::default();
+        self.film.stand_still();
         self.plate_request = None;
         self.paint.drop_coats();
     }
@@ -3407,19 +3407,31 @@ impl Studio {
                 }
             };
             let looking_at = self.plates.peek(frame);
-            let mut encoder = self.device.create_command_encoder(&Default::default());
-            let shown = (self.plates).show_now(&self.device, &self.queue, &mut self.paint);
-            let buffer = shown.readback_region(
-                &self.device,
-                &mut encoder,
-                x,
-                y,
-                gpu::CanvasDims { width, height },
-            );
-            self.queue.submit([encoder.finish()]);
+            let buffer = if capture.onion {
+                (self.plates).capture_onion(
+                    &self.device,
+                    &self.queue,
+                    &mut self.paint,
+                    capture.bounds,
+                )
+            } else {
+                let mut encoder = self.device.create_command_encoder(&Default::default());
+                let dims = gpu::CanvasDims { width, height };
+                let buffer = (self.plates)
+                    .show_now(&self.device, &self.queue, &mut self.paint)
+                    .readback_region(&self.device, &mut encoder, x, y, dims);
+                self.queue.submit([encoder.finish()]);
+                Ok(buffer)
+            };
             self.plates.peek(looking_at);
             self.window.request_redraw();
-            self.agent_capture = Some((PaintGpu::map_bytes_async(buffer), capture.complete));
+            match buffer {
+                Ok(buffer) => {
+                    let bytes = PaintGpu::map_bytes_async(buffer);
+                    self.agent_capture = Some((bytes, capture.complete));
+                }
+                Err(message) => drop(capture.complete.send(Err(message))),
+            }
             return;
         }
         if !self.drawable {
@@ -4324,6 +4336,16 @@ impl Studio {
                         egui::Stroke::new(1., studio_style::BRONZE),
                         egui::StrokeKind::Outside,
                     );
+                }
+                if let Some(onion) = self.onion_texture() {
+                    let painter = ui.painter().with_clip_rect(room);
+                    let uv = Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.));
+                    match projection {
+                        Some(projection) => {
+                            paint_tilted_canvas(&painter, onion, uv, projection, false)
+                        }
+                        None => drop(painter.image(onion, canvas, uv, Color32::WHITE)),
+                    }
                 }
                 let active_pen = self
                     .stroke

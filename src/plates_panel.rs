@@ -271,6 +271,7 @@ impl Studio {
 
     /// Shows new paint in the stack. Call after the paint was encoded.
     pub(crate) fn refresh_plates(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.prepare_onion();
         let is_new = (self.plates).refresh(&self.device, &self.queue, encoder, &mut self.paint);
         if is_new || !self.plates.in_use() {
             if let Some(id) = self.stack_texture.take() {
@@ -286,6 +287,7 @@ impl Studio {
             ));
             self.window.request_redraw();
         }
+        self.register_onion();
     }
 
     /// Why a recorded event can't go on the plate on the easel.

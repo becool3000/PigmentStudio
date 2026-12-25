@@ -8187,6 +8187,14 @@ impl Glass {
         self.recording.events.extend(recording.events.clone());
     }
 
+    fn onion(&mut self) -> Result<Vec<u8>, String> {
+        let (device, queue) = (self.rig.device.clone(), self.rig.queue.clone());
+        let dims = self.rig.paint.dims;
+        let bounds = dims.canvas_bounds();
+        let buffer = (self.plates).capture_onion(&device, &queue, &mut self.rig.paint, bounds)?;
+        gpu::PaintGpu::read_picture(&device, &buffer, dims)
+    }
+
     fn shown(&mut self) -> Vec<u8> {
         let (device, queue) = (self.rig.device.clone(), self.rig.queue.clone());
         self.plates
@@ -8326,6 +8334,71 @@ fn dx12_changed_stroke_on_glass_equals_painting_it_that_way() {
     glass.rig.canvas(&[done.paste]);
     let mut moved = moved;
     assert!(glass.shown() == moved.shown());
+}
+
+#[test]
+fn dx12_onion_skin_traces_the_neighbors() {
+    use plates::PlateRequest::*;
+    let dims = gpu::CanvasDims::new(256, 192);
+    let line = |x: f32, y: f32| plate_strokes(4, "line", &[[x, y, x, y + 60.]], 1);
+    let empty = || AddDrawing {
+        plate: None,
+        copy_of: None,
+        position: None,
+        hold: None,
+    };
+    // The change of red and blue around a place.
+    let tint = |plain: &[u8], onion: &[u8], x: usize, y: usize| {
+        let mut change = [0; 2];
+        for (row, col) in (y..y + 20).flat_map(|row| (x - 15..x + 15).map(move |col| (row, col))) {
+            let at = (row * dims.width as usize + col) * 4;
+            for (change, channel) in change.iter_mut().zip([0, 2]) {
+                *change += i32::from(onion[at + channel]) - i32::from(plain[at + channel]);
+            }
+        }
+        change
+    };
+    let mut glass = Glass::new(dims);
+    glass.paint(&plate_strokes(1, "back", &[[20., 60., 230., 60.]], 1));
+    assert!(glass.onion().is_err());
+    let add = Add {
+        name: None,
+        above: None,
+    };
+    glass.run(add).unwrap();
+    glass.paint(&line(60., 100.));
+    assert!(glass.onion().is_err());
+    glass.run(empty()).unwrap();
+    glass.run(empty()).unwrap();
+    glass.paint(&line(190., 100.));
+    let frame = SelectFrame {
+        frame: 2,
+        plate: None,
+    };
+    glass.run(frame).unwrap();
+
+    // The one before is red and the one after is blue. Nothing else changes.
+    let plain = glass.shown();
+    let onion = glass.onion().unwrap();
+    let before = tint(&plain, &onion, 60, 120);
+    let after = tint(&plain, &onion, 190, 120);
+    assert!(before[0] > before[1] && before[1] < -1000, "{before:?}");
+    assert!(after[1] > after[0] && after[0] < -1000, "{after:?}");
+    assert_eq!(tint(&plain, &onion, 125, 120), [0, 0]);
+    assert!(glass.shown() == plain);
+
+    // Paint over a neighbor hides it. Tracing only what changed gives the same picture.
+    let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
+    glass.plates.show_onion(true);
+    (glass.plates).show_now(&device, &queue, &mut glass.rig.paint);
+    glass.paint(&line(60., 100.));
+    let step_by_step = glass.onion().unwrap();
+    glass.plates.show_onion(false);
+    let at_once = glass.onion().unwrap();
+    assert!(step_by_step == at_once);
+    let plain = glass.shown();
+    let covered = tint(&plain, &at_once, 60, 120);
+    assert!(covered[1].abs() < before[1].abs() / 2, "{covered:?}");
 }
 
 #[test]

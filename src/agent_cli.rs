@@ -248,7 +248,7 @@ fn film() -> Value {
         "drawings": "Each glass plate holds drawings that follow each other. add_drawing adds an empty one, or a copy with copy_of, after the current one or at position, and makes it active. All painting and stroke operations work on the active drawing. The board stays the same in the whole film.",
         "change": "change_drawing sets hold (frames it stays), offset (added to that of the plate) or position. delete_drawing can be taken back with restore_plate.",
         "frames": "Frames count from 1. select_frame goes to one, on plate if given. Shorter plates repeat until the longest one ends. change_film sets fps.",
-        "look": "capture with frame shows any frame and stays on the current one. plates lists all drawings with their first frame.",
+        "look": "capture with frame shows any frame and stays on the current one. With onion true it traces the drawing before in red and the one after in blue. plates lists all drawings with their first frame.",
         "example_requests": [
             {"op": "add_drawing", "copy_of": "drawing-1"},
             {"op": "change_drawing", "drawing": "drawing-2", "hold": 2, "offset": [12, 0]},

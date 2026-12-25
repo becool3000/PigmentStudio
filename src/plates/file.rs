@@ -327,6 +327,7 @@ impl<E: PerPlate> Plates<E> {
         self.peek = None;
         self.removed = None;
         self.view = None;
+        self.onion = None;
         self.stale = true;
         on_easel
     }

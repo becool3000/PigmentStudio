@@ -45,6 +45,8 @@ pub struct CanvasCapture {
     pub bounds: [u32; 4],
     /// A frame of the film, counted from 1, or the one on the easel.
     pub frame: Option<u32>,
+    /// Trace the neighbor drawings over the picture.
+    pub onion: bool,
     pub complete: SyncSender<Result<Vec<u8>, String>>,
 }
 
@@ -294,6 +296,7 @@ impl LiveSession {
                 region,
                 max_edge,
                 frame,
+                onion,
             } => {
                 if !matches!(surface, crate::serve::CaptureSurface::Canvas) {
                     return Err("Live capture supports the canvas surface.".into());
@@ -307,6 +310,7 @@ impl LiveSession {
                     .send(CanvasCapture {
                         bounds,
                         frame,
+                        onion,
                         complete,
                     })
                     .map_err(|_| "Studio disconnected before capture.")?;

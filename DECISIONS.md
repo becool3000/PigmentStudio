@@ -185,6 +185,8 @@ A film belongs to the plates: each glass plate holds its own drawings, with a ho
 
 Playing and dragging along the strip only change what the stack shows. The easel keeps its drawing, so looking at a film never copies paint and can't disturb a painting. A press on the canvas stops the film first. Undo steps are large, so only the 8 drawings set aside last keep theirs, up to 512 MB.
 
+The onion skin is a drawing aid and not paint. It lies over the picture on the screen, so it can't change the optics of the stack or slip into an export. It traces outlines instead of showing faint copies, because a second fish in full color hides the one being painted. It shows one drawing each way in red and blue, which people who don't see red and green apart can still tell from each other. The last drawing counts as the one before the first, since plates repeat. There are no settings for strength or number, until someone misses them.
+
 Each plate has its own palette, brushes, recording and undo steps, and starts with a copy of the current palette and clean brushes. Repainting one plate then never depends on another, which frames will need. One plate at a time is on the easel, where the brushes work as before. A second canvas shows the stack and only repeats the part that changed. Paintings without glass don't use it.
 
 Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.
