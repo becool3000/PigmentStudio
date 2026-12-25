@@ -125,10 +125,14 @@ A brush that crosses wet paint picks some up and lays it down in its later strok
 | Keep a color where it is | `dry_canvas` before you paint over it. Dry paint is not picked up |
 | Paint across wet paint without collecting it | `"transfer":{"pickup":0}` on the stroke. It still covers and mixes where it lands |
 | End the carrying | Clean brush: `set_mix`, which cleans by default, or `service` with `{"kind":"wipe","fraction":0}` |
-| Tie two areas together | Cross the accent color while it is wet, then keep painting without cleaning. The accent fades stroke by stroke |
-| A stronger or weaker trail | `pickup` from 0 to 2. Fewer strokes between the crossing and the target carry more |
+| Tie two areas together | Run a loaded brush along the wet accent, not only across it, then keep painting without cleaning. Every later stroke gets the same tint until the brush is loaded or cleaned |
+| A stronger trail | Raise `pickup` up to 2, or pass through the accent more than once. One quick crossing barely shows |
+| A trail that weakens | Load more of the main color with `"clean":false` between strokes. Each load dilutes the accent |
+| A trail that runs out | Wipe the brush, run it along the wet accent at `pickup` 2 and paint without loading. The first stroke is strong, the second a pale tint, the third almost nothing |
 
-**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the water strokes that follow it with the same uncleaned brush. The tint then follows the tail in every pose. Keep the same strokes in the same order in each pose, and change only their paths, or colors will flicker.
+A little goes a long way: 2% cadmium red turns ultramarine strokes clearly darker and duller.
+
+**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the tail, load water color into the same brush with `"clean":false`, then paint the water strokes behind it. Bend those strokes with the tail in every pose. Keep the same strokes in the same order in each pose, and change only their paths, or colors will flicker.
 
 Check with two captures, before and after, and look away from the stroke you changed.
 
