@@ -382,33 +382,37 @@ impl Studio {
                 None => canvas.min + uv * canvas.size(),
             }
         };
-        let draw = |samples: &[RecordedSample], stroke: egui::Stroke, radius: f32| {
-            let points: Vec<_> = samples
+        // Light on dark, so the line shows on any paint.
+        let dark = egui::Stroke::new(3.5, studio_style::INK);
+        let light = egui::Stroke::new(1.5, egui::Color32::WHITE);
+        let draw = |samples: &[RecordedSample]| {
+            let mut points: Vec<_> = samples
                 .iter()
                 .map(|sample| on_screen(Pos2::new(sample.x, sample.y)))
                 .collect();
-            if let [point] = points[..] {
-                painter.circle_stroke(point, radius, stroke);
-            } else {
-                painter.add(egui::Shape::line(points, stroke));
+            // Tiny steps between pen samples would give the line spikes.
+            points.dedup_by(|next, kept| next.distance(*kept) < 2.);
+            for stroke in [dark, light] {
+                if let [point] = points[..] {
+                    painter.circle_stroke(point, 6., stroke);
+                } else {
+                    painter.add(egui::Shape::line(points.clone(), stroke));
+                }
             }
         };
-        let width = |diameter: f32| (diameter * canvas.width() / size.x).max(3.);
-        let outline = egui::Stroke::new(2., studio_style::TEAL);
 
-        if let Some((samples, diameter)) = hovered
+        if let Some((samples, _)) = hovered
             .filter(|index| Some(*index) != tool.selected)
             .and_then(|index| self.path(index))
         {
-            draw(samples, outline, width(diameter) * 0.5);
+            draw(samples);
         }
-        let Some((index, (samples, diameter))) = tool
+        let Some((index, (samples, _))) = tool
             .selected
             .and_then(|index| Some((index, self.path(index)?)))
         else {
             return;
         };
-        let width = width(diameter);
         let places = self.points(index);
         let mut points = positions(samples, &places);
         let changed = tool.drag.map(|drag| {
@@ -417,17 +421,13 @@ impl Studio {
                     *point += drag.by;
                 }
             }
-            let before = egui::Stroke::new(1.5, egui::Color32::GRAY);
-            draw(samples, before, width * 0.5);
             drag.apply(samples, &places).0
         });
-        let samples = changed.as_deref().unwrap_or(samples);
-        let shade = studio_style::TEAL.gamma_multiply(0.35);
-        draw(samples, egui::Stroke::new(width, shade), width * 0.5);
-        draw(samples, outline, width * 0.5);
+        draw(changed.as_deref().unwrap_or(samples));
         if !tool.is_busy() {
+            let ring = egui::Stroke::new(1.5, studio_style::INK);
             for point in points {
-                painter.circle(on_screen(point), 5., egui::Color32::WHITE, outline);
+                painter.circle(on_screen(point), 5., egui::Color32::WHITE, ring);
             }
         }
     }
