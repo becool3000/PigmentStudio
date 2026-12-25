@@ -271,11 +271,6 @@ impl Dab {
         self.bounds
     }
 
-    /// Bounds past the edge continue on the opposite side of a tiled canvas.
-    pub fn wraps(&self) -> bool {
-        self.mode[3] != 0
-    }
-
     pub fn set_paint_transfer(&mut self, pickup: f32, laydown: f32) {
         // Oil dabs reuse the tube-operation payload without changing the GPU layout.
         self.tubes = [pickup.to_bits(), laydown.to_bits(), 1, self.tubes[3]];
@@ -652,30 +647,24 @@ pub enum Command {
     LoadProject(std::sync::Arc<Vec<u8>>),
     /// Copies the brush loads into entry `usize` of a [`PaintGpu::brush_load_log`].
     LogBrushLoads(std::sync::Arc<wgpu::Buffer>, usize),
-    /// Copies the whole brush state into slot `usize` of the buffer.
-    SaveBrushState(std::sync::Arc<wgpu::Buffer>, usize),
-    RestoreBrushState(std::sync::Arc<wgpu::Buffer>, usize),
     Paste(std::sync::Arc<Patch>),
 }
 
-/// Part of another canvas of the same size.
+/// The paint, palette, jars and brushes of another canvas of the same size.
 pub struct Patch {
     canvas: wgpu::Buffer,
     dry_canvas: wgpu::Buffer,
     dry_substrate: wgpu::Buffer,
     state: wgpu::Buffer,
-    /// Canvas areas to copy. `None` also copies the palette, jars and brushes.
-    rects: Option<Vec<[u32; 4]>>,
 }
 
 impl Patch {
-    pub fn new(source: &PaintGpu, rects: Option<Vec<[u32; 4]>>) -> Self {
+    pub fn new(source: &PaintGpu) -> Self {
         Self {
             canvas: source.canvas.clone(),
             dry_canvas: source.dry_canvas.clone(),
             dry_substrate: source.dry_substrate.clone(),
             state: source.state.clone(),
-            rects,
         }
     }
 }
@@ -688,7 +677,6 @@ impl Command {
             | Self::Initialize
             | Self::LoadProject(_)
             | Self::LogBrushLoads(..)
-            | Self::SaveBrushState(..)
             | Self::CheckTubes(_)
             | Self::SeedBenchmark
             | Self::EquipRack(..)
@@ -1259,7 +1247,6 @@ impl PaintGpu {
         let mut sibling = Self {
             metal_preview: self.metal_preview,
             mica_thickness_nm: self.mica_thickness_nm,
-            // Undo must cover flakes even when they arrive with a restored brush.
             may_have_flakes: true,
             dims: self.dims,
             export16: std::sync::OnceLock::new(),
@@ -1667,32 +1654,12 @@ impl PaintGpu {
             (UndoLayer::Dry, &patch.dry_canvas),
             (UndoLayer::Substrate, &patch.dry_substrate),
         ];
-        let Some(rects) = &patch.rects else {
-            for (layer, source) in layers {
-                self.save_undo_rows(encoder, layer, 0, u32::MAX);
-                let target = self.undo_surface(layer).0;
-                encoder.copy_buffer_to_buffer(source, 0, target, 0, target.size());
-            }
-            encoder.copy_buffer_to_buffer(&patch.state, 0, &self.state, 0, BRUSH_BYTES);
-            return;
-        };
         for (layer, source) in layers {
-            for &[_, y, _, height] in rects {
-                self.save_undo_rows(encoder, layer, y, height);
-            }
-            let (target, _, row_bytes) = self.undo_surface(layer);
-            let pixel_bytes = match layer {
-                UndoLayer::Paint => row_bytes / u64::from(self.dims.atlas_width()),
-                _ => row_bytes / u64::from(self.dims.width),
-            };
-            for &[x, y, width, height] in rects {
-                for row in y..y + height {
-                    let offset = u64::from(row) * row_bytes + u64::from(x) * pixel_bytes;
-                    let size = u64::from(width) * pixel_bytes;
-                    encoder.copy_buffer_to_buffer(source, offset, target, offset, size);
-                }
-            }
+            self.save_undo_rows(encoder, layer, 0, u32::MAX);
+            let target = self.undo_surface(layer).0;
+            encoder.copy_buffer_to_buffer(source, 0, target, 0, target.size());
         }
+        encoder.copy_buffer_to_buffer(&patch.state, 0, &self.state, 0, BRUSH_BYTES);
     }
 
     fn save_dab_undo(&mut self, encoder: &mut wgpu::CommandEncoder, dab: &Dab) {
@@ -1759,34 +1726,19 @@ impl PaintGpu {
                     self.copy_brush_loads(encoder, log, index);
                     continue;
                 }
-                Command::SaveBrushState(ref buffer, slot) => {
-                    let offset = slot as u64 * BRUSH_BYTES;
-                    encoder.copy_buffer_to_buffer(&self.state, 0, buffer, offset, BRUSH_BYTES);
-                    continue;
-                }
-                Command::RestoreBrushState(ref buffer, slot) => {
-                    let offset = slot as u64 * BRUSH_BYTES;
-                    encoder.copy_buffer_to_buffer(buffer, offset, &self.state, 0, BRUSH_BYTES);
-                    preview_needed = true;
-                    continue;
-                }
                 Command::Paste(ref patch) => {
                     self.paste(encoder, patch);
-                    if let Some(rects) = &patch.rects {
-                        dirty[0] = rects.iter().copied().chain(dirty[0]).reduce(union);
-                    } else {
-                        preview_needed = true;
-                        dirty = [
-                            Some(self.dims.canvas_bounds()),
-                            Some(self.dims.palette_bounds()),
-                            Some([
-                                544,
-                                self.dims.height,
-                                crate::workbench::CUSTOM_JAR_COUNT as u32 + 8,
-                                1,
-                            ]),
-                        ];
-                    }
+                    preview_needed = true;
+                    dirty = [
+                        Some(self.dims.canvas_bounds()),
+                        Some(self.dims.palette_bounds()),
+                        Some([
+                            544,
+                            self.dims.height,
+                            crate::workbench::CUSTOM_JAR_COUNT as u32 + 8,
+                            1,
+                        ]),
+                    ];
                     continue;
                 }
                 Command::Initialize => {

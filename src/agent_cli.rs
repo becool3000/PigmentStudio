@@ -364,6 +364,11 @@ fn capabilities() -> Value {
                 "brush_load": "Percentages of a full brush. One set_mix or dip adds 25. Repeat it with clean:false to load more.",
                 "validation": "Unknown fields are errors. An invalid apply or apply_batch paints nothing and keeps the revision."
             },
+            "stroke_changes": {
+                "operations": ["strokes_at", "move_stroke", "edit_stroke", "delete_stroke", "reorder_stroke"],
+                "behavior": "Repaints the stroke and everything after it, as if it had been painted that way from the start. Later brushes carry the changed paint on, so colors can change far away. guide explains how to stop or use this under Carried paint.",
+                "undo": "None, and earlier batches can't be undone afterwards. Use save_recording before and load_recording to go back."
+            },
             "paint_batches": {
                 "revision": "Get the current revision and undo depth from ping. An accepted batch or undo advances the revision.",
                 "retry": "Resubmit the same request and ID for a receipt without repainting. Reuse an ID only for its original request.",

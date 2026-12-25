@@ -1183,8 +1183,6 @@ struct Studio {
     adapter_info: wgpu::AdapterInfo,
     note_tool: bool,
     move_tool: move_tool::MoveTool,
-    /// The recorded event that the current stroke will become.
-    stroke_event: usize,
     notes_manager_open: bool,
     show_shortcuts: bool,
     show_about: bool,
@@ -1402,7 +1400,6 @@ impl Studio {
             adapter_info: adapter.get_info(),
             note_tool: false,
             move_tool: Default::default(),
-            stroke_event: 0,
             notes_manager_open: false,
             show_shortcuts: false,
             show_about: false,
@@ -1882,9 +1879,6 @@ impl Studio {
         };
         self.pressure = pressure;
         self.snapshot();
-        self.stroke_event = self.recording.events.len();
-        let keep = self.move_tool.log.save(&self.device, self.stroke_event);
-        self.commands.push(keep);
         let sample = Sample {
             point,
             pressure,
@@ -2061,10 +2055,6 @@ impl Studio {
             stroke.finish(&mut self.commands);
             if !self.active_stroke_samples.is_empty() {
                 let samples = std::mem::take(&mut self.active_stroke_samples);
-                if self.stroke_event != self.recording.events.len() {
-                    // Another event came first, so the kept state is not this event's.
-                    self.move_tool.log.forget(self.stroke_event);
-                }
                 if splatter {
                     self.recording.events.push(RecordedEvent::Splatter {
                         id: None,

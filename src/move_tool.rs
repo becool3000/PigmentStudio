@@ -7,8 +7,7 @@ use crate::{
     recording::{RecordedEvent, RecordedSample},
     stroke::Source,
     stroke_move::{
-        bent, default_points, nearest_along, positions, shifted, stroke_at, BrushLog, Moved,
-        StrokeMover,
+        bent, default_points, nearest_along, positions, shifted, stroke_at, Moved, StrokeMover,
     },
     CanvasProjection, Studio,
 };
@@ -23,9 +22,6 @@ const HANDLE_REACH: f32 = 12.;
 #[derive(Default)]
 pub struct MoveTool {
     pub on: bool,
-    /// The brush states that let strokes be repainted. Kept even while the tool is off.
-    pub log: BrushLog,
-    remix: bool,
     selected: Option<usize>,
     drag: Option<Drag>,
     mover: StrokeMover,
@@ -56,7 +52,6 @@ pub struct MoveUndo {
     index: usize,
     samples: Vec<RecordedSample>,
     points: Option<Vec<f32>>,
-    log: BrushLog,
 }
 
 impl Drag {
@@ -74,7 +69,6 @@ impl MoveTool {
     pub fn reset(&mut self) {
         *self = Self {
             on: self.on,
-            remix: self.remix,
             ..Default::default()
         };
     }
@@ -89,7 +83,6 @@ impl MoveTool {
 
     /// Call after undo removed the events from `event_count` on.
     pub fn undone(&mut self, event_count: usize) {
-        self.log.truncate(event_count);
         self.mover.invalidate_from(event_count);
         self.selected = self.selected.filter(|index| *index < event_count);
         self.points.retain(|index, _| *index < event_count);
@@ -102,8 +95,6 @@ impl Studio {
         // Turning the tool off also frees its copy of the canvas.
         self.move_tool = MoveTool {
             on,
-            log: std::mem::take(&mut self.move_tool.log),
-            remix: self.move_tool.remix,
             points: std::mem::take(&mut self.move_tool.points),
             ..Default::default()
         };
@@ -276,14 +267,9 @@ impl Studio {
     fn recalculate(&mut self, index: usize, samples: Vec<RecordedSample>) {
         let tool = &mut self.move_tool;
         tool.known_events = self.recording.events.len();
-        let started = tool.mover.start(
-            &self.device,
-            &self.paint,
-            &self.recording,
-            &tool.log,
-            (index, samples),
-            tool.remix,
-        );
+        let started = tool
+            .mover
+            .start(&self.paint, &self.recording, index, samples);
         self.workbench_status = started.err().unwrap_or_default();
     }
 
@@ -319,7 +305,6 @@ impl Studio {
             index,
             samples,
             paste,
-            log,
         } = moved;
         let deleted = samples.is_empty();
         self.snapshot_with_label(Some(if deleted { "delete" } else { "move" }));
@@ -337,7 +322,6 @@ impl Studio {
             index,
             samples: std::mem::replace(path, samples),
             points,
-            log: std::mem::replace(&mut self.move_tool.log, log),
         };
         if let Some(mark) = self.undo_marks.last_mut() {
             mark.moved = Some(undo);
@@ -358,7 +342,6 @@ impl Studio {
             Some(points) => self.move_tool.points.insert(undo.index, points),
             None => self.move_tool.points.remove(&undo.index),
         };
-        self.move_tool.log = undo.log;
         self.move_tool.mover.invalidate_from(undo.index);
     }
 
@@ -469,15 +452,6 @@ impl Studio {
                 ui.label(
                     "Drag a paint stroke to move it. Click one to select it, then pull a point \
                      to bend it. Add point puts more points where you click. Undo puts it back.",
-                );
-                ui.add_enabled(
-                    progress.is_none(),
-                    egui::Checkbox::new(&mut self.move_tool.remix, "Remix everything after it"),
-                )
-                .on_hover_text(
-                    "Off: other strokes keep the paint their brush carried, so the painting \
-                     stays close to how it looked. On: repaints as if the stroke had always \
-                     been there.",
                 );
                 if let Some(progress) = progress {
                     ui.add(egui::ProgressBar::new(progress).text("Recalculating…"));

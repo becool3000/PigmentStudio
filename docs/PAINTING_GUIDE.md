@@ -102,6 +102,36 @@ Lighting is saved with the painting and does not change the paint. It lifts the 
 - **Night and glow:** dry the background, glaze the glow with single dabs from wide to narrow at laydown 0.03 to 0.12, then place the light source last.
 - **Abstract:** choose one dominant color, one accent and one kind of mark. Contrast texture, edge and scale.
 
+## Change finished strokes
+
+```json
+{"op":"strokes_at","x":420,"y":310,"radius":12}
+{"op":"move_stroke","id":"tail-3","dx":18,"dy":-6}
+{"op":"edit_stroke","id":"tail-3","diameter":40,"pressure_scale":0.8}
+{"op":"delete_stroke","id":"tail-3"}
+{"op":"reorder_stroke","id":"tail-3","before_id":"water-1"}
+```
+
+Studio repaints that stroke and everything after it. The result is what you would have if you had painted it that way from the start, so the recording always describes the painting. These edits have no undo, and earlier batches can't be undone after one: `save_recording` first, and `load_recording` to go back. Changing an early stroke takes longer.
+
+In the workbench, people do this with **Move stroke**: drag a stroke, or click it and pull its points to bend it. **Add point** allows finer bends and **Delete stroke** removes it. Undo works there. It handles oil strokes on canvases up to 2048 × 2048, without ink or gravity.
+
+## Carried paint
+
+A brush that crosses wet paint picks some up and lays it down in its later strokes, until it is cleaned. So changing one stroke can change colors far away: move a red tail out of a blue brush's path, and the blue strokes painted later lose their red. This is real paint behavior. Decide where you want it.
+
+| You want | Do this |
+| --- | --- |
+| Keep a color where it is | `dry_canvas` before you paint over it. Dry paint is not picked up |
+| Paint across wet paint without collecting it | `"transfer":{"pickup":0}` on the stroke. It still covers and mixes where it lands |
+| End the carrying | Clean brush: `set_mix`, which cleans by default, or `service` with `{"kind":"wipe","fraction":0}` |
+| Tie two areas together | Cross the accent color while it is wet, then keep painting without cleaning. The accent fades stroke by stroke |
+| A stronger or weaker trail | `pickup` from 0 to 2. Fewer strokes between the crossing and the target carry more |
+
+**Moving parts.** To pose a fish's tail again and again while the rest stays still, paint the background, `dry_canvas`, then paint the tail with its own cleaned brush and clean it afterwards. Only the tail and what it touches changes between poses. To let the tail color the water on purpose, paint the water strokes that follow it with the same uncleaned brush. The tint then follows the tail in every pose. Keep the same strokes in the same order in each pose, and change only their paths, or colors will flicker.
+
+Check with two captures, before and after, and look away from the stroke you changed.
+
 ## Fix common problems
 
 | Problem | Fix |
@@ -111,7 +141,8 @@ Lighting is saved with the painting and does not change the paint. It lifts the 
 | White slivers between strokes | Space rows at 0.6 × `diameter` or closer |
 | Flat, weak image | Compare a thumbnail and widen the value range |
 | Looks computer-drawn | Vary strokes, lose some edges, leave some brushwork |
-| One mark is wrong | `strokes_at`, then `edit_stroke` or `delete_stroke`. These replay the painting |
+| One mark is wrong | `strokes_at`, then change it. See [Change finished strokes](#change-finished-strokes) |
+| A color shows up where nobody put it | A brush carried it there. See [Carried paint](#carried-paint) |
 
 ## Save
 
