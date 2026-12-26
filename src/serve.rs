@@ -1,6 +1,6 @@
 use crate::gpu::{self, CanvasDims, Command, ExportKind, PaintGpu, MAX_COMMANDS};
 use crate::recording::{
-    compile_events_dims, equip_cabinet, format_mode_out_path, parse_export_modes,
+    compile_events_dims, compile_into, equip_cabinet, format_mode_out_path, parse_export_modes,
     render_modes_on_gpu, save_live_project, save_with_plates, BrushKind, LightingConfig,
     RecordedEvent, Recording, ServiceAction, StrokeEdit, SurfaceKind,
 };
@@ -614,27 +614,45 @@ impl ServeSession {
             let end = (self.applied_len + STRIDE).min(total);
             let mut cmds = Vec::new();
             let mut marks = Vec::new();
+            let mut log = None;
+            let dims = self.paint.dims;
+            let mut submit = |commands: &mut Vec<Command>, tile| {
+                self.paint.tile = tile;
+                self.paint.paint_all(&self.device, &self.queue, commands);
+                commands.clear();
+            };
             for index in self.applied_len..end {
                 let event = &self.recording.events[index];
-                let start = cmds.len();
-                cmds.extend(compile_events_dims(
+                // Log on either side of the event, even if the stroke itself spans steps.
+                let mark = index
+                    .checked_sub(report_from)
+                    .and_then(|i| StrokeMark::new(i, event, 0..0, dims, self.tile_state));
+                let loads = mark.as_ref().map(|_| {
+                    log.get_or_insert_with(|| {
+                        std::sync::Arc::new(PaintGpu::brush_load_log(&self.device, STRIDE * 2))
+                    })
+                    .clone()
+                });
+                if let Some(log) = &loads {
+                    cmds.push(Command::LogBrushLoads(log.clone(), marks.len() * 2));
+                }
+                compile_into(
                     std::slice::from_ref(event),
                     &mut self.tile_state,
                     self.base_dir.as_deref(),
-                    self.paint.dims,
-                )?);
-                if index >= report_from {
-                    marks.extend(StrokeMark::new(
-                        index - report_from,
-                        event,
-                        start..cmds.len(),
-                        self.paint.dims,
-                        self.tile_state,
-                    ));
+                    dims,
+                    &mut cmds,
+                    &mut submit,
+                )?;
+                if let Some(log) = loads {
+                    cmds.push(Command::LogBrushLoads(log, marks.len() * 2 + 1));
                 }
+                marks.extend(mark);
             }
-            self.paint.tile = self.tile_state;
-            self.submit_reported(&cmds, &mut marks);
+            submit(&mut cmds, self.tile_state);
+            if let Some(log) = log {
+                StrokeMark::read_loads(&self.device, &log, &mut marks);
+            }
             report.append(&mut marks);
             self.applied_len = end;
             self.pass_checkpoint();
@@ -651,21 +669,24 @@ impl ServeSession {
     fn apply_events(&mut self, events: Vec<RecordedEvent>) -> Result<serde_json::Value, String> {
         let mut tile = self.tile_state;
         let base_dir = self.base_dir.as_deref();
-        compile_events_dims(
-            &self.recording.events[self.applied_len..],
-            &mut tile,
-            base_dir,
-            self.paint.dims,
-        )?;
-        for (index, event) in events.iter().enumerate() {
-            compile_events_dims(
-                std::slice::from_ref(event),
+        let mut scratch = Vec::new();
+        let mut check = |events: &[RecordedEvent]| {
+            scratch.clear();
+            compile_into(
+                events,
                 &mut tile,
                 base_dir,
                 self.paint.dims,
+                &mut scratch,
+                &mut |cmds, _| cmds.clear(),
             )
-            .map_err(|err| format!("events[{index}]: {err} Nothing was applied."))?;
+        };
+        check(&self.recording.events[self.applied_len..])?;
+        for (index, event) in events.iter().enumerate() {
+            check(std::slice::from_ref(event))
+                .map_err(|err| format!("events[{index}]: {err} Nothing was applied."))?;
         }
+        drop(scratch);
 
         self.start_undo_boundary();
         let start = self.recording.events.len();

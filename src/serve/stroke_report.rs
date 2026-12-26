@@ -63,6 +63,16 @@ impl StrokeMark {
         })
     }
 
+    pub(super) fn read_loads(device: &wgpu::Device, log: &wgpu::Buffer, marks: &mut [Self]) {
+        let brushes: Vec<_> = marks.iter().flat_map(|mark| [mark.brush; 2]).collect();
+        // The paint is already committed, so a failed readback only omits the loads.
+        if let Ok(loads) = PaintGpu::read_brush_loads(device, log, &brushes) {
+            for (mark, load) in marks.iter_mut().zip(loads.chunks_exact(2)) {
+                mark.loads = Some([load[0], load[1]]);
+            }
+        }
+    }
+
     fn warning(&self) -> Option<&'static str> {
         if self.bounds.is_none() && !self.tiled {
             return Some("is outside the surface and painted nothing");
@@ -106,13 +116,7 @@ impl ServeSession {
         logged.extend_from_slice(&commands[done..]);
         self.submit(&logged);
 
-        let brushes: Vec<_> = marks.iter().flat_map(|mark| [mark.brush; 2]).collect();
-        // The paint is already committed, so a failed readback only omits the loads.
-        if let Ok(loads) = PaintGpu::read_brush_loads(&self.device, &log, &brushes) {
-            for (mark, load) in marks.iter_mut().zip(loads.chunks_exact(2)) {
-                mark.loads = Some([load[0], load[1]]);
-            }
-        }
+        StrokeMark::read_loads(&self.device, &log, marks);
     }
 
     /// Adds `strokes`, and `warnings` when a stroke probably missed its intent.

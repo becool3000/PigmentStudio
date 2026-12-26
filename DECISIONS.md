@@ -211,6 +211,8 @@ A project with plates is saved drawing by drawing through one 32 MB buffer. Copy
 
 The driver takes about a megabyte of memory for each paint command it records, and wgpu keeps that memory for later recordings instead of giving it back. Loading sent up to 1,024 commands at a time and did not wait, so several recordings of a gigabyte each were alive at once. Agents and `--render` now send 64 commands at a time, with at most two steps on their way. That keeps the graphics card just as busy.
 
+Replay also drains compiled commands between samples of long strokes and before and after image imports. A substrate alone takes 64 bytes per pixel, so a batch of underlayers must never be decoded all at once. A replacement recording is painted on a separate easel using the same device and shaders. The old painting stays available if an event fails.
+
 The final picture includes ink runoff. A checkpoint stores ink before that runoff, including its wet bounds and remaining steps. A session keeps the wet ink layer while it shows the settled picture, so appending another stroke continues the same recording regardless of request size. Desktop pen timing is unchanged.
 
 Checkpoints speed up later changes and are never needed for a correct painting. They are therefore limited by memory, 1 GB for a session with all its drawings, and left out when there is none to spare. Paint that didn't change since the checkpoint before is stored once. Loading skips the checkpoints that later ones would replace. The oldest go first, because most changes are to recent strokes.

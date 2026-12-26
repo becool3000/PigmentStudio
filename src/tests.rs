@@ -9387,6 +9387,98 @@ fn dx12_glass_rewind_discards_checkpoints_after_a_deleted_stroke() {
 }
 
 #[test]
+fn dx12_replay_streams_imports_and_long_strokes_without_changing_paint() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(128, 128);
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("ground.png");
+    let mut png = png::Encoder::new(std::fs::File::create(&path).unwrap(), 128, 128);
+    png.set_color(png::ColorType::Rgba);
+    png.write_header()
+        .unwrap()
+        .write_image_data(&[200, 100, 60, 255].repeat(128 * 128))
+        .unwrap();
+    let imports = 8;
+    let mut events = vec![json!({"type":"import_underlayer","path":path}); imports];
+    let samples: Vec<_> = (0..26)
+        .map(|i| json!({"x":12 + 100*(i%2),"y":12+i*4,"pressure":0.7}))
+        .collect();
+    events.push(json!({"type":"set_mix","brush":"round","recipe":[1,0,0,0,0,0,0,0]}));
+    events.push(json!({"type":"stroke","surface":"canvas","brush":"round",
+        "diameter":4,"round_pressure":false,"transfer":{"pickup":0.4,"laydown":0.8},"samples":samples}));
+    let request = recording_of(dims, &events);
+    let recording: Recording = serde_json::from_value(request["recording"].clone()).unwrap();
+
+    // The compiler must release each full-size image before it emits the next
+    // one. The final single stroke must span multiple steps, even without imports.
+    let mut steps = 0;
+    let mut images = 0;
+    let mut previous = std::sync::Weak::new();
+    let mut pending = Vec::new();
+    recording::compile_into(
+        &recording.events,
+        &mut false,
+        None,
+        dims,
+        &mut pending,
+        &mut |commands, _| {
+            assert!(previous.upgrade().is_none());
+            if let [Command::ImportUnderlayer(words)] = &commands[..] {
+                assert_eq!(words.len() as u64 * 4, dims.substrate_bytes());
+                previous = Arc::downgrade(words);
+                images += 1;
+            } else {
+                steps += 1;
+            }
+            commands.clear();
+        },
+    )
+    .unwrap();
+    assert_eq!(images, imports);
+    assert!(steps >= 2);
+
+    // As a reference, apply one copy of the same ground, then compile
+    // the complete stroke at once. This also checks the per-dab transfer.
+    let mut rig = Rig::new();
+    rig.paint.resize_canvas(dims);
+    let mut commands = vec![Command::Initialize];
+    recording::equip_cabinet(&mut commands);
+    commands.extend(
+        recording::compile_events_dims(&recording.events[imports - 1..], &mut false, None, dims)
+            .unwrap(),
+    );
+    rig.paint.paint_all(&rig.device, &rig.queue, &commands);
+    let expected = rig
+        .paint
+        .readback_project_bytes(&rig.device, &rig.queue)
+        .unwrap();
+    recording::replay_on_gpu(
+        &rig.device,
+        &rig.queue,
+        &mut rig.paint,
+        &recording,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(
+        rig.paint
+            .readback_project_bytes(&rig.device, &rig.queue)
+            .unwrap()
+            == expected
+    );
+    drop(rig);
+    let mut session = serve::ServeSession::new().unwrap();
+    ask(&mut session, request);
+    assert!(session.painting() == expected);
+    ask(&mut session, recording_of(dims, &[]));
+    let report = ask(&mut session, json!({"op":"apply","events":events}));
+    assert_eq!(report["strokes"].as_array().unwrap().len(), 1);
+    assert!(report["strokes"][0]["load_before_pct"].as_f64().unwrap() > 0.0);
+    assert!(session.painting() == expected);
+}
+
+#[test]
 fn dx12_ink_matches_render_across_checkpoints_and_separate_requests() {
     use serde_json::json;
     let dims = gpu::CanvasDims::new(192, 128);

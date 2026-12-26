@@ -546,8 +546,37 @@ pub fn compile_events_dims(
     dims: gpu::CanvasDims,
 ) -> Result<Vec<Command>, String> {
     let mut commands = Vec::new();
+    compile_into(
+        events,
+        tile_state,
+        base_dir,
+        dims,
+        &mut commands,
+        &mut |_, _| {},
+    )?;
+    Ok(commands)
+}
+
+/// Keep only a small run of commands while replaying. A decoded substrate can
+/// itself be hundreds of MB, so submit each import alone, before decoding another.
+/// Callers collecting a fixed batch keep the commands instead of draining them.
+pub(crate) fn compile_into(
+    events: &[RecordedEvent],
+    tile_state: &mut bool,
+    base_dir: Option<&Path>,
+    dims: gpu::CanvasDims,
+    commands: &mut Vec<Command>,
+    flush: &mut dyn FnMut(&mut Vec<Command>, bool),
+) -> Result<(), String> {
     for event in events {
         event.validate_material()?;
+        let image = matches!(
+            event,
+            RecordedEvent::ImportUnderlayer { .. } | RecordedEvent::ImportReference { .. }
+        );
+        if image && !commands.is_empty() {
+            flush(commands, *tile_state);
+        }
         match event {
             RecordedEvent::Service {
                 brush,
@@ -670,7 +699,7 @@ pub fn compile_events_dims(
                     angle: s.angle_deg.map(f32::to_radians),
                 };
                 let stroke_tile = tile.unwrap_or(*tile_state);
-                let first_command = commands.len();
+                let mut first_command = commands.len();
                 let mut stroke = if *charcoal && *surface == SurfaceKind::Canvas {
                     Stroke::start_charcoal_dims(
                         Source::Mouse,
@@ -679,7 +708,7 @@ pub fn compile_events_dims(
                         *erase,
                         stroke_tile,
                         dims,
-                        &mut commands,
+                        commands,
                     )
                 } else if *ink && *surface == SurfaceKind::Canvas {
                     Stroke::start_ink_dims(
@@ -687,7 +716,7 @@ pub fn compile_events_dims(
                         to_sample(first),
                         stroke_tile,
                         dims,
-                        &mut commands,
+                        commands,
                     )
                 } else {
                     let mut s = Stroke::start_full_dims(
@@ -707,7 +736,7 @@ pub fn compile_events_dims(
                             || (*brush == BrushKind::SoftMop && (*mop_sweep || *directional_mop))
                             || (*brush == BrushKind::Round && *round_pressure),
                         dims,
-                        &mut commands,
+                        commands,
                     );
                     s.set_legacy_sweep(*legacy_sweep);
                     if *brush == BrushKind::SoftMop && *directional_mop {
@@ -715,12 +744,11 @@ pub fn compile_events_dims(
                     }
                     s
                 };
-                for s in rest {
-                    stroke.extend(to_sample(s), &mut commands);
-                }
-                stroke.finish(&mut commands);
-                if *legacy_reservoir || transfer.is_some() {
-                    for command in &mut commands[first_command..] {
+                let prepare = |dabs: &mut [Command]| {
+                    if !*legacy_reservoir && transfer.is_none() {
+                        return;
+                    }
+                    for command in dabs {
                         if let Command::Dab(dab) = command {
                             if *legacy_reservoir {
                                 dab.use_legacy_reservoir((*brush).into());
@@ -730,7 +758,17 @@ pub fn compile_events_dims(
                             }
                         }
                     }
+                };
+                for s in rest {
+                    stroke.extend(to_sample(s), commands);
+                    if commands.len() - first_command >= gpu::MAX_COMMANDS {
+                        prepare(&mut commands[first_command..]);
+                        flush(commands, *tile_state);
+                        first_command = commands.len();
+                    }
                 }
+                stroke.finish(commands);
+                prepare(&mut commands[first_command..]);
             }
             RecordedEvent::Clear { surface } => {
                 commands.push(Command::Clear((*surface).into()));
@@ -790,12 +828,15 @@ pub fn compile_events_dims(
                     stroke_tile,
                     *settings,
                     dims,
-                    &mut commands,
+                    commands,
                 );
                 for s in &samples[1..] {
-                    stroke.extend(to_sample(s), &mut commands);
+                    stroke.extend(to_sample(s), commands);
+                    if commands.len() >= gpu::MAX_COMMANDS {
+                        flush(commands, *tile_state);
+                    }
                 }
-                stroke.finish(&mut commands);
+                stroke.finish(commands);
             }
             RecordedEvent::GravityStep {
                 strength,
@@ -812,8 +853,11 @@ pub fn compile_events_dims(
                 }
             }
         }
+        if image || commands.len() >= gpu::MAX_COMMANDS {
+            flush(commands, *tile_state);
+        }
     }
-    Ok(commands)
+    Ok(())
 }
 
 pub fn equip_cabinet(commands: &mut Vec<Command>) {
@@ -961,15 +1005,22 @@ pub(crate) fn replay_on_gpu(
     }
 
     let mut tile_state = paint.tile;
-    commands.extend(compile_events_dims(
+    let dims = paint.dims;
+    let mut submit = |step: &mut Vec<Command>, tile| {
+        paint.tile = tile;
+        paint.paint_all(device, queue, step);
+        step.clear();
+    };
+    submit(&mut commands, tile_state);
+    compile_into(
         &recording.events,
         &mut tile_state,
         base_dir,
-        paint.dims,
-    )?);
-    paint.tile = tile_state;
-
-    paint.paint_all(device, queue, &commands);
+        dims,
+        &mut commands,
+        &mut submit,
+    )?;
+    submit(&mut commands, tile_state);
     paint.settle_ink(device, queue);
     Ok(())
 }
