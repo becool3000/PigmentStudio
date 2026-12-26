@@ -8301,6 +8301,54 @@ fn dx12_plates_look_like_paint_laid_in_place() {
 }
 
 #[test]
+fn dx12_deep_glass_keeps_uncovered_paint_with_and_without_a_camera() {
+    use plates::PlateRequest::*;
+    let dims = gpu::CanvasDims::new(192, 128);
+    let mut glass = Glass::new(dims);
+    glass
+        .run(Add {
+            name: None,
+            above: None,
+        })
+        .unwrap();
+    glass
+        .run(SetCamera {
+            keys: serde_json::from_value(serde_json::json!([{"frame":1,"x":100,"y":64}])).unwrap(),
+        })
+        .unwrap();
+    let left = |glass: &mut Glass, camera| {
+        glass.plates.look_through(camera);
+        glass
+            .shown()
+            .chunks_exact(192 * 4)
+            .flat_map(|row| row[..80 * 4].iter().copied())
+            .collect::<Vec<_>>()
+    };
+    let blank = left(&mut glass, false);
+    let mut first = plate_strokes(1, "left", &[[36., 40., 36., 82.]], 1);
+    first.events.push(RecordedEvent::DryCanvas);
+    glass.paint(&first);
+    let plain = left(&mut glass, false);
+    let through = left(&mut glass, true);
+    assert!(plain != blank && through != plain);
+    // Cover only the right side, across the old cutoff and a submission boundary.
+    let right = plate_strokes(4, "right", &[[150., 60., 151., 61.]], 1);
+    let mut commands =
+        recording::compile_events_dims(&right.events, &mut false, None, dims).unwrap();
+    commands.push(Command::DryCanvas);
+    let rig = &mut glass.rig;
+    let stack: Vec<_> = commands
+        .iter()
+        .cycle()
+        .take(commands.len() * (gpu::MAX_COMMANDS / 2 + 1))
+        .cloned()
+        .collect();
+    rig.paint.paint_all(&rig.device, &rig.queue, &stack);
+    assert!(left(&mut glass, false) == plain);
+    assert!(left(&mut glass, true) == through);
+}
+
+#[test]
 fn dx12_the_camera_moves_plates_like_a_real_one() {
     use plates::PlateRequest::*;
     let dims = gpu::CanvasDims::new(256, 192);

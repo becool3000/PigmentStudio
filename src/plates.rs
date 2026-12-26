@@ -21,7 +21,7 @@ pub use film::{DrawingChange, FASTEST};
 
 use crate::{
     camera::{self, Camera, KeyRequest, Pose},
-    gpu::{CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, MAX_COMMANDS},
+    gpu::{CanvasDims, Coats, Command, Desk, Film, Ground, PaintGpu, UndoHistory, STEP_COMMANDS},
     in_betweens,
     lens::{Lens, Sheet},
     recording::{RecordedEvent, Recording},
@@ -288,15 +288,10 @@ fn stack(
 ) -> Vec<Command> {
     let mut commands = vec![Command::ClearPart(part)];
     commands.extend(ground.map(|ground| Command::LayGround(ground, part)));
-    let mut films: Vec<_> = films
-        .into_iter()
-        .filter(|(film, offset)| {
-            moved(film.bounds(), *offset, dims).is_some_and(|bounds| overlap(bounds, part))
-        })
-        .collect();
-    // One submission holds a limited number of commands. Coats this deep are buried.
-    films.drain(..films.len().saturating_sub(MAX_COMMANDS / 2 - 2));
-    for (index, (film, offset)) in films.into_iter().enumerate() {
+    let visible = films.into_iter().filter(|(film, offset)| {
+        moved(film.bounds(), *offset, dims).is_some_and(|bounds| overlap(bounds, part))
+    });
+    for (index, (film, offset)) in visible.enumerate() {
         if index > 0 {
             commands.push(Command::DryPart(part));
         }
@@ -734,7 +729,7 @@ impl<E: PerPlate> Plates<E> {
         commands.extend(next.wet.map(|wet| Command::LayFilm(wet, [0, 0], whole)));
         commands.push(Command::LoadDesk(next.desk));
         commands.push(Command::SetCoats(next.coats));
-        for commands in commands.chunks(MAX_COMMANDS) {
+        for commands in commands.chunks(STEP_COMMANDS) {
             let mut encoder = easel.device.create_command_encoder(&Default::default());
             paint.encode(easel.device, easel.queue, &mut encoder, commands);
             easel.queue.submit([encoder.finish()]);
@@ -805,7 +800,19 @@ impl<E: PerPlate> Plates<E> {
                 view.copy_sketch(encoder, paint, part);
                 self.show(paint, part)
             };
-            view.encode(device, queue, encoder, &commands);
+            // Even the first film can show through a deep stack. Submit each
+            // full step before reusing its uniforms, including any paint already
+            // in the caller's encoder. Leave the last step for the caller.
+            let mut rest = &commands[..];
+            while rest.len() > STEP_COMMANDS {
+                let (step, after) = rest.split_at(STEP_COMMANDS);
+                view.encode(device, queue, encoder, step);
+                let next = device.create_command_encoder(&Default::default());
+                let previous = std::mem::replace(encoder, next);
+                queue.submit([previous.finish()]);
+                rest = after;
+            }
+            view.encode(device, queue, encoder, rest);
         }
         self.view = Some(view);
         self.trace_onion(device, encoder, paint, part, self.stale);
@@ -863,8 +870,6 @@ impl<E: PerPlate> Plates<E> {
                 }
             }
         }
-        // Coats this deep are buried, as in `stack`.
-        films.drain(..films.len().saturating_sub(MAX_COMMANDS / 2 - 2));
         let mut below = None;
         for (film, part) in films {
             commands.extend(below.map(Command::DryPart));

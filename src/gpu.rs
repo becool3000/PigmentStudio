@@ -14,7 +14,7 @@ pub const PALETTE_HEIGHT: u32 = 256;
 pub const HISTORY: usize = 8;
 pub const MAX_COMMANDS: usize = 1024;
 /// [`PaintGpu::paint_all`] sends this many commands to the graphics card at once.
-const STEP_COMMANDS: usize = 64;
+pub(crate) const STEP_COMMANDS: usize = 64;
 pub const BRUSH_COUNT: usize = 6;
 pub const BRUSH_LANES: usize = 14;
 pub const PIGMENT_BYTES: usize = 64;
