@@ -1453,6 +1453,10 @@ impl PaintGpu {
 
     /// A second, blank canvas of the same size that shares the compiled shaders.
     pub fn sibling(&self) -> Self {
+        self.sibling_at(self.dims)
+    }
+
+    pub fn sibling_at(&self, dims: CanvasDims) -> Self {
         let mut sibling = Self {
             metal_preview: self.metal_preview,
             mica_thickness_nm: self.mica_thickness_nm,
@@ -1504,7 +1508,7 @@ impl PaintGpu {
             rack_sheen: self.rack_sheen.clone(),
         };
         // Replaces every canvas buffer that is still shared.
-        sibling.allocate(self.dims);
+        sibling.allocate(dims);
         sibling
     }
 

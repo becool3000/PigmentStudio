@@ -136,6 +136,9 @@ impl ServeSession {
     pub(super) fn return_to_checkpoint(&mut self, dirty_from: usize) -> Result<bool, String> {
         let before = |checkpoint: &Checkpoint| checkpoint.event_index <= dirty_from;
         let Some(position) = self.checkpoints.iter().rposition(before) else {
+            // Glass can start at its original desk without a checkpoint at zero.
+            // No saved prefix survives a change before the first checkpoint.
+            self.checkpoints.clear();
             return Ok(false);
         };
         self.checkpoints.truncate(position + 1);

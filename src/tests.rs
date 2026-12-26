@@ -9223,6 +9223,72 @@ fn paint_on_plates(session: &mut serve::ServeSession, events: &[serde_json::Valu
 }
 
 #[test]
+fn dx12_failed_recording_load_keeps_every_plate_and_the_easel() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(192, 128);
+    let mut session = serve::ServeSession::new().unwrap();
+    ask(&mut session, recording_of(dims, &[]));
+    paint_on_plates(&mut session, &many_events(dims, 4, false));
+    let before = ask(&mut session, json!({"op":"plates"}));
+    let paint = session.painting();
+    let folder = tempfile::tempdir().unwrap();
+    let missing = folder.path().join("missing.png");
+    let mut events = many_events(dims, 66, false);
+    events.push(json!({"type":"import_underlayer","path":missing}));
+    let mut initial = recording_of(dims, &[]);
+    initial["recording"]["underlayer_path"] = json!(missing);
+    for request in [
+        json!({"op":"load_recording","path":missing}),
+        initial,
+        recording_of(gpu::CanvasDims::new(256, 192), &events),
+    ] {
+        let reply = session.handle_request(serde_json::from_value(request).unwrap());
+        assert!(!reply.ok);
+        let now = ask(&mut session, json!({"op":"plates"}));
+        assert_eq!(now["back_to_front"], before["back_to_front"]);
+        assert_eq!(now["active"], before["active"]);
+        assert!(session.painting() == paint);
+    }
+    ask(&mut session, json!({"op":"select_plate","plate":"plate-1"}));
+    assert!(session.painting() == paint);
+}
+
+#[test]
+fn dx12_glass_rewind_discards_checkpoints_after_a_deleted_stroke() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(192, 128);
+    let mut session = serve::ServeSession::new().unwrap();
+    ask(&mut session, recording_of(dims, &[]));
+    ask(&mut session, json!({"op":"add_plate"}));
+    let mix = json!({"type":"set_mix","brush":"round","recipe":[1,0,0,0,0,0,0,0]});
+    let stroke = |id: &str, x: u32| {
+        json!({"type":"stroke","brush":"round",
+        "surface":"canvas","diameter":24,"id":id,"samples":[
+            {"x":x,"y":50,"pressure":1},{"x":x,"y":80,"pressure":1}]})
+    };
+    let mut events = vec![mix.clone(), stroke("a", 30)];
+    events.resize(65, json!({"type":"set_tile","enabled":false}));
+    ask(&mut session, json!({"op":"apply","events":events}));
+    assert_eq!(session.checkpoint_events(), [64]);
+    ask(&mut session, json!({"op":"delete_stroke","id":"a"}));
+    ask(
+        &mut session,
+        json!({"op":"apply","events":[mix,stroke("b",130)]}),
+    );
+    ask(
+        &mut session,
+        json!({"op":"move_stroke","id":"b","dx":20,"dy":0}),
+    );
+    let changed = session.painting();
+    ask(&mut session, json!({"op":"add_plate"}));
+    ask(
+        &mut session,
+        json!({"op":"apply","events":[mix,stroke("b",150)]}),
+    );
+    assert!(session.painting() == changed);
+}
+
+#[test]
 fn dx12_a_loaded_recording_matches_batches_and_later_changes_stay_exact() {
     use serde_json::json;
     let dims = gpu::CanvasDims::new(320, 192);

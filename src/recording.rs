@@ -472,6 +472,13 @@ impl Default for Recording {
 }
 
 impl Recording {
+    pub fn dims(&self) -> gpu::CanvasDims {
+        match (self.canvas_width, self.canvas_height) {
+            (Some(w), Some(h)) => gpu::CanvasDims::new(w, h),
+            _ => gpu::CanvasDims::default(),
+        }
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut recording: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
         recording.upgrade_legacy_reservoirs();
@@ -937,11 +944,7 @@ pub(crate) fn replay_on_gpu(
     base_dir: Option<&Path>,
     underlayer_override: Option<&Path>,
 ) -> Result<(), String> {
-    let dims = match (recording.canvas_width, recording.canvas_height) {
-        (Some(w), Some(h)) => gpu::CanvasDims::new(w, h),
-        _ => gpu::CanvasDims::default(),
-    };
-    paint.resize_canvas(dims);
+    paint.resize_canvas(recording.dims());
     apply_recording_lighting(paint, recording.lighting.as_ref());
     paint.tile = recording.tile.unwrap_or(false);
 

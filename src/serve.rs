@@ -516,14 +516,23 @@ impl ServeSession {
         });
         let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
         let paint = PaintGpu::new(&device);
-        let recording = Recording::default();
+        Self::from_recording(device, queue, paint, Recording::default(), None)
+    }
+
+    fn from_recording(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        paint: PaintGpu,
+        recording: Recording,
+        base_dir: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let mut session = Self {
             portrait: None,
             device,
             queue,
             paint,
             recording,
-            base_dir: None,
+            base_dir,
             tile_state: false,
             applied_len: 0,
             checkpoints: Vec::new(),
@@ -534,15 +543,12 @@ impl ServeSession {
             plates: Plates::default(),
         };
         session.reset_gpu_to_start()?;
+        session.advance_to_end()?;
         Ok(session)
     }
 
     fn reset_gpu_to_start(&mut self) -> Result<(), String> {
-        let dims = match (self.recording.canvas_width, self.recording.canvas_height) {
-            (Some(w), Some(h)) => gpu::CanvasDims::new(w, h),
-            _ => gpu::CanvasDims::default(),
-        };
-        self.paint.resize_canvas(dims);
+        self.paint.resize_canvas(self.recording.dims());
         crate::recording::apply_recording_lighting(
             &mut self.paint,
             self.recording.lighting.as_ref(),
@@ -923,7 +929,6 @@ impl ServeSession {
             ServeRequest::LoadRecording { .. } | ServeRequest::SetCanvasSize { .. }
         ) {
             self.start_undo_boundary();
-            self.drop_plates();
         }
         match req {
             ServeRequest::WorkflowStart { workflow, out } => {
@@ -958,24 +963,32 @@ impl ServeSession {
                 expected_revision,
             } => self.undo_batch(&id, expected_revision),
             ServeRequest::LoadRecording { path, recording } => {
-                if let Some(p) = path {
-                    let pb = PathBuf::from(&p);
-                    let text = std::fs::read_to_string(&pb).map_err(|e| e.to_string())?;
-                    self.recording = Recording::parse(&text)?;
-                    self.base_dir = pb
-                        .parent()
-                        .filter(|d| !d.as_os_str().is_empty())
-                        .map(Path::to_path_buf);
+                let (mut recording, base_dir) = if let Some(path) = path {
+                    let path = PathBuf::from(path);
+                    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                    let base = path.parent().filter(|d| !d.as_os_str().is_empty());
+                    (Recording::parse(&text)?, base.map(Path::to_path_buf))
                 } else if let Some(mut rec) = recording {
                     rec.upgrade_legacy_reservoirs();
-                    self.recording = rec;
-                    self.base_dir = None;
+                    (rec, None)
                 } else {
                     return Err("load_recording requires 'path' or 'recording'.".into());
-                }
-                let assigned = self.recording.ensure_stroke_ids();
-                self.reset_gpu_to_start()?;
-                self.advance_to_end()?;
+                };
+                let assigned = recording.ensure_stroke_ids();
+                // Even a late event can fail (for example, a missing underlayer).
+                // Keep the old easel and every parked drawing until replay succeeds.
+                let mut paint = self.paint.sibling_at(recording.dims());
+                paint.drop_coats();
+                let mut next = Self::from_recording(
+                    self.device.clone(),
+                    self.queue.clone(),
+                    paint,
+                    recording,
+                    base_dir,
+                )?;
+                next.revision = self.revision;
+                next.batch_receipts = std::mem::take(&mut self.batch_receipts);
+                *self = next;
                 Ok(serde_json::json!({
                     "events": self.recording.events.len(),
                     "assigned_ids": assigned,
@@ -1334,6 +1347,7 @@ impl ServeSession {
                 }))
             }
             ServeRequest::SetCanvasSize { width, height } => {
+                self.drop_plates();
                 let dims = gpu::CanvasDims::new(width, height);
                 self.recording.canvas_width = Some(dims.width);
                 self.recording.canvas_height = Some(dims.height);

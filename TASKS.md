@@ -521,6 +521,9 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 ## Loading long recordings
 
+- [x] Keep the painting and its plates if loading another recording fails, including on a late import.
+- [x] Drop obsolete checkpoints when an edit on glass rewinds to the original palette.
+
 - [x] Keep `load_recording` and `--render` within a fixed amount of extra memory, and limit checkpoints by bytes as well as by number.
 - [x] Load a second recording in a session with glass plates.
 - Validation: on the RX 5700 XT, 1,959 events at 2048 × 872 loaded in 2.9 s, against 1.4 s for batches of 48, with the same painting. Loading added 920 MB, and a second time over three glass plates 8 MB. The most in use was 2.8 GB. Before, 512 events already passed 4.5 GB, where the test stopped. At 1024 × 436, changing the second of about 350 strokes took 0.8 s instead of 1.8 s, with the same picture. All 178 tests of the main program passed, without the four that need special input or memory. The original hang at 13.3 GB was not reproduced, because this computer had too little free memory for it. What filled the memory is gone.

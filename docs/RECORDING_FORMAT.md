@@ -143,7 +143,7 @@ Retry with the same batch ID and original payload, including the original expect
 
 Each batch can contain up to 64 events, 2,048 stroke samples, and 1,023 compiled paint commands. Supported events include oil strokes on the canvas or palette, brush service, pigment mixes, Auto Flow, clear and dry operations, and swatch changes. Stroke samples must stay within their surface and use nondecreasing timestamps. A single stroke can travel up to 8,192 px and use a diameter of 1–512 px.
 
-Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision. An `apply` that fails its checks does neither. Other legacy requests do both even if they fail. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
+Legacy mutation requests such as `apply`, `load_recording`, canvas resize, and stroke edits remain available. A legacy mutation request starts a new undo boundary and advances the revision. An `apply` that fails its checks does neither. Other legacy requests do both even if they fail. A failed `load_recording` keeps the current recording, paint and plates. Existing batch receipts remain available for retries. Native project export saves the live state without clearing batch undo history.
 
 ### Attach to an open workbench
 
