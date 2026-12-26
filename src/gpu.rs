@@ -2322,34 +2322,20 @@ impl PaintGpu {
                     self.save_undo_rows(encoder, UndoLayer::Substrate, 0, u32::MAX);
                     self.save_undo_rows(encoder, UndoLayer::Sketch, 0, u32::MAX);
                     self.ink = None;
-                    let paint_bytes = self.dims.paint_bytes();
-                    let dry_bytes = self.dims.dry_bytes();
-                    let sub_bytes = self.dims.substrate_bytes();
-                    let ink_bytes = self.dims.ink_bytes();
-                    let sketch_bytes = self.dims.sketch_bytes();
-                    let ref_bytes = self.dims.ref_bytes();
-                    let staging = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("Project load staging"),
-                        contents: bytes,
-                        usage: wgpu::BufferUsages::COPY_SRC,
-                    });
-                    // Ink, sketch and reference lie over all plates, so a glass plate leaves
-                    // them alone.
-                    let on_glass = self.coats.is_some();
-                    let mut off = 0u64;
-                    for (target, size, shared) in [
-                        (&self.canvas, paint_bytes, false),
-                        (&self.dry_canvas, dry_bytes, false),
-                        (&self.dry_substrate, sub_bytes, false),
-                        (&self.ink_canvas, ink_bytes, true),
-                        (&self.sketch_canvas, sketch_bytes, true),
-                        (&self.reference_layer, ref_bytes, true),
-                        (&self.state, BRUSH_BYTES, false),
-                    ] {
-                        if !(shared && on_glass) {
-                            encoder.copy_buffer_to_buffer(&staging, off, target, 0, size);
+                    // A valid painting can exceed the size limit for a single buffer.
+                    let mut rest = &bytes[..];
+                    for (target, size, shared) in self.project_layers() {
+                        let (layer, after) = rest.split_at(size as usize);
+                        rest = after;
+                        if !(shared && self.coats.is_some()) {
+                            let staging =
+                                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                    label: Some("Project layer staging"),
+                                    contents: layer,
+                                    usage: wgpu::BufferUsages::COPY_SRC,
+                                });
+                            encoder.copy_buffer_to_buffer(&staging, 0, target, 0, size);
                         }
-                        off += size;
                     }
                     self.stamp_state_dims(device, encoder);
                     preview_needed = true;
@@ -3084,31 +3070,83 @@ impl PaintGpu {
     }
 
     /// Fails without changing anything if there is no memory for the copy.
-    pub fn readback_project(
+    fn readback_project(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<wgpu::Buffer, String> {
-        let buffer = readback_buffer(device, "Project readback", self.dims.project_bytes())?;
-        let mut off = 0u64;
-        for (source, size) in self.project_layers() {
-            encoder.copy_buffer_to_buffer(source, 0, &buffer, off, size);
-            off += size;
+    ) -> Result<Vec<wgpu::Buffer>, String> {
+        let layers = self.project_layers();
+        let together = self.dims.project_bytes() <= device.limits().max_buffer_size;
+        let mut buffers = Vec::new();
+        for group in layers.chunks(if together { layers.len() } else { 1 }) {
+            let size = group.iter().map(|(_, size, _)| size).sum();
+            let buffer = readback_buffer(device, "Project readback", size)?;
+            let mut off = 0;
+            for &(source, size, _) in group {
+                encoder.copy_buffer_to_buffer(source, 0, &buffer, off, size);
+                off += size;
+            }
+            buffers.push(buffer);
         }
-        Ok(buffer)
+        Ok(buffers)
     }
 
-    /// The parts of a project in the order they are saved.
-    fn project_layers(&self) -> [(&wgpu::Buffer, u64); 7] {
+    /// File order. Ink, sketch and reference are shared and must survive a glass rewind.
+    fn project_layers(&self) -> [(&wgpu::Buffer, u64, bool); 7] {
         [
-            (&self.canvas, self.dims.paint_bytes()),
-            (&self.dry_canvas, self.dims.dry_bytes()),
-            (&self.dry_substrate, self.dims.substrate_bytes()),
-            (&self.ink_canvas, self.dims.ink_bytes()),
-            (&self.sketch_canvas, self.dims.sketch_bytes()),
-            (&self.reference_layer, self.dims.ref_bytes()),
-            (&self.state, BRUSH_BYTES),
+            (&self.canvas, self.dims.paint_bytes(), false),
+            (&self.dry_canvas, self.dims.dry_bytes(), false),
+            (&self.dry_substrate, self.dims.substrate_bytes(), false),
+            (&self.ink_canvas, self.dims.ink_bytes(), true),
+            (&self.sketch_canvas, self.dims.sketch_bytes(), true),
+            (&self.reference_layer, self.dims.ref_bytes(), true),
+            (&self.state, BRUSH_BYTES, false),
         ]
+    }
+
+    /// Restores a checkpoint outside the desktop undo ring. Each piece ends at
+    /// a layer boundary or after CHECKPOINT_PIECE bytes, just as on readback.
+    pub fn restore_checkpoint(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        pieces: &[std::sync::Arc<[u8]>],
+    ) -> Result<(), String> {
+        debug_assert!(self.history.is_empty());
+        let mut pieces = pieces.iter();
+        let mut decoded = Vec::with_capacity(CHECKPOINT_PIECE);
+        let mut pending = 0;
+        let damaged = "A checkpoint has another size than the canvas.";
+        for (target, size, shared) in self.project_layers() {
+            for start in (0..size).step_by(CHECKPOINT_PIECE) {
+                let length = CHECKPOINT_PIECE.min((size - start) as usize);
+                let piece = pieces.next().ok_or(damaged)?;
+                if shared && self.coats.is_some() {
+                    continue;
+                }
+                decoded.clear();
+                crate::project::rle_decode_onto(piece, &mut decoded, length)?;
+                if decoded.len() != length {
+                    return Err(damaged.into());
+                }
+                queue.write_buffer(target, start, &decoded);
+                pending += length;
+                if pending >= PLATE_READBACK as usize {
+                    queue.submit([]);
+                    let _ = device.poll(wgpu::Maintain::Wait);
+                    pending = 0;
+                }
+            }
+        }
+        if pieces.next().is_some() {
+            return Err(damaged.into());
+        }
+        self.may_have_flakes = true;
+        self.ink = None;
+        // This redraw submits the last writes and refreshes the palette and brush previews.
+        let redraw = Dab::operation(self.dims.canvas_bounds(), 1);
+        self.paint_all(device, queue, &[Command::Dab(redraw)]);
+        Ok(())
     }
 
     /// Hands out the bytes of a project one after another, in pieces of at most
@@ -3120,7 +3158,7 @@ impl PaintGpu {
         mut take: impl FnMut(&[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         let passage = readback_buffer(device, "Project passage", PLATE_READBACK)?;
-        for (source, size) in self.project_layers() {
+        for (source, size, _) in self.project_layers() {
             for start in (0..size).step_by(PLATE_READBACK as usize) {
                 let length = PLATE_READBACK.min(size - start);
                 let mut encoder = device.create_command_encoder(&Default::default());
@@ -4084,11 +4122,13 @@ fn map_from_worker(device: &wgpu::Device, buffer: wgpu::BufferSlice<'_>) -> Resu
 
 /// Paint of plates passes through a buffer of at most this size on its way to a file.
 pub const PLATE_READBACK: u64 = 32 << 20;
+pub const CHECKPOINT_PIECE: usize = 4 << 20;
+const _: () = assert!(PLATE_READBACK.is_multiple_of(CHECKPOINT_PIECE as u64));
 
 /// The paint of a project on its way to a file: a copy of the painting itself, and the paint
 /// of the plates, which stays in graphics memory until it is written.
 pub struct ProjectPaint {
-    painting: wgpu::Buffer,
+    painting: Vec<wgpu::Buffer>,
     plates: Vec<wgpu::Buffer>,
     /// The paint of the plates goes through this one, piece by piece.
     passage: Option<wgpu::Buffer>,
@@ -4126,10 +4166,15 @@ impl ProjectPaint {
         meta: crate::project::ProjectMeta,
         path: &std::path::Path,
     ) -> Result<(), String> {
-        map_from_worker(&self.device, self.painting.slice(..))?;
-        let painting = self.painting.slice(..).get_mapped_range();
-        let mut file = crate::project::ProjectWriter::new(path, meta, &painting)?;
-        drop(painting);
+        let mut file = {
+            let mut mapped = Vec::new();
+            for buffer in &self.painting {
+                map_from_worker(&self.device, buffer.slice(..))?;
+                mapped.push(buffer.slice(..).get_mapped_range());
+            }
+            let layers: Vec<&[u8]> = mapped.iter().map(|part| &part[..]).collect();
+            crate::project::ProjectWriter::new(path, meta, &layers)?
+        };
         drop(self.painting);
         let mut bytes = Vec::new();
         if let Some(passage) = &self.passage {

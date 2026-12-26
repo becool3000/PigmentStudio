@@ -9024,22 +9024,68 @@ fn dx12_plates_are_saved_piece_by_piece() {
     assert!(film_hashes(&mut opened) == shown);
 }
 
-#[test]
-fn dx12_a_save_without_memory_keeps_the_painting() {
-    let mut rig = Rig::new();
-    let adapter = pollster::block_on(gpu::device(&instance(), None))
-        .unwrap()
-        .2;
-    // Room for every buffer of the painting, but not for the copy of all of them.
-    let mut limits = rig.device.limits();
-    limits.max_buffer_size = rig.paint.dims.paint_bytes();
+// Each layer fits the device, but a combined project buffer would exceed its limit.
+fn limited_rig() -> Rig {
+    let (initial, _, adapter) = pollster::block_on(gpu::device(&instance(), None)).unwrap();
+    let mut limits = initial.limits();
+    limits.max_buffer_size = gpu::CanvasDims::default().paint_bytes();
     limits.max_storage_buffer_binding_size = limits.max_buffer_size as u32;
     let device = wgpu::DeviceDescriptor {
         required_limits: limits,
         ..Default::default()
     };
-    (rig.device, rig.queue) = pollster::block_on(adapter.request_device(&device, None)).unwrap();
-    rig.paint = PaintGpu::new(&rig.device);
+    let (device, queue) = pollster::block_on(adapter.request_device(&device, None)).unwrap();
+    let paint = PaintGpu::new(&device);
+    Rig {
+        device,
+        queue,
+        paint,
+    }
+}
+
+#[test]
+fn dx12_checkpoint_and_project_larger_than_a_single_buffer() {
+    use serde_json::json;
+    let Rig {
+        device,
+        queue,
+        paint,
+    } = limited_rig();
+    let dims = gpu::CanvasDims::new(640, 640);
+    assert!(dims.project_bytes() > device.limits().max_buffer_size);
+    let recording = serde_json::from_value(
+        recording_of(dims, &many_events(dims, 68, false))["recording"].take(),
+    )
+    .unwrap();
+    let mut session =
+        serve::ServeSession::from_recording(device.clone(), queue.clone(), paint, recording, None)
+            .unwrap();
+    assert_eq!(session.checkpoint_events(), [0, 64]);
+    let before = session.painting();
+    ask(
+        &mut session,
+        json!({"op":"move_stroke","id":"s65","dx":10,"dy":7}),
+    );
+    assert!(before != session.painting());
+    ask(&mut session, json!({"op":"undo_strokes"}));
+    assert!(before == session.painting());
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("large.pigment");
+    recording::save_live_project(&device, &queue, &session.paint, &session.recording, &path)
+        .unwrap();
+    let (_, saved) = project::read_project(&path).unwrap();
+    session.paint.paint_all(
+        &device,
+        &queue,
+        &[Command::Initialize, Command::LoadProject(saved)],
+    );
+    assert!(before == session.painting());
+}
+
+#[test]
+fn dx12_a_save_without_memory_keeps_the_painting() {
+    let mut rig = limited_rig();
     let mut start = vec![Command::Initialize];
     recording::equip_cabinet(&mut start);
     rig.canvas(&start);
@@ -9054,7 +9100,11 @@ fn dx12_a_save_without_memory_keeps_the_painting() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("earlier.pigment");
     std::fs::write(&path, "an earlier save").unwrap();
+    // Ask for one more row than the device can allocate in the first readback.
+    // Allocation must fail before any commands are recorded against the live paint.
+    glass.rig.paint.dims.height += 1;
     let error = save_through(&glass, &path, u64::MAX).unwrap_err();
+    glass.rig.paint.dims.height -= 1;
     assert!(error.contains("not enough memory"), "{error}");
     // The earlier file is whole, nothing else is left, and painting goes on.
     assert_eq!(std::fs::read(&path).unwrap(), b"an earlier save");

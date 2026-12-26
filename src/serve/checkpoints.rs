@@ -2,7 +2,7 @@
 //! after the last copy before it are painted again.
 
 use super::{gpu, Command, ServeSession};
-use crate::project;
+use crate::{gpu::CHECKPOINT_PIECE, project};
 use std::{collections::HashSet, sync::Arc};
 
 pub(super) const STRIDE: usize = 64;
@@ -10,8 +10,6 @@ const MOST: usize = 8;
 /// The most memory for the checkpoints of a session, with those of the drawings that are set
 /// aside. A new one can take as much again until the older ones have made room.
 pub(super) const MOST_BYTES: usize = 1 << 30;
-/// Checkpoints share each piece of this size that is the same in the one before.
-const PIECE: usize = 4 << 20;
 
 pub(super) struct Checkpoint {
     pub event_index: usize,
@@ -93,7 +91,7 @@ impl ServeSession {
                 let start = pieces.len();
                 std::thread::scope(|scope| {
                     let workers: Vec<_> = (start..)
-                        .zip(passage.chunks(PIECE))
+                        .zip(passage.chunks(CHECKPOINT_PIECE))
                         .map(|(index, piece)| {
                             scope.spawn(move || {
                                 let piece = project::rle_encode_u32(piece);
@@ -143,22 +141,13 @@ impl ServeSession {
         };
         self.checkpoints.truncate(position + 1);
         let checkpoint = &self.checkpoints[position];
-        let size = self.paint.dims.project_bytes() as usize;
-        let mut painting = Vec::with_capacity(size);
-        for piece in &checkpoint.pieces {
-            project::rle_decode_onto(piece, &mut painting, size)?;
-        }
-        if painting.len() != size {
-            return Err("A checkpoint has another size than the canvas.".into());
-        }
-        self.tile_state = checkpoint.tile_state;
         self.paint.tile = checkpoint.tile_state;
+        self.paint
+            .restore_checkpoint(&self.device, &self.queue, &checkpoint.pieces)?;
+        self.tile_state = checkpoint.tile_state;
         self.applied_len = checkpoint.event_index;
         let coats = checkpoint.coats.clone();
-        self.submit_commands(&[
-            Command::LoadProject(Arc::new(painting)),
-            Command::SetCoats(coats),
-        ]);
+        self.submit(&[Command::SetCoats(coats)]);
         Ok(true)
     }
 }

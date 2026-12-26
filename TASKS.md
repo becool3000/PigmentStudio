@@ -521,6 +521,7 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 ## Loading long recordings
 
+- [x] Restore checkpoints in 4 MiB pieces. Save and open projects larger than one GPU buffer by layer. Checked both on a DX12 device limited to the size of the paint atlas.
 - [x] Keep the painting and its plates if loading another recording fails, including on a late import.
 - [x] Drop obsolete checkpoints when an edit on glass rewinds to the original palette.
 

@@ -519,7 +519,7 @@ impl ServeSession {
         Self::from_recording(device, queue, paint, Recording::default(), None)
     }
 
-    fn from_recording(
+    pub(crate) fn from_recording(
         device: wgpu::Device,
         queue: wgpu::Queue,
         paint: PaintGpu,

@@ -276,7 +276,7 @@ pub(crate) fn rle_decode_u32(encoded: &[u8], expected_bytes: usize) -> Result<Ve
 
 #[cfg(test)]
 pub fn write_project(path: &Path, meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<(), String> {
-    ProjectWriter::new(path, meta, gpu_bytes)?.finish()
+    ProjectWriter::new(path, meta, &[gpu_bytes])?.finish()
 }
 
 /// Writes a project part by part, so a film with many drawings never has to fit in memory.
@@ -288,12 +288,15 @@ pub struct ProjectWriter {
 
 impl ProjectWriter {
     /// Starts the file with the painting itself.
-    pub fn new(path: &Path, mut meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<Self, String> {
+    pub fn new(path: &Path, mut meta: ProjectMeta, layers: &[&[u8]]) -> Result<Self, String> {
         let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
-        if gpu_bytes.len() as u64 != expected {
+        let state = layers.last().copied().unwrap_or_default();
+        if state.len() < BRUSH_BYTES as usize
+            || layers.iter().map(|layer| layer.len() as u64).sum::<u64>() != expected
+        {
             return Err("Unexpected GPU buffer size for project save.".into());
         }
-        meta.loads = reservoir_loads(gpu_bytes);
+        meta.loads = reservoir_loads(state);
         let meta_json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let meta_len =
             u32::try_from(meta_json.len()).map_err(|_| "Metadata too large.".to_string())?;
@@ -318,16 +321,18 @@ impl ProjectWriter {
             .and_then(|()| file.write_all(&meta_json))
             .map_err(|e| e.to_string())?;
         if meta.plates.is_some() {
-            writer.part(gpu_bytes)?;
+            write_section(file, layers).map_err(|e| e.to_string())?;
         } else {
-            rle_write_u32(gpu_bytes, file).map_err(|e| e.to_string())?;
+            for layer in layers {
+                rle_write_u32(layer, file).map_err(|e| e.to_string())?;
+            }
         }
         Ok(writer)
     }
 
     /// Adds the next of the parts that [`crate::plates::Plates::save`] returned.
     pub fn part(&mut self, bytes: &[u8]) -> Result<(), String> {
-        write_section(&mut self.file, bytes).map_err(|e| e.to_string())
+        write_section(&mut self.file, &[bytes]).map_err(|e| e.to_string())
     }
 
     pub fn finish(self) -> Result<(), String> {
@@ -338,10 +343,12 @@ impl ProjectWriter {
 }
 
 /// Compresses `bytes` straight into the file and then fills in the length before them.
-fn write_section(file: &mut (impl Write + Seek), bytes: &[u8]) -> io::Result<()> {
+fn write_section(file: &mut (impl Write + Seek), layers: &[&[u8]]) -> io::Result<()> {
     let start = file.stream_position()?;
     file.write_all(&[0; 8])?;
-    rle_write_u32(bytes, file)?;
+    for layer in layers {
+        rle_write_u32(layer, file)?;
+    }
     let end = file.stream_position()?;
     file.seek(SeekFrom::Start(start))?;
     file.write_all(&(end - start - 8).to_le_bytes())?;
