@@ -9149,3 +9149,177 @@ fn dx12_a_long_film_is_saved_in_bounded_memory() {
     );
     assert!(film_hashes(&mut opened) == shown);
 }
+
+/// Sends a request that has to work.
+fn ask(session: &mut serve::ServeSession, request: serde_json::Value) -> serde_json::Value {
+    let reply = session.handle_request(serde_json::from_value(request).unwrap());
+    assert!(reply.ok, "{:?}", reply.error);
+    reply.data.unwrap()
+}
+
+/// Wet strokes in many colors, layers that dry, and ink that runs if there is any.
+fn many_events(dims: gpu::CanvasDims, count: usize, with_ink: bool) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    let (width, height) = (f64::from(dims.width), f64::from(dims.height));
+    let mut seed = 7_u64;
+    let mut random = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 40) as f64 / f64::from(1 << 24)
+    };
+    let mut events = Vec::with_capacity(count);
+    for index in 0..count {
+        events.push(if index % 240 == 239 {
+            json!({"type": "dry_canvas"})
+        } else if index % 2 == 0 {
+            let recipe: Vec<_> = (0..8).map(|_| random()).collect();
+            json!({"type": "set_mix", "brush": "round", "recipe": recipe})
+        } else {
+            let (x, y, angle) = (
+                random() * width,
+                random() * height,
+                random() * std::f64::consts::TAU,
+            );
+            let step = width / 68.;
+            let ink = with_ink && index % 97 == 1;
+            let samples: Vec<_> = (0..9)
+                .map(|n| f64::from(n) * step)
+                .map(|along| {
+                    let (x, y) = (x + angle.cos() * along, y + angle.sin() * along);
+                    json!({"x": x, "y": y, "pressure": 0.8})
+                })
+                .collect();
+            json!({"type": "stroke", "id": format!("s{index}"), "surface": "canvas",
+                "brush": "round", "diameter": width / 60. + random() * width / 25.,
+                "ink": ink, "round_pressure": !ink, "samples": samples})
+        });
+    }
+    events
+}
+
+fn recording_of(dims: gpu::CanvasDims, events: &[serde_json::Value]) -> serde_json::Value {
+    serde_json::json!({"op": "load_recording", "recording": {
+        "format": "pigment-studio-recording-v3", "canvas_width": dims.width,
+        "canvas_height": dims.height, "events": events}})
+}
+
+fn paint_in_batches(
+    session: &mut serve::ServeSession,
+    dims: gpu::CanvasDims,
+    events: &[serde_json::Value],
+    size: usize,
+) {
+    ask(session, recording_of(dims, &[]));
+    for batch in events.chunks(size) {
+        ask(session, serde_json::json!({"op": "apply", "events": batch}));
+    }
+}
+
+fn paint_on_plates(session: &mut serve::ServeSession, events: &[serde_json::Value]) {
+    use serde_json::json;
+    for name in ["near", "nearer", "nearest"] {
+        ask(session, json!({"op": "add_plate", "name": name}));
+        ask(session, json!({"op": "apply", "events": events}));
+    }
+}
+
+#[test]
+fn dx12_a_loaded_recording_matches_batches_and_later_changes_stay_exact() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(320, 192);
+    let events = many_events(dims, 700, true);
+    let mut session = serve::ServeSession::new().unwrap();
+    // Ink runs until it is dry after each request, so these are as long as the steps of loading.
+    paint_in_batches(&mut session, dims, &events, 64);
+    let batches = session.painting();
+
+    ask(&mut session, recording_of(dims, &events));
+    assert!(session.painting() == batches);
+    // The blank canvas, and only the seven that no later one replaces.
+    let kept = [0, 256, 320, 384, 448, 512, 576, 640];
+    assert_eq!(session.checkpoint_events(), kept);
+
+    // Changes before and after the oldest one are the same as painting it that way at once.
+    let mut other = serve::ServeSession::new().unwrap();
+    for (stroke, from) in [(601, 576), (301, 256), (11, 0)] {
+        let id = format!("s{stroke}");
+        ask(
+            &mut session,
+            json!({"op": "move_stroke", "id": id, "dx": 9, "dy": 5}),
+        );
+        assert!(session.checkpoint_events().contains(&from));
+        let mut moved = events.clone();
+        for sample in moved[stroke]["samples"].as_array_mut().unwrap() {
+            for (axis, by) in [("x", 9.), ("y", 5.)] {
+                let to = sample[axis].as_f64().unwrap() as f32 + by;
+                sample[axis] = to.into();
+            }
+        }
+        paint_in_batches(&mut other, dims, &moved, 64);
+        assert!(session.painting() == other.painting(), "stroke {stroke}");
+        assert!(session.painting() != batches);
+        ask(&mut session, json!({"op": "undo_strokes"}));
+        assert!(session.painting() == batches, "stroke {stroke}");
+    }
+
+    // Another recording replaces the plates and their checkpoints. Plates can't be over ink.
+    ask(&mut session, recording_of(dims, &[]));
+    paint_on_plates(&mut session, &many_events(dims, 200, false));
+    ask(&mut session, recording_of(dims, &events));
+    assert!(session.painting() == batches);
+    assert_eq!(session.checkpoint_events(), kept);
+}
+
+#[test]
+#[cfg(windows)]
+#[ignore = "needs 4 GB of memory and nothing else painting"]
+fn dx12_a_long_recording_is_loaded_in_bounded_memory() {
+    use sha2::Digest;
+    /// What loading may add to a session with a painting of this size, in MB.
+    const BOUND: u64 = 2048;
+    let dims = gpu::CanvasDims::new(2048, 872);
+    let events = many_events(dims, 1959, false);
+    let mut session = serve::ServeSession::new().unwrap();
+    let mut measured = |what: &str, work: &mut dyn FnMut(&mut serve::ServeSession)| {
+        let started = Instant::now();
+        let ((), added) = most_added(|| work(&mut session));
+        let time = started.elapsed();
+        let kept = session.checkpoint_bytes() >> 20;
+        eprintln!(
+            "{what}: {time:.1?}, at most {added} MB more, {} MB in use, {kept} MB of checkpoints",
+            committed() >> 20
+        );
+        assert!(
+            added < BOUND,
+            "{what} took {added} MB, more than {BOUND} MB"
+        );
+    };
+    let mut paintings = Vec::new();
+    measured("48 events at a time", &mut |session| {
+        paint_in_batches(session, dims, &events, 48)
+    });
+    let mut same = |session: &mut serve::ServeSession| {
+        let painting: [u8; 32] = sha2::Sha256::digest(session.painting()).into();
+        paintings.push(painting);
+        assert_eq!(paintings.first(), paintings.last());
+    };
+    measured("comparing", &mut same);
+    measured("loaded", &mut |session| {
+        ask(session, recording_of(dims, &events));
+    });
+    measured("comparing", &mut same);
+    measured("plates", &mut |session| {
+        paint_on_plates(session, &events[..48])
+    });
+    measured("loaded with plates", &mut |session| {
+        ask(session, recording_of(dims, &events));
+    });
+    measured("comparing", &mut same);
+    measured("late change", &mut |session| {
+        let id = "s1901";
+        ask(
+            session,
+            serde_json::json!({"op": "move_stroke", "id": id, "dx": 9, "dy": 5}),
+        );
+    });
+    assert!(session.checkpoint_events().len() > 6);
+}

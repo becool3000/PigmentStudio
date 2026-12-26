@@ -198,6 +198,34 @@ fn rle_write_u32(bytes: &[u8], out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
+/// Adds what [`rle_encode_u32`] compressed to `out`, which can grow to `most` bytes.
+pub(crate) fn rle_decode_onto(
+    encoded: &[u8],
+    out: &mut Vec<u8>,
+    most: usize,
+) -> Result<(), String> {
+    let mut rest = encoded;
+    let damaged = || "A checkpoint is damaged.".to_owned();
+    while let Some((header, after)) = rest.split_first_chunk::<4>() {
+        let count = i32::from_le_bytes(*header);
+        let size = count.unsigned_abs() as usize * 4;
+        let length = if count > 0 { 4 } else { size };
+        let (words, after) = after.split_at_checked(length).ok_or_else(damaged)?;
+        if out.len() + size > most {
+            return Err(damaged());
+        }
+        if count > 0 {
+            for _ in 0..count {
+                out.extend_from_slice(words);
+            }
+        } else {
+            out.extend_from_slice(words);
+        }
+        rest = after;
+    }
+    Ok(())
+}
+
 pub(crate) fn rle_decode_u32(encoded: &[u8], expected_bytes: usize) -> Result<Vec<u8>, String> {
     if !expected_bytes.is_multiple_of(4) {
         return Err("Invalid expected project size.".into());

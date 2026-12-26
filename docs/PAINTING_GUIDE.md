@@ -27,7 +27,7 @@ Size the canvas first, because resizing replays the painting. 768 to 1536 px per
 {"op":"undo_batch","id":"sky-1","expected_revision":2}
 ```
 
-`apply_batch` takes up to 64 events and 2,048 samples, and every sample must be on the canvas. Only the latest retained batches can be undone. `apply` has no undo, but lets strokes run off the edge and is required for `charcoal`, `ink` and `splatter`. Keep it to 64 events per request too: longer requests copy the whole canvas as they go, which is about ten times slower and can run out of memory. Give strokes a `group` so you can find them later. Generate events with a short script instead of typing coordinates.
+`apply_batch` takes up to 64 events and 2,048 samples, and every sample must be on the canvas. Only the latest retained batches can be undone. `apply` has no undo, but lets strokes run off the edge and is required for `charcoal`, `ink` and `splatter`. A request can hold more than 64 events, but short ones let you look at the painting in between. Give strokes a `group` so you can find them later. Generate events with a short script instead of typing coordinates.
 
 ## Paint
 

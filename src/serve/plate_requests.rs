@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 pub struct Progress {
     tile_state: bool,
     applied_len: usize,
-    checkpoints: Vec<Checkpoint>,
+    pub(super) checkpoints: Vec<Checkpoint>,
     batch_undo: VecDeque<BatchUndo>,
     stroke_undo: VecDeque<StrokeUndo>,
 }

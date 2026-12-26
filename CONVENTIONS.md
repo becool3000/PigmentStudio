@@ -35,6 +35,7 @@ The repository is a Cargo workspace with four crates:
 | `src/frames_panel/between.rs` | The settings of in-betweens, and painting them step by step. |
 | `src/frames_panel/camera.rs` | The camera button, dragging, zooming, its settings and undo. |
 | `src/plates_panel.rs` | The plates list, the slide tool and plate requests in the window. |
+| `src/serve/checkpoints.rs` | Copies of the painting between events, so changing an earlier stroke repaints only what follows. |
 | `src/serve/stroke_changes.rs` | Lets agents read, move, bend, redraw and delete finished strokes by id or group, with undo. |
 | `src/project.rs` | Lossless `PIGMENT1` binary `.pigment` save/load with `u32` PackBits RLE compression. |
 | `src/notes.rs` | Pinned canvas diagnostic notes (`notes.json`) and GPU pixel/layer inspection. |

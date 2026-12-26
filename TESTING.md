@@ -141,6 +141,12 @@ Run `cargo test --locked dx12_plates_are_saved` and `cargo test --locked dx12_a_
 
 `cargo test --release --locked dx12_a_long_film -- --ignored --nocapture` paints 81 drawings at 2048 × 872, saves and opens them and compares every frame. It needs about 5 GB of graphics memory, so close Studio first. It prints how much memory saving and opening took, and fails if saving took more than the painting, one full drawing and 200 MB.
 
+## Loading long recordings
+
+Run `cargo test --locked dx12_a_loaded_recording` to check that `load_recording` paints the same as `apply`, before and after changes to earlier strokes and with glass plates in the session.
+
+`cargo test --release --locked dx12_a_long_recording -- --ignored --nocapture` loads 1,959 events at 2048 × 872 twice, the second time with three glass plates in use. Close Studio first. It prints the time and memory of each step, and fails if one adds more than 2 GB. Loading should take about two seconds longer than batches, for its checkpoints.
+
 ## Recording label and 4K demo
 
 The 4K Mixing Matrix is bundled as `demos/uhd-mixing-matrix.json` and replayed at 3840 × 2160 by **File → Open Demo**. To generate a shareable native copy, run `pigment-studio-ink.exe --render demos/uhd-mixing-matrix.json --out target/uhd_mixing_matrix_4k.pigment`. **File → Recording → Apply Recording to Current Painting…** appends a recording instead of opening a new painting.

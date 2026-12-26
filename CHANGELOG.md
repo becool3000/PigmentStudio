@@ -6,6 +6,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 - Fixed Studio closing, and losing all unsaved paint, when a painting with many drawings on glass plates was saved. Drawings are now saved one after another in a small, fixed amount of memory, and opening such a painting needs less memory too. The file format is the same.
 - When there is not enough memory to save a painting, Studio now says so and keeps it open. The earlier file stays as it was. Agents get an error reply.
+- Agents: loading or rendering a long recording no longer takes many gigabytes of memory, and a second recording can be loaded in the same session. The picture is the same.
 
 ## [0.7.0] - 2026-12-25
 

@@ -206,3 +206,9 @@ Each plate has its own palette, brushes, recording and undo steps, and starts wi
 Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.
 
 A project with plates is saved drawing by drawing through one 32 MB buffer. Copying all drawings at once took as much memory again as the film itself, and running out of it ended the program. Paint that is set aside never changes, so a worker reads it from graphics memory while painting goes on, and only the painting on the easel is copied first. The graphics memory for saving is taken before writing starts, so a lack of it is an error and not a crash.
+
+## Long recordings are painted in small steps
+
+The driver takes about a megabyte of memory for each paint command it records, and wgpu keeps that memory for later recordings instead of giving it back. Loading sent up to 1,024 commands at a time and did not wait, so several recordings of a gigabyte each were alive at once. Agents and `--render` now send 64 commands at a time, with at most two steps on their way. That keeps the graphics card just as busy.
+
+Checkpoints speed up later changes and are never needed for a correct painting. They are therefore limited by memory, 1 GB for a session with all its drawings, and left out when there is none to spare. Paint that didn't change since the checkpoint before is stored once. Loading skips the checkpoints that later ones would replace. The oldest go first, because most changes are to recent strokes.

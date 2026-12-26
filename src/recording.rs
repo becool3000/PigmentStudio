@@ -1,6 +1,5 @@
 use crate::gpu::{
     self, Brush, BrushLane, BrushService, Command, ExportKind, Lighting, PaintGpu, Surface,
-    MAX_COMMANDS,
 };
 use crate::paint_material::PaintMaterial;
 use crate::stroke::{Sample, Source, Stroke};
@@ -967,16 +966,8 @@ pub(crate) fn replay_on_gpu(
     )?);
     paint.tile = tile_state;
 
-    for chunk in commands.chunks(MAX_COMMANDS) {
-        let mut encoder = device.create_command_encoder(&Default::default());
-        paint.encode(device, queue, &mut encoder, chunk);
-        queue.submit([encoder.finish()]);
-    }
-    while paint.ink_is_wet() {
-        let mut encoder = device.create_command_encoder(&Default::default());
-        paint.encode(device, queue, &mut encoder, &[Command::AdvanceInk]);
-        queue.submit([encoder.finish()]);
-    }
+    paint.paint_all(device, queue, &commands);
+    paint.settle_ink(device, queue);
     Ok(())
 }
 

@@ -417,6 +417,34 @@ impl<E: PerPlate> Plates<E> {
             .filter_map(|drawing| drawing.parked.as_ref())
     }
 
+    /// What the session keeps for each drawing that is not on the easel, those that can be
+    /// restored included.
+    pub fn extras(&self) -> impl Iterator<Item = &E> {
+        let removed = match &self.removed {
+            Some(Removed::Plate(_, plate)) => &plate.drawings[..],
+            Some(Removed::Drawing(_, _, drawing)) => std::slice::from_ref(drawing),
+            None => &[],
+        };
+        let removed = removed.iter().filter_map(|drawing| drawing.parked.as_ref());
+        self.parked().chain(removed).map(|parked| &parked.extra)
+    }
+
+    /// The same, with the drawings that were set aside longest ago first.
+    pub fn extras_mut(&mut self) -> impl Iterator<Item = &mut E> {
+        let removed = match &mut self.removed {
+            Some(Removed::Plate(_, plate)) => &mut plate.drawings[..],
+            Some(Removed::Drawing(_, _, drawing)) => std::slice::from_mut(drawing),
+            None => &mut [],
+        };
+        let drawings = self.list.iter_mut().flat_map(|plate| &mut plate.drawings);
+        let mut parked: Vec<_> = drawings
+            .chain(removed)
+            .filter_map(|drawing| drawing.parked.as_mut())
+            .collect();
+        parked.sort_by_key(|parked| parked.turn);
+        parked.into_iter().map(|parked| &mut parked.extra)
+    }
+
     /// The recordings of the drawings that are not on the easel.
     pub fn parked_recordings(&self) -> impl Iterator<Item = &Recording> {
         self.parked().map(|parked| &parked.recording)

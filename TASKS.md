@@ -519,6 +519,12 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - [x] Open such projects without keeping a second copy of all drawings.
 - Validation: 81 drawings at 2048 × 872 were saved and opened with every frame the same. Saving added 388 MB with 20, 40 and 81 drawings, where 0.7.0 added 1950 MB with 20. Files from both versions are the same byte for byte. Opening 40 drawings added 4.1 GB instead of 6.9 GB. All 174 tests of the main program passed on the RX 5700 XT, without the three that need special input. The window's own save and its error message were not tried by hand.
 
+## Loading long recordings
+
+- [x] Keep `load_recording` and `--render` within a fixed amount of extra memory, and limit checkpoints by bytes as well as by number.
+- [x] Load a second recording in a session with glass plates.
+- Validation: on the RX 5700 XT, 1,959 events at 2048 × 872 loaded in 2.9 s, against 1.4 s for batches of 48, with the same painting. Loading added 920 MB, and a second time over three glass plates 8 MB. The most in use was 2.8 GB. Before, 512 events already passed 4.5 GB, where the test stopped. At 1024 × 436, changing the second of about 350 strokes took 0.8 s instead of 1.8 s, with the same picture. All 178 tests of the main program passed, without the four that need special input or memory. The original hang at 13.3 GB was not reproduced, because this computer had too little free memory for it. What filled the memory is gone.
+
 ## Animation on glass plates
 
 The user chose separate glass plates as the base for animation. Each step brings its agent operations and guide section with it. Animation comes before a release.

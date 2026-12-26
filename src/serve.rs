@@ -9,20 +9,19 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 mod agent_events;
+mod checkpoints;
 mod plate_requests;
 mod portrait;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 
 use crate::plates::{DrawingChange, PlateChange, PlateRequest, Plates};
+use checkpoints::{Checkpoint, STRIDE};
 use stroke_changes::{StrokeChange, StrokeUndo, Target};
 use stroke_report::StrokeMark;
 
-const CHECKPOINT_STRIDE: usize = 64;
-const MAX_CHECKPOINTS: usize = 8;
 const MAX_BATCH_EVENTS: usize = 64;
 const MAX_BATCH_SAMPLES: usize = 2048;
 const MAX_BATCH_RECEIPTS: usize = 4096;
@@ -42,13 +41,6 @@ pub struct CaptureRegion {
     y: u32,
     width: u32,
     height: u32,
-}
-
-struct Checkpoint {
-    event_index: usize,
-    tile_state: bool,
-    compressed: Vec<u8>,
-    coats: Option<gpu::Coats>,
 }
 
 struct BatchReceipt {
@@ -568,7 +560,7 @@ impl ServeSession {
         self.submit_commands(&commands);
         self.applied_len = 0;
         self.checkpoints.clear();
-        self.save_checkpoint(0)?;
+        self.save_checkpoint();
         Ok(())
     }
 
@@ -578,66 +570,16 @@ impl ServeSession {
     }
 
     fn submit(&mut self, commands: &[Command]) {
-        for chunk in commands.chunks(MAX_COMMANDS) {
-            let mut encoder = self.device.create_command_encoder(&Default::default());
-            self.paint
-                .encode(&self.device, &self.queue, &mut encoder, chunk);
-            self.queue.submit([encoder.finish()]);
-        }
+        self.paint.paint_all(&self.device, &self.queue, commands);
     }
 
     fn settle_ink(&mut self) {
-        while self.paint.ink_is_wet() {
-            let mut encoder = self.device.create_command_encoder(&Default::default());
-            self.paint.encode(
-                &self.device,
-                &self.queue,
-                &mut encoder,
-                &[Command::AdvanceInk],
-            );
-            self.queue.submit([encoder.finish()]);
-        }
-    }
-
-    fn save_checkpoint(&mut self, event_index: usize) -> Result<(), String> {
-        let bytes = self
-            .paint
-            .readback_project_bytes(&self.device, &self.queue)?;
-        let compressed = crate::project::rle_encode_u32(&bytes);
-        if self.checkpoints.len() >= MAX_CHECKPOINTS && self.checkpoints.len() > 2 {
-            // Keep index 0 (initial state) and drop the oldest middle checkpoint.
-            self.checkpoints.remove(1);
-        }
-        self.checkpoints.push(Checkpoint {
-            event_index,
-            tile_state: self.tile_state,
-            compressed,
-            coats: self.paint.coats().cloned(),
-        });
-        Ok(())
+        self.paint.settle_ink(&self.device, &self.queue);
     }
 
     fn replay_from(&mut self, dirty_from: usize) -> Result<(), String> {
-        let ckpt_pos = self
-            .checkpoints
-            .iter()
-            .rposition(|c| c.event_index <= dirty_from);
-        if let Some(pos) = ckpt_pos {
-            let ckpt_idx = self.checkpoints[pos].event_index;
-            let tile = self.checkpoints[pos].tile_state;
-            let raw = crate::project::rle_decode_u32(
-                &self.checkpoints[pos].compressed,
-                self.paint.dims.project_bytes() as usize,
-            )?;
-            self.checkpoints.truncate(pos + 1);
-            let coats = self.checkpoints[pos].coats.clone();
-            self.submit_commands(&[
-                Command::LoadProject(Arc::new(raw)),
-                Command::SetCoats(coats),
-            ]);
-            self.tile_state = tile;
-            self.paint.tile = tile;
-            self.applied_len = ckpt_idx;
+        if self.return_to_checkpoint(dirty_from)? {
+            // Paints on from there.
         } else if let Some(rewind) = self.plates.rewind(self.paint.dims) {
             self.submit(&rewind);
             self.tile_state = self.recording.tile.unwrap_or(false);
@@ -658,7 +600,7 @@ impl ServeSession {
         let mut report = Vec::new();
         let total = self.recording.events.len();
         while self.applied_len < total {
-            let end = (self.applied_len + CHECKPOINT_STRIDE).min(total);
+            let end = (self.applied_len + STRIDE).min(total);
             let mut cmds = Vec::new();
             let mut marks = Vec::new();
             for index in self.applied_len..end {
@@ -684,9 +626,7 @@ impl ServeSession {
             self.submit_reported(&cmds, &mut marks);
             report.append(&mut marks);
             self.applied_len = end;
-            if self.applied_len < total {
-                self.save_checkpoint(self.applied_len)?;
-            }
+            self.pass_checkpoint();
         }
         Ok(report)
     }
@@ -1002,6 +942,7 @@ impl ServeSession {
                 "version": env!("CARGO_PKG_VERSION"),
                 "events": self.recording.events.len(),
                 "checkpoints": self.checkpoints.len(),
+                "checkpoint_bytes": self.checkpoint_bytes(),
                 "revision": self.revision,
                 "undo_depth": self.batch_undo.len(),
                 "stroke_undo_depth": self.stroke_undo.len(),

@@ -13,6 +13,8 @@ pub const PALETTE_WIDTH: u32 = 512;
 pub const PALETTE_HEIGHT: u32 = 256;
 pub const HISTORY: usize = 8;
 pub const MAX_COMMANDS: usize = 1024;
+/// [`PaintGpu::paint_all`] sends this many commands to the graphics card at once.
+const STEP_COMMANDS: usize = 64;
 pub const BRUSH_COUNT: usize = 6;
 pub const BRUSH_LANES: usize = 14;
 pub const PIGMENT_BYTES: usize = 64;
@@ -2727,6 +2729,31 @@ impl PaintGpu {
         }
     }
 
+    /// Paints any number of commands and waits for them.
+    ///
+    /// The driver takes about a megabyte to record a command. wgpu keeps that memory for the
+    /// next recording and never gives it back, so what counts is how much is recorded or
+    /// waiting at any one time. Two small steps keep the graphics card busy.
+    pub fn paint_all(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, commands: &[Command]) {
+        let mut before = None;
+        for step in commands.chunks(STEP_COMMANDS) {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            self.encode(device, queue, &mut encoder, step);
+            let submitted = queue.submit([encoder.finish()]);
+            if let Some(before) = before.replace(submitted) {
+                let _ = device.poll(wgpu::Maintain::WaitForSubmissionIndex(before));
+            }
+        }
+        let _ = device.poll(wgpu::Maintain::Wait);
+    }
+
+    /// Lets wet ink run until it is dry.
+    pub fn settle_ink(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        while self.ink_is_wet() {
+            self.paint_all(device, queue, &vec![Command::AdvanceInk; STEP_COMMANDS]);
+        }
+    }
+
     fn upload(&self, upload: &mut Vec<u8>, dab: &Dab) -> u32 {
         let offset = upload.len();
         upload.extend_from_slice(bytemuck::bytes_of(dab));
@@ -3060,39 +3087,59 @@ impl PaintGpu {
     ) -> Result<wgpu::Buffer, String> {
         let buffer = readback_buffer(device, "Project readback", self.dims.project_bytes())?;
         let mut off = 0u64;
-        let mut copy = |src: &wgpu::Buffer, size: u64| {
-            encoder.copy_buffer_to_buffer(src, 0, &buffer, off, size);
+        for (source, size) in self.project_layers() {
+            encoder.copy_buffer_to_buffer(source, 0, &buffer, off, size);
             off += size;
-        };
-        copy(&self.canvas, self.dims.paint_bytes());
-        copy(&self.dry_canvas, self.dims.dry_bytes());
-        copy(&self.dry_substrate, self.dims.substrate_bytes());
-        copy(&self.ink_canvas, self.dims.ink_bytes());
-        copy(&self.sketch_canvas, self.dims.sketch_bytes());
-        copy(&self.reference_layer, self.dims.ref_bytes());
-        copy(&self.state, BRUSH_BYTES);
+        }
         Ok(buffer)
     }
 
+    /// The parts of a project in the order they are saved.
+    fn project_layers(&self) -> [(&wgpu::Buffer, u64); 7] {
+        [
+            (&self.canvas, self.dims.paint_bytes()),
+            (&self.dry_canvas, self.dims.dry_bytes()),
+            (&self.dry_substrate, self.dims.substrate_bytes()),
+            (&self.ink_canvas, self.dims.ink_bytes()),
+            (&self.sketch_canvas, self.dims.sketch_bytes()),
+            (&self.reference_layer, self.dims.ref_bytes()),
+            (&self.state, BRUSH_BYTES),
+        ]
+    }
+
+    /// Hands out the bytes of a project one after another, in pieces of at most
+    /// [`PLATE_READBACK`], so the whole of it never has to fit in memory.
+    pub fn read_project_in_pieces(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mut take: impl FnMut(&[u8]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let passage = readback_buffer(device, "Project passage", PLATE_READBACK)?;
+        for (source, size) in self.project_layers() {
+            for start in (0..size).step_by(PLATE_READBACK as usize) {
+                let length = PLATE_READBACK.min(size - start);
+                let mut encoder = device.create_command_encoder(&Default::default());
+                encoder.copy_buffer_to_buffer(source, start, &passage, 0, length);
+                queue.submit([encoder.finish()]);
+                Self::map_readback(device, &passage, |bytes| take(&bytes[..length as usize]))??;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
     pub fn readback_project_bytes(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<Vec<u8>, String> {
-        let mut encoder = device.create_command_encoder(&Default::default());
-        let buffer = self.readback_project(device, &mut encoder)?;
-        queue.submit([encoder.finish()]);
-        let (tx, rx) = mpsc::channel();
-        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        let _ = device.poll(wgpu::Maintain::Wait);
-        rx.recv()
-            .map_err(|e| e.to_string())?
-            .map_err(|e| format!("Could not read project checkpoint: {e}"))?;
-        let out = buffer.slice(..).get_mapped_range().to_vec();
-        buffer.unmap();
-        Ok(out)
+        let mut bytes = Vec::with_capacity(self.dims.project_bytes() as usize);
+        self.read_project_in_pieces(device, queue, |piece| {
+            bytes.extend_from_slice(piece);
+            Ok(())
+        })?;
+        Ok(bytes)
     }
 
     /// Renders one export pass at 16 bits per channel and returns RGBA `u16` samples.

@@ -149,7 +149,7 @@ impl ServeSession {
             self.reset_gpu_to_start()?;
             // Restore only the committed prefix, without retaining intermediate full-canvas snapshots.
             while self.applied_len < self.recording.events.len() {
-                let end = (self.applied_len + CHECKPOINT_STRIDE).min(self.recording.events.len());
+                let end = (self.applied_len + STRIDE).min(self.recording.events.len());
                 let chunk = &self.recording.events[self.applied_len..end];
                 let cmds = compile_events_dims(chunk, &mut self.tile_state, None, self.paint.dims)?;
                 self.paint.tile = self.tile_state;
