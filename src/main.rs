@@ -99,8 +99,7 @@ enum PendingReadback {
     Project(
         PathBuf,
         project::ProjectMeta,
-        wgpu::Buffer,
-        Vec<wgpu::Buffer>,
+        Result<gpu::ProjectPaint, String>,
     ),
 }
 
@@ -2783,7 +2782,7 @@ impl Studio {
         self.mark_document_clean();
         self.commands.push(Command::LoadProject(bytes));
         if let Some(plates) = meta.plates.take() {
-            let coats = self.plates.open(&self.device, plates);
+            let coats = self.plates.open(&self.device, &self.queue, plates);
             self.commands.push(Command::SetCoats(coats));
         }
         self.status = status;
@@ -6824,14 +6823,17 @@ impl Studio {
                 }
                 PendingExport::Project(path) => {
                     let mut meta = self.project_meta();
-                    let buffer = self.paint.readback_project(&self.device, &mut encoder);
-                    let mut parts = Vec::new();
-                    if let Some(plates) = self.plates.save(&self.paint, &self.device, &mut encoder)
-                    {
-                        meta.plates = Some(plates.0);
-                        parts = plates.1;
-                    }
-                    PendingReadback::Project(path, meta, buffer, parts)
+                    let (plates, parts) = self.plates.save(&self.paint).unzip();
+                    meta.plates = plates;
+                    let paint = gpu::ProjectPaint::new(
+                        &self.paint,
+                        parts.unwrap_or_default(),
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        gpu::PLATE_READBACK,
+                    );
+                    PendingReadback::Project(path, meta, paint)
                 }
             })
         } else {
@@ -6924,8 +6926,13 @@ impl Studio {
                 PendingReadback::Palette(path, buffer, jars) => {
                     gpu::export_palette(buffer, jars, path)
                 }
-                PendingReadback::Project(path, meta, buffer, parts) => {
-                    gpu::save_project(buffer, parts, meta, path)
+                PendingReadback::Project(path, meta, Ok(paint)) => {
+                    gpu::save_project(paint, meta, path)
+                }
+                PendingReadback::Project(_, _, Err(error)) => {
+                    let (failed, result) = std::sync::mpsc::channel();
+                    let _ = failed.send(Err(error));
+                    result
                 }
             });
             self.window.request_redraw();

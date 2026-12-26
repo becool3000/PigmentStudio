@@ -513,6 +513,12 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 - The release build opens a `PIGMENT3` demo and a `PIGMENT4` painting. Not checked by hand: pen, 150% scaling, and a real mouse on **In-betweens** and the camera.
 - [ ] Try the draft by hand, then publish it. See [Releasing](docs/RELEASING.md).
 
+## Saving long films
+
+- [x] Save the drawings of glass plates one after another through one small buffer, and return an error instead of ending the program when there is no memory for it.
+- [x] Open such projects without keeping a second copy of all drawings.
+- Validation: 81 drawings at 2048 × 872 were saved and opened with every frame the same. Saving added 388 MB with 20, 40 and 81 drawings, where 0.7.0 added 1950 MB with 20. Files from both versions are the same byte for byte. Opening 40 drawings added 4.1 GB instead of 6.9 GB. All 174 tests of the main program passed on the RX 5700 XT, without the three that need special input. The window's own save and its error message were not tried by hand.
+
 ## Animation on glass plates
 
 The user chose separate glass plates as the base for animation. Each step brings its agent operations and guide section with it. Animation comes before a release.

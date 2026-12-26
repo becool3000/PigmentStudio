@@ -4,8 +4,8 @@ use crate::gpu::{
 };
 use crate::recording::{BrushKind, LightingConfig, Recording};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
-use std::path::Path;
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 8] = b"PIGMENT4";
 /// A project with glass plates. Their paint follows the painting.
@@ -158,11 +158,17 @@ pub(crate) fn reservoir_loads(gpu_bytes: &[u8]) -> [f32; BRUSH_COUNT] {
 /// `header > 0`: repeat next `u32` `header` times.
 /// `header < 0`: copy next `-header` literal `u32` words.
 pub(crate) fn rle_encode_u32(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len() / 32);
+    rle_write_u32(bytes, &mut out).expect("memory takes every write");
+    out
+}
+
+/// Writes what [`rle_encode_u32`] returns without holding it in memory.
+fn rle_write_u32(bytes: &[u8], out: &mut impl Write) -> io::Result<()> {
     assert_eq!(bytes.len() % 4, 0);
     // Read words in place: a large canvas is hundreds of megabytes, so avoid a second copy.
     let len = bytes.len() / 4;
     let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
-    let mut out = Vec::with_capacity(len / 8);
     let mut i = 0;
     let max_run = i32::MAX as usize;
 
@@ -172,8 +178,8 @@ pub(crate) fn rle_encode_u32(bytes: &[u8]) -> Vec<u8> {
             run += 1;
         }
         if run >= 3 {
-            out.extend_from_slice(&(run as i32).to_le_bytes());
-            out.extend_from_slice(&word(i).to_le_bytes());
+            out.write_all(&(run as i32).to_le_bytes())?;
+            out.write_all(&word(i).to_le_bytes())?;
             i += run;
         } else {
             let start = i;
@@ -185,11 +191,11 @@ pub(crate) fn rle_encode_u32(bytes: &[u8]) -> Vec<u8> {
                 i += 1;
             }
             let lit_len = i - start;
-            out.extend_from_slice(&(-(lit_len as i32)).to_le_bytes());
-            out.extend_from_slice(&bytes[start * 4..i * 4]);
+            out.write_all(&(-(lit_len as i32)).to_le_bytes())?;
+            out.write_all(&bytes[start * 4..i * 4])?;
         }
     }
-    out
+    Ok(())
 }
 
 pub(crate) fn rle_decode_u32(encoded: &[u8], expected_bytes: usize) -> Result<Vec<u8>, String> {
@@ -242,59 +248,77 @@ pub(crate) fn rle_decode_u32(encoded: &[u8], expected_bytes: usize) -> Result<Ve
 
 #[cfg(test)]
 pub fn write_project(path: &Path, meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<(), String> {
-    write_project_with_plates(path, meta, gpu_bytes, &[])
+    ProjectWriter::new(path, meta, gpu_bytes)?.finish()
 }
 
-/// `plates` holds the parts that [`crate::plates::Plates::save`] returned.
-pub fn write_project_with_plates(
-    path: &Path,
-    mut meta: ProjectMeta,
-    gpu_bytes: &[u8],
-    plates: &[&[u8]],
-) -> Result<(), String> {
-    let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
-    if gpu_bytes.len() as u64 != expected {
-        return Err("Unexpected GPU buffer size for project save.".into());
-    }
-    meta.loads = reservoir_loads(gpu_bytes);
-    let meta_json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
-    let meta_len = u32::try_from(meta_json.len()).map_err(|_| "Metadata too large.".to_string())?;
-    let compressed = rle_encode_u32(gpu_bytes);
+/// Writes a project part by part, so a film with many drawings never has to fit in memory.
+/// The file appears at its path when it is finished, and an unfinished one goes away.
+pub struct ProjectWriter {
+    file: BufWriter<tempfile::NamedTempFile>,
+    path: PathBuf,
+}
 
-    let directory = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
-    {
-        let w = file.as_file_mut();
+impl ProjectWriter {
+    /// Starts the file with the painting itself.
+    pub fn new(path: &Path, mut meta: ProjectMeta, gpu_bytes: &[u8]) -> Result<Self, String> {
+        let expected = CanvasDims::new(meta.canvas_width, meta.canvas_height).project_bytes();
+        if gpu_bytes.len() as u64 != expected {
+            return Err("Unexpected GPU buffer size for project save.".into());
+        }
+        meta.loads = reservoir_loads(gpu_bytes);
+        let meta_json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
+        let meta_len =
+            u32::try_from(meta_json.len()).map_err(|_| "Metadata too large.".to_string())?;
+
+        let directory = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+        let mut writer = Self {
+            file: BufWriter::with_capacity(1 << 20, file),
+            path: path.to_owned(),
+        };
+        let file = &mut writer.file;
         let magic = if meta.plates.is_some() {
             MAGIC_PLATES
         } else {
             MAGIC
         };
-        w.write_all(magic).map_err(|e| e.to_string())?;
-        w.write_all(&meta_len.to_le_bytes())
+        file.write_all(magic)
+            .and_then(|()| file.write_all(&meta_len.to_le_bytes()))
+            .and_then(|()| file.write_all(&meta_json))
             .map_err(|e| e.to_string())?;
-        w.write_all(&meta_json).map_err(|e| e.to_string())?;
-        if meta.plates.is_none() {
-            w.write_all(&compressed).map_err(|e| e.to_string())?;
+        if meta.plates.is_some() {
+            writer.part(gpu_bytes)?;
         } else {
-            write_section(w, &compressed)?;
-            for part in plates {
-                write_section(w, &rle_encode_u32(part))?;
-            }
+            rle_write_u32(gpu_bytes, file).map_err(|e| e.to_string())?;
         }
-        w.flush().map_err(|e| e.to_string())?;
+        Ok(writer)
     }
-    file.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+
+    /// Adds the next of the parts that [`crate::plates::Plates::save`] returned.
+    pub fn part(&mut self, bytes: &[u8]) -> Result<(), String> {
+        write_section(&mut self.file, bytes).map_err(|e| e.to_string())
+    }
+
+    pub fn finish(self) -> Result<(), String> {
+        let file = self.file.into_inner().map_err(|e| e.to_string())?;
+        file.persist(&self.path).map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
-fn write_section(file: &mut impl Write, bytes: &[u8]) -> Result<(), String> {
-    file.write_all(&(bytes.len() as u64).to_le_bytes())
-        .and_then(|()| file.write_all(bytes))
-        .map_err(|e| e.to_string())
+/// Compresses `bytes` straight into the file and then fills in the length before them.
+fn write_section(file: &mut (impl Write + Seek), bytes: &[u8]) -> io::Result<()> {
+    let start = file.stream_position()?;
+    file.write_all(&[0; 8])?;
+    rle_write_u32(bytes, file)?;
+    let end = file.stream_position()?;
+    file.seek(SeekFrom::Start(start))?;
+    file.write_all(&(end - start - 8).to_le_bytes())?;
+    file.seek(SeekFrom::Start(end))?;
+    Ok(())
 }
 
 /// Takes the next section off the front of `bytes`.

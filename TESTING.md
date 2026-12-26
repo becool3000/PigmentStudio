@@ -135,6 +135,12 @@ Check that opening a saved project shows its filename in the title bar. After pa
 
 Run `cargo test --locked dx12_native_project_restores_tilt_and_neural_gloss -- --test-threads=1` to check pixel-identical native save and reopen with both Neural Gloss settings and nonzero tilt. In Studio, toggle Neural Gloss or tilt a saved project and verify the title gains an unsaved marker. Save, change the view again, then reopen through **File → Open Recent** and confirm the saved view returns.
 
+## Saving long films
+
+Run `cargo test --locked dx12_plates_are_saved` and `cargo test --locked dx12_a_save_without_memory` to check that plates saved in pieces give the same file, and that a save without enough memory returns an error, leaves the earlier file alone and keeps the painting open.
+
+`cargo test --release --locked dx12_a_long_film -- --ignored --nocapture` paints 81 drawings at 2048 × 872, saves and opens them and compares every frame. It needs about 5 GB of graphics memory, so close Studio first. It prints how much memory saving and opening took, and fails if saving took more than the painting, one full drawing and 200 MB.
+
 ## Recording label and 4K demo
 
 The 4K Mixing Matrix is bundled as `demos/uhd-mixing-matrix.json` and replayed at 3840 × 2160 by **File → Open Demo**. To generate a shareable native copy, run `pigment-studio-ink.exe --render demos/uhd-mixing-matrix.json --out target/uhd_mixing_matrix_4k.pigment`. **File → Recording → Apply Recording to Current Painting…** appends a recording instead of opening a new painting.

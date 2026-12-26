@@ -2520,10 +2520,11 @@ fn test_project_save_and_load_pigment_file() {
     };
 
     let mut encoder = rig.device.create_command_encoder(&Default::default());
-    let buf = rig.paint.readback_project(&rig.device, &mut encoder);
+    let (device, queue) = (&rig.device, &rig.queue);
+    let paint =
+        gpu::ProjectPaint::new(&rig.paint, Vec::new(), device, queue, &mut encoder, 4).unwrap();
     rig.queue.submit([encoder.finish()]);
-    let rx = crate::gpu::save_project(buf, Vec::new(), meta, proj_path.clone());
-    let _ = rig.device.poll(wgpu::Maintain::Wait);
+    let rx = crate::gpu::save_project(paint, meta, proj_path.clone());
     rx.recv().unwrap().unwrap();
     assert!(proj_path.exists());
 
@@ -8282,7 +8283,7 @@ fn dx12_plates_look_like_paint_laid_in_place() {
     .unwrap();
     let (meta, bytes) = crate::project::read_project(&path).unwrap();
     let mut opened = Glass::new(dims);
-    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    let coats = (opened.plates).open(&opened.rig.device, &opened.rig.queue, meta.plates.unwrap());
     opened.recording = meta.recording;
     let look = [Command::LoadProject(bytes), Command::SetCoats(coats)];
     opened.rig.canvas(&look);
@@ -8404,7 +8405,7 @@ fn dx12_the_camera_moves_plates_like_a_real_one() {
     let (meta, bytes) = crate::project::read_project(&path).unwrap();
     let mut opened = Glass::new(dims);
     opened.rig.paint.lighting.enabled = false;
-    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    let coats = (opened.plates).open(&opened.rig.device, &opened.rig.queue, meta.plates.unwrap());
     opened.recording = meta.recording;
     opened
         .rig
@@ -8838,7 +8839,7 @@ fn dx12_frames_keep_their_drawings() {
     .unwrap();
     let (meta, bytes) = crate::project::read_project(&path).unwrap();
     let mut opened = Glass::new(dims);
-    let coats = opened.plates.open(&opened.rig.device, meta.plates.unwrap());
+    let coats = (opened.plates).open(&opened.rig.device, &opened.rig.queue, meta.plates.unwrap());
     opened.recording = meta.recording;
     (opened.rig).canvas(&[Command::LoadProject(bytes), Command::SetCoats(coats)]);
     for (index, expected) in cycle.iter().enumerate() {
@@ -8932,4 +8933,219 @@ fn dx12_film_plates() {
         times[times.len() / 2],
         times[times.len() - 1]
     );
+}
+
+/// Saves the plates of `glass` with a passage of at most `most` bytes.
+fn save_through(glass: &Glass, path: &std::path::Path, most: u64) -> Result<(), String> {
+    recording::save_through(
+        &glass.rig.device,
+        &glass.rig.queue,
+        &glass.rig.paint,
+        &glass.recording,
+        &glass.plates,
+        path,
+        most,
+    )
+}
+
+fn open_glass(path: &std::path::Path, dims: gpu::CanvasDims) -> Glass {
+    let (meta, bytes) = crate::project::read_project(path).unwrap();
+    let mut opened = Glass::new(dims);
+    let coats = (opened.plates).open(&opened.rig.device, &opened.rig.queue, meta.plates.unwrap());
+    opened.recording = meta.recording;
+    (opened.rig).canvas(&[Command::LoadProject(bytes), Command::SetCoats(coats)]);
+    opened
+}
+
+/// Paints `counts` drawings on glass plates, each with its own strokes and palette.
+fn paint_film(dims: gpu::CanvasDims, counts: &[usize]) -> Glass {
+    let mut glass = Glass::new(dims);
+    let (width, height) = (dims.width as f32, dims.height as f32);
+    glass.paint(&plate_strokes(
+        4,
+        "back",
+        &[[20., 60., width - 20., 90.]],
+        1,
+    ));
+    let mut number = 0;
+    for &count in counts {
+        let add = plates::PlateRequest::Add {
+            name: None,
+            above: None,
+        };
+        glass.run(add).unwrap();
+        for place in 0..count {
+            if place > 0 {
+                let add = plates::PlateRequest::AddDrawing {
+                    plate: None,
+                    copy_of: None,
+                    position: None,
+                    hold: None,
+                };
+                glass.run(add).unwrap();
+            }
+            let left = width * (0.05 + 0.7 * (number as f32 * 0.37).fract());
+            let top = height * (0.2 + 0.5 * (number as f32 * 0.23).fract());
+            let (right, low) = (left + width * 0.2, top + height * 0.1);
+            let paths = [[left, top, right, top + 9.], [right, low, left, low - 7.]];
+            glass.paint(&plate_strokes(number % 8, "part", &paths, 1));
+            number += 1;
+        }
+    }
+    glass
+}
+
+/// What every frame of the film shows, as hashes because a long film is large.
+fn film_hashes(glass: &mut Glass) -> Vec<[u8; 32]> {
+    use sha2::Digest;
+    let hashes = (0..glass.plates.frames())
+        .map(|frame| {
+            glass.plates.peek(Some(frame));
+            sha2::Sha256::digest(glass.shown()).into()
+        })
+        .collect();
+    glass.plates.peek(None);
+    hashes
+}
+
+#[test]
+fn dx12_plates_are_saved_piece_by_piece() {
+    let dims = gpu::CanvasDims::new(256, 192);
+    let mut glass = paint_film(dims, &[3, 2]);
+    let shown = film_hashes(&mut glass);
+    assert!(shown.len() == 3 && shown[0] != shown[1] && shown[1] != shown[2]);
+    let folder = tempfile::tempdir().unwrap();
+    let [whole, pieces] = ["whole", "pieces"].map(|name| folder.path().join(name));
+    save_through(&glass, &whole, u64::MAX).unwrap();
+    // No part of the paint is a multiple of this.
+    save_through(&glass, &pieces, 4096 + 12).unwrap();
+    assert!(std::fs::read(&whole).unwrap() == std::fs::read(&pieces).unwrap());
+    let mut opened = open_glass(&pieces, dims);
+    assert!(film_hashes(&mut opened) == shown);
+}
+
+#[test]
+fn dx12_a_save_without_memory_keeps_the_painting() {
+    let mut rig = Rig::new();
+    let adapter = pollster::block_on(gpu::device(&instance(), None))
+        .unwrap()
+        .2;
+    // Room for every buffer of the painting, but not for the copy of all of them.
+    let mut limits = rig.device.limits();
+    limits.max_buffer_size = rig.paint.dims.paint_bytes();
+    limits.max_storage_buffer_binding_size = limits.max_buffer_size as u32;
+    let device = wgpu::DeviceDescriptor {
+        required_limits: limits,
+        ..Default::default()
+    };
+    (rig.device, rig.queue) = pollster::block_on(adapter.request_device(&device, None)).unwrap();
+    rig.paint = PaintGpu::new(&rig.device);
+    let mut start = vec![Command::Initialize];
+    recording::equip_cabinet(&mut start);
+    rig.canvas(&start);
+    let mut glass = Glass {
+        rig,
+        recording: Recording::default(),
+        plates: Default::default(),
+    };
+    glass.paint(&plate_strokes(1, "back", &[[60., 60., 900., 700.]], 1));
+    let painted = glass.shown();
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("earlier.pigment");
+    std::fs::write(&path, "an earlier save").unwrap();
+    let error = save_through(&glass, &path, u64::MAX).unwrap_err();
+    assert!(error.contains("not enough memory"), "{error}");
+    // The earlier file is whole, nothing else is left, and painting goes on.
+    assert_eq!(std::fs::read(&path).unwrap(), b"an earlier save");
+    assert_eq!(folder.path().read_dir().unwrap().count(), 1);
+    assert!(glass.shown() == painted);
+    glass.paint(&plate_strokes(3, "more", &[[900., 60., 60., 700.]], 1));
+    assert!(glass.shown() != painted);
+}
+
+/// The memory that Windows promised this process, which includes readback buffers.
+#[cfg(windows)]
+fn committed() -> u64 {
+    use windows::Win32::System::{
+        ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
+        Threading::GetCurrentProcess,
+    };
+    let mut counters = PROCESS_MEMORY_COUNTERS::default();
+    let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) }.unwrap();
+    counters.PagefileUsage as u64
+}
+
+/// Runs `work` and returns the most memory it added at any time, in MB.
+#[cfg(windows)]
+fn most_added<T>(work: impl FnOnce() -> T) -> (T, u64) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (before, done) = (committed(), AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            let mut most = before;
+            while !done.load(Ordering::Relaxed) {
+                most = most.max(committed());
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            most
+        });
+        let result = work();
+        done.store(true, Ordering::Relaxed);
+        (result, (watch.join().unwrap() - before) >> 20)
+    })
+}
+
+#[test]
+#[cfg(windows)]
+#[ignore = "needs 5 GB of graphics memory and nothing else painting"]
+fn dx12_a_long_film_is_saved_in_bounded_memory() {
+    let dims = gpu::CanvasDims::new(2048, 872);
+    let started = Instant::now();
+    let mut glass = paint_film(dims, &[40, 41]);
+    let shown = film_hashes(&mut glass);
+    assert_eq!(shown.len(), 41);
+    assert!(shown.windows(2).all(|pair| pair[0] != pair[1]));
+    eprintln!("painted 81 drawings in {:.1?}", started.elapsed());
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("film.pigment");
+    let started = Instant::now();
+    let (saved, added) = most_added(|| {
+        let rig = &glass.rig;
+        let (device, queue) = (&rig.device, &rig.queue);
+        recording::save_with_plates(
+            device,
+            queue,
+            &rig.paint,
+            &glass.recording,
+            &glass.plates,
+            &path,
+        )
+    });
+    saved.unwrap();
+    let size = path.metadata().unwrap().len() >> 20;
+    eprintln!(
+        "saved {size} MB in {:.1?}, {added} MB more memory",
+        started.elapsed()
+    );
+    // The painting, one drawing and the passage, whatever the length of the film.
+    let film = gpu::Film::size(dims.canvas_bounds());
+    let bound = (dims.project_bytes() + film) / (1 << 20) + 200;
+    assert!(
+        added < bound,
+        "saving took {added} MB, more than {bound} MB"
+    );
+    // The painting is still there, and then it makes room for the opened one.
+    assert!(film_hashes(&mut glass) == shown);
+    drop(glass);
+
+    let started = Instant::now();
+    let (mut opened, added) = most_added(|| open_glass(&path, dims));
+    eprintln!(
+        "opened in {:.1?}, {added} MB more memory",
+        started.elapsed()
+    );
+    assert!(film_hashes(&mut opened) == shown);
 }

@@ -41,4 +41,4 @@ clipboard-win = "5.4"
 windows = { version = "0.58", features = ["Win32_Media_MediaFoundation", "Win32_System_Com"] }
 
 [target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.58", features = ["Win32_Graphics_Direct3D_Fxc"] }
+windows = { version = "0.58", features = ["Win32_Graphics_Direct3D_Fxc", "Win32_System_ProcessStatus", "Win32_System_Threading"] }

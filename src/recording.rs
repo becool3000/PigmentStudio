@@ -1046,9 +1046,24 @@ pub(crate) fn save_with_plates<E: crate::plates::PerPlate>(
     plates: &crate::plates::Plates<E>,
     out_path: &Path,
 ) -> Result<(), String> {
+    let most = gpu::PLATE_READBACK;
+    save_through(device, queue, paint, recording, plates, out_path, most)
+}
+
+/// The paint of the plates goes through a buffer of at most `most` bytes.
+pub(crate) fn save_through<E: crate::plates::PerPlate>(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    paint: &PaintGpu,
+    recording: &Recording,
+    plates: &crate::plates::Plates<E>,
+    out_path: &Path,
+    most: u64,
+) -> Result<(), String> {
     let mut encoder = device.create_command_encoder(&Default::default());
-    let buffer = paint.readback_project(device, &mut encoder);
-    let (plates, parts) = plates.save(paint, device, &mut encoder).unzip();
+    let (plates, parts) = plates.save(paint).unzip();
+    let parts = parts.unwrap_or_default();
+    let project = gpu::ProjectPaint::new(paint, parts, device, queue, &mut encoder, most)?;
     queue.submit([encoder.finish()]);
     let meta = crate::project::ProjectMeta {
         calibration_version: crate::project::CURRENT_CALIBRATION_VERSION,
@@ -1068,10 +1083,9 @@ pub(crate) fn save_with_plates<E: crate::plates::PerPlate>(
         recording: recording.clone(),
         plates,
     };
-    let parts = parts.unwrap_or_default();
-    let rx = gpu::save_project(buffer, parts, meta, out_path.to_path_buf());
-    let _ = device.poll(wgpu::Maintain::Wait);
-    rx.recv().map_err(|e| e.to_string())??;
+    gpu::save_project(project, meta, out_path.to_path_buf())
+        .recv()
+        .map_err(|_| "The save worker stopped. The painting is still open.")??;
     Ok(())
 }
 

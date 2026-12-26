@@ -204,3 +204,5 @@ Brushes always work on the painting as it is, and only playback, exports and the
 Each plate has its own palette, brushes, recording and undo steps, and starts with a copy of the current palette and clean brushes. Repainting one plate then never depends on another, which frames will need. One plate at a time is on the easel, where the brushes work as before. A second canvas shows the stack and only repeats the part that changed. Paintings without glass don't use it.
 
 Films hold only the painted part of the canvas, which cut the test film's fish from 905 MB to 37 MB.
+
+A project with plates is saved drawing by drawing through one 32 MB buffer. Copying all drawings at once took as much memory again as the film itself, and running out of it ended the program. Paint that is set aside never changes, so a worker reads it from graphics memory while painting goes on, and only the painting on the easel is copied first. The graphics memory for saving is taken before writing starts, so a lack of it is an error and not a crash.

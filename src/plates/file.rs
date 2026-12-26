@@ -173,15 +173,42 @@ impl Parts {
     }
 }
 
+/// How much paint may wait for the graphics card while a project opens.
+const MOST_WAITING: usize = 256 << 20;
+
+/// Moves the parts of a project to graphics memory and frees them one by one. Returns the
+/// states of the brushes as well, by their part.
+fn upload(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    parts: Vec<Vec<u8>>,
+) -> (Vec<wgpu::Buffer>, HashMap<usize, Vec<u8>>) {
+    let mut waiting = 0;
+    let mut states = HashMap::new();
+    let mut buffers = Vec::with_capacity(parts.len());
+    for (index, part) in parts.into_iter().enumerate() {
+        buffers.push(kept_buffer(device, "Plate paint", &part));
+        // wgpu keeps a copy of each part until the graphics card has it.
+        waiting += part.len();
+        if waiting > MOST_WAITING {
+            queue.submit([]);
+            let _ = device.poll(wgpu::Maintain::Wait);
+            waiting = 0;
+        }
+        // No film or palette has this size, which is not a whole number of pixels.
+        if part.len() == BRUSH_BYTES as usize {
+            states.insert(index, part);
+        }
+    }
+    (buffers, states)
+}
+
 impl<E: PerPlate> Plates<E> {
-    /// Describes the plates for a project file and copies the paint that only they hold.
+    /// Describes the plates for a project file and lists the paint that only they hold.
     /// `None` without plates.
-    pub fn save(
-        &self,
-        paint: &PaintGpu,
-        device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Option<(PlatesMeta, Vec<wgpu::Buffer>)> {
+    ///
+    /// Kept paint never changes, so it can be read long after this while painting goes on.
+    pub fn save(&self, paint: &PaintGpu) -> Option<(PlatesMeta, Vec<wgpu::Buffer>)> {
         if !self.in_use() {
             return None;
         }
@@ -233,20 +260,6 @@ impl<E: PerPlate> Plates<E> {
                 only: None,
             });
         }
-        let copies = parts
-            .buffers
-            .iter()
-            .map(|part| {
-                let copy = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("Plate readback"),
-                    size: part.size(),
-                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                });
-                encoder.copy_buffer_to_buffer(part, 0, &copy, 0, part.size());
-                copy
-            })
-            .collect();
         let meta = PlatesMeta {
             plates,
             fps: self.fps,
@@ -255,16 +268,18 @@ impl<E: PerPlate> Plates<E> {
             stored: parts.stored,
             parts: Vec::new(),
         };
-        Some((meta, copies))
+        Some((meta, parts.buffers))
     }
 
     /// Sets up the plates of a project file. Returns the coats of the drawing on the easel,
     /// for [`crate::gpu::Command::SetCoats`] after the project was loaded.
-    pub fn open(&mut self, device: &wgpu::Device, meta: PlatesMeta) -> Option<Coats> {
-        let bytes = meta.parts;
-        let buffers: Vec<_> = (bytes.iter())
-            .map(|part| kept_buffer(device, "Plate paint", part))
-            .collect();
+    pub fn open(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        meta: PlatesMeta,
+    ) -> Option<Coats> {
+        let (buffers, states) = upload(device, queue, meta.parts);
         let mut stored = meta.stored.into_iter();
         let mut next = 0..;
         // Returns the number of the next part.
@@ -307,7 +322,7 @@ impl<E: PerPlate> Plates<E> {
                             state: buffers[state].clone(),
                         }),
                         history: UndoHistory::default(),
-                        extra: E::open(&drawing.jars, &bytes[state]),
+                        extra: E::open(&drawing.jars, &states[&state]),
                         recording,
                         turn: 0,
                     })

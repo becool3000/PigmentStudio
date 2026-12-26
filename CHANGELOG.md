@@ -4,6 +4,9 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Fixed Studio closing, and losing all unsaved paint, when a painting with many drawings on glass plates was saved. Drawings are now saved one after another in a small, fixed amount of memory, and opening such a painting needs less memory too. The file format is the same.
+- When there is not enough memory to save a painting, Studio now says so and keeps it open. The earlier file stays as it was. Agents get an error reply.
+
 ## [0.7.0] - 2026-12-25
 
 - Added **Glass plates**: paint on clear sheets over your painting, then show, hide, reorder and slide them without repainting anything. Wet paint mixes only on its own plate, and thin paint tints what lies behind it.

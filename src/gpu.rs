@@ -3052,17 +3052,13 @@ impl PaintGpu {
         receiver
     }
 
+    /// Fails without changing anything if there is no memory for the copy.
     pub fn readback_project(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> wgpu::Buffer {
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Project readback"),
-            size: self.dims.project_bytes(),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+    ) -> Result<wgpu::Buffer, String> {
+        let buffer = readback_buffer(device, "Project readback", self.dims.project_bytes())?;
         let mut off = 0u64;
         let mut copy = |src: &wgpu::Buffer, size: u64| {
             encoder.copy_buffer_to_buffer(src, 0, &buffer, off, size);
@@ -3075,7 +3071,7 @@ impl PaintGpu {
         copy(&self.sketch_canvas, self.dims.sketch_bytes());
         copy(&self.reference_layer, self.dims.ref_bytes());
         copy(&self.state, BRUSH_BYTES);
-        buffer
+        Ok(buffer)
     }
 
     pub fn readback_project_bytes(
@@ -3084,7 +3080,7 @@ impl PaintGpu {
         queue: &wgpu::Queue,
     ) -> Result<Vec<u8>, String> {
         let mut encoder = device.create_command_encoder(&Default::default());
-        let buffer = self.readback_project(device, &mut encoder);
+        let buffer = self.readback_project(device, &mut encoder)?;
         queue.submit([encoder.finish()]);
         let (tx, rx) = mpsc::channel();
         buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -3990,42 +3986,147 @@ pub fn export(buffer: wgpu::Buffer, path: PathBuf) -> Receiver<Result<PathBuf, S
     export_sized(buffer, CanvasDims::default(), path, true)
 }
 
-/// `plates` holds the parts that [`crate::plates::Plates::save`] returned.
-pub fn save_project(
-    buffer: wgpu::Buffer,
+/// A buffer to read paint back with, or an error if there is no memory for it. Without this,
+/// wgpu ends the program and all unsaved paint is lost.
+fn readback_buffer(device: &wgpu::Device, label: &str, size: u64) -> Result<wgpu::Buffer, String> {
+    // wgpu reports a buffer that doesn't fit in memory as either kind.
+    device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let errors = [(); 2].map(|()| pollster::block_on(device.pop_error_scope()));
+    match errors.into_iter().flatten().next() {
+        None => Ok(buffer),
+        Some(error) => Err(format!(
+            "There is not enough memory to read {} MB of paint. The painting is still open. \
+             Close other programs and try again. {error}",
+            size.div_ceil(1 << 20)
+        )),
+    }
+}
+
+/// Waits until `buffer` can be read. The window keeps drawing meanwhile, because this only
+/// looks at the device and never blocks it.
+fn map_from_worker(device: &wgpu::Device, buffer: wgpu::BufferSlice<'_>) -> Result<(), String> {
+    let (mapped, waiting) = mpsc::channel();
+    buffer.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = mapped.send(result);
+    });
+    let failed = |error: String| format!("Could not read project buffers: {error}");
+    loop {
+        let _ = device.poll(wgpu::Maintain::Poll);
+        match waiting.try_recv() {
+            Ok(result) => return result.map_err(|error| failed(error.to_string())),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return Err(failed("The graphics device is gone.".into()))
+            }
+            Err(mpsc::TryRecvError::Empty) => {
+                std::thread::sleep(std::time::Duration::from_millis(1))
+            }
+        }
+    }
+}
+
+/// Paint of plates passes through a buffer of at most this size on its way to a file.
+pub const PLATE_READBACK: u64 = 32 << 20;
+
+/// The paint of a project on its way to a file: a copy of the painting itself, and the paint
+/// of the plates, which stays in graphics memory until it is written.
+pub struct ProjectPaint {
+    painting: wgpu::Buffer,
     plates: Vec<wgpu::Buffer>,
+    /// The paint of the plates goes through this one, piece by piece.
+    passage: Option<wgpu::Buffer>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl ProjectPaint {
+    /// `plates` holds the paint that [`crate::plates::Plates::save`] returned. It goes through
+    /// a buffer of at most `most` bytes, usually [`PLATE_READBACK`]. Takes all the graphics
+    /// memory that saving needs, or fails. Submit `encoder` before saving.
+    pub fn new(
+        paint: &PaintGpu,
+        plates: Vec<wgpu::Buffer>,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        most: u64,
+    ) -> Result<Self, String> {
+        let largest = plates.iter().map(wgpu::Buffer::size).max();
+        let passage = largest
+            .map(|largest| readback_buffer(device, "Plate readback", largest.min(most)))
+            .transpose()?;
+        Ok(Self {
+            painting: paint.readback_project(device, encoder)?,
+            plates,
+            passage,
+            device: device.clone(),
+            queue: queue.clone(),
+        })
+    }
+
+    fn write(
+        self,
+        meta: crate::project::ProjectMeta,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        map_from_worker(&self.device, self.painting.slice(..))?;
+        let painting = self.painting.slice(..).get_mapped_range();
+        let mut file = crate::project::ProjectWriter::new(path, meta, &painting)?;
+        drop(painting);
+        drop(self.painting);
+        let mut bytes = Vec::new();
+        if let Some(passage) = &self.passage {
+            for part in self.plates {
+                read_through(&self.device, &self.queue, &part, passage, &mut bytes)?;
+                file.part(&bytes)?;
+            }
+        }
+        file.finish()
+    }
+}
+
+/// Reads all of `source` into `bytes`, as much at a time as fits in `passage`.
+fn read_through(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    source: &wgpu::Buffer,
+    passage: &wgpu::Buffer,
+    bytes: &mut Vec<u8>,
+) -> Result<(), String> {
+    bytes.clear();
+    bytes
+        .try_reserve_exact(source.size() as usize)
+        .map_err(|error| format!("There is not enough memory to save a drawing. {error}"))?;
+    let mut start = 0;
+    while start < source.size() {
+        let length = (source.size() - start).min(passage.size());
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(source, start, passage, 0, length);
+        queue.submit([encoder.finish()]);
+        let piece = passage.slice(..length);
+        map_from_worker(device, piece)?;
+        bytes.extend_from_slice(&piece.get_mapped_range());
+        passage.unmap();
+        start += length;
+    }
+    Ok(())
+}
+
+/// Writes a project on another thread. The file replaces an older one only when it is whole.
+pub fn save_project(
+    paint: ProjectPaint,
     meta: crate::project::ProjectMeta,
     path: PathBuf,
 ) -> Receiver<Result<PathBuf, String>> {
     let (done, result) = mpsc::channel();
-    let buffers: Vec<_> = std::iter::once(buffer).chain(plates).collect();
-    let (mapped, waiting) = mpsc::channel();
-    for buffer in &buffers {
-        let mapped = mapped.clone();
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = mapped.send(result);
-            });
-    }
-    drop(mapped);
     std::thread::spawn(move || {
-        let ready = waiting
-            .iter()
-            .find_map(Result::err)
-            .map_or(Ok(()), |error| {
-                Err(format!("Could not read project buffers: {error}"))
-            });
-        let result = ready.and_then(|()| {
-            let bytes: Vec<_> = buffers
-                .iter()
-                .map(|buffer| buffer.slice(..).get_mapped_range())
-                .collect();
-            let bytes: Vec<&[u8]> = bytes.iter().map(|bytes| &bytes[..]).collect();
-            crate::project::write_project_with_plates(&path, meta, bytes[0], &bytes[1..])
-                .map(|()| path)
-        });
-        let _ = done.send(result);
+        let _ = done.send(paint.write(meta, &path).map(|()| path));
     });
     result
 }
