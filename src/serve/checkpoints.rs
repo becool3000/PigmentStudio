@@ -17,6 +17,7 @@ pub(super) struct Checkpoint {
     /// The project, compressed piece by piece.
     pieces: Vec<Arc<[u8]>>,
     coats: Option<gpu::Coats>,
+    ink: Option<gpu::WetInk>,
 }
 
 /// Counts pieces that several checkpoints share once.
@@ -78,6 +79,7 @@ impl ServeSession {
             tile_state: self.tile_state,
             pieces,
             coats: self.paint.coats().cloned(),
+            ink: self.paint.wet_ink(),
         });
         self.make_room();
     }
@@ -142,8 +144,12 @@ impl ServeSession {
         self.checkpoints.truncate(position + 1);
         let checkpoint = &self.checkpoints[position];
         self.paint.tile = checkpoint.tile_state;
-        self.paint
-            .restore_checkpoint(&self.device, &self.queue, &checkpoint.pieces)?;
+        self.paint.restore_checkpoint(
+            &self.device,
+            &self.queue,
+            &checkpoint.pieces,
+            checkpoint.ink,
+        )?;
         self.tile_state = checkpoint.tile_state;
         self.applied_len = checkpoint.event_index;
         let coats = checkpoint.coats.clone();
@@ -180,6 +186,7 @@ mod tests {
             tile_state: false,
             pieces: pieces.iter().map(|piece| Arc::clone(piece)).collect(),
             coats: None,
+            ink: None,
         };
         let [a, b, c] = [3, 5, 7].map(|size| Arc::from(vec![1u8; size]));
         let checkpoints = [checkpoint(&[&a, &b]), checkpoint(&[&a, &c])];

@@ -51,6 +51,7 @@ struct BatchReceipt {
 }
 
 struct BatchUndo {
+    ink: Option<gpu::UnsettledInk>,
     id: String,
     event_index: usize,
 }
@@ -501,6 +502,7 @@ pub struct ServeSession {
     tile_state: bool,
     applied_len: usize,
     checkpoints: Vec<Checkpoint>,
+    ink: Option<gpu::UnsettledInk>,
     revision: u64,
     batch_receipts: HashMap<String, BatchReceipt>,
     batch_undo: VecDeque<BatchUndo>,
@@ -536,6 +538,7 @@ impl ServeSession {
             tile_state: false,
             applied_len: 0,
             checkpoints: Vec::new(),
+            ink: None,
             revision: 0,
             batch_receipts: HashMap::new(),
             batch_undo: VecDeque::new(),
@@ -548,6 +551,7 @@ impl ServeSession {
     }
 
     fn reset_gpu_to_start(&mut self) -> Result<(), String> {
+        self.ink = None;
         self.paint.resize_canvas(self.recording.dims());
         crate::recording::apply_recording_lighting(
             &mut self.paint,
@@ -584,6 +588,7 @@ impl ServeSession {
     }
 
     fn replay_from(&mut self, dirty_from: usize) -> Result<(), String> {
+        self.ink = None;
         if self.return_to_checkpoint(dirty_from)? {
             // Paints on from there.
         } else if let Some(rewind) = self.plates.rewind(self.paint.dims) {
@@ -634,6 +639,10 @@ impl ServeSession {
             self.applied_len = end;
             self.pass_checkpoint();
         }
+        // Match --render. Events and checkpoints describe the wet ink. Only
+        // the final picture includes the hundred steps of runoff.
+        self.ink = self.paint.keep_ink(&self.queue);
+        self.settle_ink();
         Ok(report)
     }
 
@@ -662,6 +671,9 @@ impl ServeSession {
         let start = self.recording.events.len();
         self.recording.events.extend(events);
         let assigned = self.recording.ensure_stroke_ids();
+        if let Some(ink) = self.ink.take() {
+            self.paint.resume_ink(&self.queue, ink);
+        }
         let marks = self.advance_and_report(start)?;
         let mut response = serde_json::json!({
             "applied_from": start,
@@ -754,9 +766,17 @@ impl ServeSession {
             self.batch_undo.pop_front();
         }
         self.batch_undo.push_back(BatchUndo {
+            ink: self.ink.clone(),
             id: id.clone(),
             event_index,
         });
+        // Oil batches can only change ink by clearing the canvas.
+        if batch_commands
+            .iter()
+            .any(|c| matches!(c, Command::Clear(gpu::Surface::Canvas)))
+        {
+            self.ink = None;
+        }
         self.revision += 1;
         self.batch_receipts.insert(
             id.clone(),
@@ -801,6 +821,7 @@ impl ServeSession {
             .filter(|mark| mark.id == id)
             .ok_or("Only the latest retained batch can be undone.")?;
         let start = mark.event_index;
+        self.ink = mark.ink.clone();
         self.submit_commands(&[Command::Undo]);
         let _ = self.device.poll(wgpu::Maintain::Wait);
         self.recording.events.truncate(start);

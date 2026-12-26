@@ -90,7 +90,7 @@ impl ServeSession {
     /// separately would leave hundreds of command buffers in flight, and wgpu never frees those.
     pub(super) fn submit_reported(&mut self, commands: &[Command], marks: &mut [StrokeMark]) {
         if marks.is_empty() {
-            self.submit_commands(commands);
+            self.submit(commands);
             return;
         }
         let log = Arc::new(PaintGpu::brush_load_log(&self.device, marks.len() * 2));
@@ -104,7 +104,7 @@ impl ServeSession {
             done = mark.commands.end;
         }
         logged.extend_from_slice(&commands[done..]);
-        self.submit_commands(&logged);
+        self.submit(&logged);
 
         let brushes: Vec<_> = marks.iter().flat_map(|mark| [mark.brush; 2]).collect();
         // The paint is already committed, so a failed readback only omits the loads.

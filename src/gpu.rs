@@ -986,9 +986,16 @@ impl Lighting {
 }
 
 #[derive(Clone, Copy)]
-struct WetInk {
+pub(crate) struct WetInk {
     bounds: [u32; 4],
     remaining: u32,
+}
+
+/// Ink as recorded, before the final runoff shown by a headless session.
+#[derive(Clone)]
+pub(crate) struct UnsettledInk {
+    wet: WetInk,
+    canvas: wgpu::Buffer,
 }
 
 // Save each band before its first write in an undo step. A band is contiguous
@@ -1886,6 +1893,26 @@ impl PaintGpu {
 
     pub fn ink_is_wet(&self) -> bool {
         self.ink.is_some()
+    }
+
+    pub fn wet_ink(&self) -> Option<WetInk> {
+        self.ink
+    }
+
+    /// Keep one copy so appending more events can continue the recorded flow.
+    pub fn keep_ink(&self, queue: &wgpu::Queue) -> Option<UnsettledInk> {
+        let wet = self.ink?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let canvas = self.copied(&mut encoder, &self.ink_canvas, 0);
+        queue.submit([encoder.finish()]);
+        Some(UnsettledInk { wet, canvas })
+    }
+
+    pub fn resume_ink(&mut self, queue: &wgpu::Queue, ink: UnsettledInk) {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(&ink.canvas, 0, &self.ink_canvas, 0, self.dims.ink_bytes());
+        queue.submit([encoder.finish()]);
+        self.ink = Some(ink.wet);
     }
 
     #[cfg(test)]
@@ -3111,6 +3138,7 @@ impl PaintGpu {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         pieces: &[std::sync::Arc<[u8]>],
+        wet: Option<WetInk>,
     ) -> Result<(), String> {
         debug_assert!(self.history.is_empty());
         let mut pieces = pieces.iter();
@@ -3142,7 +3170,7 @@ impl PaintGpu {
             return Err(damaged.into());
         }
         self.may_have_flakes = true;
-        self.ink = None;
+        self.ink = wet;
         // This redraw submits the last writes and refreshes the palette and brush previews.
         let redraw = Dab::operation(self.dims.canvas_bounds(), 1);
         self.paint_all(device, queue, &[Command::Dab(redraw)]);

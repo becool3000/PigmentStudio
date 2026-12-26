@@ -9339,12 +9339,54 @@ fn dx12_glass_rewind_discards_checkpoints_after_a_deleted_stroke() {
 }
 
 #[test]
+fn dx12_ink_matches_render_across_checkpoints_and_separate_requests() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(192, 128);
+    let mut events = vec![json!({"type":"set_tile","enabled":false}); 60];
+    for i in 0..8 {
+        events.push(json!({"type":"stroke","surface":"canvas","brush":"round",
+            "ink":true,"id":format!("i{i}"),"samples":[
+                {"x":65,"y":50,"pressure":1},{"x":65,"y":80,"pressure":1}]}));
+    }
+    let request = recording_of(dims, &events);
+    let mut rig = Rig::new();
+    let recording = serde_json::from_value(request["recording"].clone()).unwrap();
+    recording::replay_on_gpu(
+        &rig.device,
+        &rig.queue,
+        &mut rig.paint,
+        &recording,
+        None,
+        None,
+    )
+    .unwrap();
+    let expected = rig
+        .paint
+        .readback_project_bytes(&rig.device, &rig.queue)
+        .unwrap();
+    drop(rig);
+    let mut session = serve::ServeSession::new().unwrap();
+    ask(&mut session, request);
+    assert_eq!(session.checkpoint_events(), [0, 64]);
+    assert!(session.painting() == expected);
+    ask(
+        &mut session,
+        json!({"op":"move_stroke","id":"i6","dx":12,"dy":0}),
+    );
+    assert!(session.painting() != expected);
+    ask(&mut session, json!({"op":"undo_strokes"}));
+    assert!(session.painting() == expected);
+    paint_in_batches(&mut session, dims, &events[60..], 3);
+    assert!(session.painting() == expected);
+}
+
+#[test]
 fn dx12_a_loaded_recording_matches_batches_and_later_changes_stay_exact() {
     use serde_json::json;
     let dims = gpu::CanvasDims::new(320, 192);
     let events = many_events(dims, 700, true);
     let mut session = serve::ServeSession::new().unwrap();
-    // Ink runs until it is dry after each request, so these are as long as the steps of loading.
+    // The same strokes must match even across separate requests.
     paint_in_batches(&mut session, dims, &events, 64);
     let batches = session.painting();
 

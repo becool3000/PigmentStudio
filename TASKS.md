@@ -521,6 +521,7 @@ Validation: material preset/input and DX12 loading/mixing/replay tests passed, a
 
 ## Loading long recordings
 
+- [x] Settle ink once per recording and resume wet ink for appended strokes and edits. Check identical paint across requests, checkpoint restores and headless rendering.
 - [x] Restore checkpoints in 4 MiB pieces. Save and open projects larger than one GPU buffer by layer. Checked both on a DX12 device limited to the size of the paint atlas.
 - [x] Keep the painting and its plates if loading another recording fails, including on a late import.
 - [x] Drop obsolete checkpoints when an edit on glass rewinds to the original palette.
