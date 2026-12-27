@@ -35,6 +35,8 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 ## Painting workspace refresh
 
 - [x] Show a draggable loading splash during Windows workbench startup.
+- [x] Show individual progress for the eight paint shaders and two interface shaders on the splash, with a moving brush and rotating studio jokes.
+- Verified the splash on fresh and cached starts, including out-of-order completions. The parallel progress test, four cache tests, DX12 oil workbench and gloss angle sweep passed on the RX 5700 XT. The 120 Hz release benchmark measured 7.58 ms p95 with 1187 of 1200 frames presented. Hands-on dragging, pen input and 150% display scaling remain unchecked.
 - [x] Tint the translucent spinning cursor with loaded brush color, with gray marks for an empty brush and a visibility toggle in the pinned brush controls.
 
 - [x] Put the canvas on the left and group pigments and painting controls on the right.

@@ -104,6 +104,13 @@ unsafe extern "system" fn compile(
     code: *mut *mut c_void,
     errors: *mut *mut c_void,
 ) -> i32 {
+    use crate::shader_progress::{compiler_stage, CACHE, COMPILING, LINKING};
+    let report = |stage| {
+        if !target.is_null() {
+            compiler_stage(CStr::from_ptr(target).to_bytes(), stage);
+        }
+    };
+    report(CACHE);
     let Some(compiler) = compiler() else {
         return E_FAIL;
     };
@@ -123,9 +130,11 @@ unsafe extern "system" fn compile(
             let table = &**blob.cast::<*const BlobTable>();
             (table.pointer)(blob).copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
             *code = blob;
+            report(LINKING);
             return 0;
         }
     }
+    report(COMPILING);
     let result = (compiler.compile)(
         source,
         source_len,
@@ -139,6 +148,9 @@ unsafe extern "system" fn compile(
         code,
         errors,
     );
+    if result >= 0 {
+        report(LINKING);
+    }
     if let (0.., Some(file), false) = (result, file, (*code).is_null()) {
         // A full or locked disk only costs the next start some time.
         let _ = write(&file, blob_bytes(*code));

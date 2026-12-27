@@ -31,6 +31,7 @@ mod recent_paintings;
 mod recording;
 mod serve;
 mod shader_cache;
+mod shader_progress;
 mod splatter;
 #[cfg(windows)]
 mod startup_splash;
@@ -551,11 +552,15 @@ impl ApplicationHandler for App {
             return;
         }
         #[cfg(windows)]
-        let _splash = self
+        let splash = self
             .benchmark
             .is_none()
             .then(startup_splash::Splash::show)
             .flatten();
+        #[cfg(windows)]
+        let progress = splash.as_ref().map(|s| &s.progress);
+        #[cfg(not(windows))]
+        let progress = None;
         let ref_path = self.reference.take();
         let rep_path = self.replay.take();
         let placement = self.benchmark.is_none().then(WindowPlacement::load);
@@ -578,7 +583,7 @@ impl ApplicationHandler for App {
                 if let Some(placement) = placement {
                     placement.apply(&window);
                 }
-                pollster::block_on(Studio::new(Arc::new(window), ref_path, rep_path))
+                pollster::block_on(Studio::new(Arc::new(window), ref_path, rep_path, progress))
             });
         match result {
             Ok(mut studio) => {
@@ -1338,6 +1343,7 @@ impl Studio {
         window: Arc<Window>,
         reference_path: Option<PathBuf>,
         replay_path: Option<PathBuf>,
+        progress: Option<&shader_progress::Progress>,
     ) -> Result<Self, String> {
         let instance = instance();
         let surface = instance.create_surface(window.clone()).map_err(|e| {
@@ -1365,8 +1371,10 @@ impl Studio {
         }
         device.push_error_scope(wgpu::ErrorFilter::Validation);
         surface.configure(&device, &surface_config);
-        let mut paint = PaintGpu::new(&device);
-        let mut renderer = egui_wgpu::Renderer::new(&device, surface_config.format, None, 1, false);
+        let mut paint = PaintGpu::with_progress(&device, SIDE, SIDE, progress);
+        let mut renderer = shader_progress::track(progress, shader_progress::UI, || {
+            egui_wgpu::Renderer::new(&device, surface_config.format, None, 1, false)
+        });
         let texture_id = renderer.register_native_texture(
             &device,
             &paint.display_view(),

@@ -20,6 +20,8 @@ For a cold desktop launch, confirm the loading splash appears before the workben
 
 Studio keeps compiled shaders in `%LOCALAPPDATA%\Pigment Studio\shaders`. After a shader changes, the next start compiles it again, which takes up to 13 seconds. To time such a start, point `LOCALAPPDATA` at an empty folder for that run.
 
+On a source build with an empty shader cache, check that all eight paint shaders and both UI shaders have separate bars. Paint shaders can finish in any order. Check that the brush moves and the line at the bottom changes every four seconds. Launch again with the same cache and verify that the splash closes without waiting for the next line. Run `cargo test --locked shader_progress` to check independent worker updates.
+
 The automated suite (`cargo test --locked`) exercises both CPU math and GPU Direct3D 12 compute shaders:
 
 - **`tests::canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view`**: Verifies viewport projection, zoom cursor stability, and clamped pan limits.

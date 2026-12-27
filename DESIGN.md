@@ -14,7 +14,7 @@ Pigment Studio is a standalone Windows desktop workbench for wet oil painting wi
 
 ## Workspace layout
 
-Pigment Studio opens a draggable Windows splash on a separate message loop while the main workbench initializes. The splash uses native drawing, then dismisses when the workbench window is shown.
+Pigment Studio opens a draggable Windows splash on a separate message loop while the main workbench initializes. Each startup shader has a progress bar that advances at pipeline and compiler milestones. A brush paints across the header and a studio quip changes every four seconds. The splash dismisses when the workbench window is shown, even on fast cached starts.
 The native title bar uses Pigment Studio's two-stroke mark.
 
 - **Menu bar & Top toolbar:** `File` (including `New Painting…` for presets and custom blank canvas sizes, `.pigment` save/load, `Open Demo`, Reference/Underlayer import, Share Painting and Export Assets), `Edit` (64-step Undo), `Canvas` (Dry Canvas `Ctrl+D`, Seamless Tiling `T`), `Layer`, `Tools`, `View` (`⚡ FPS` HUD), and `Help` (`Keyboard Shortcuts…`).

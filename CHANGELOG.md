@@ -4,6 +4,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- The startup window shows each shader’s progress while a brush paints across the header. Studio jokes rotate during longer starts.
 - A failed recording load keeps the current painting and its glass plates. Moving a later stroke on glass no longer brings back a deleted stroke.
 - Checkpoints and native projects can span multiple GPU buffers. Long recordings release imported underlayers as they go.
 - Ink runoff now matches between headless rendering and agent sessions, including strokes sent in separate requests.

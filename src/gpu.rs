@@ -1167,6 +1167,15 @@ impl PaintGpu {
     }
 
     pub fn new_sized(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        Self::with_progress(device, width, height, None)
+    }
+
+    pub fn with_progress(
+        device: &wgpu::Device,
+        width: u32,
+        height: u32,
+        progress: Option<&crate::shader_progress::Progress>,
+    ) -> Self {
         use wgpu::{
             BufferBindingType as BufferType, BufferUsages as BufferUsage,
             TextureUsages as TextureUsage,
@@ -1383,17 +1392,13 @@ impl PaintGpu {
         // Compiling takes seconds when the shader cache is empty, so share the work.
         let [flow_ink, flow_paint, gather, apply, display, choose_slots, service, preview] =
             std::thread::scope(|scope| {
-                [
-                    "flow_ink",
-                    "flow_paint",
-                    "gather",
-                    "apply",
-                    "display",
-                    "choose_slots",
-                    "service",
-                    "preview",
-                ]
-                .map(|entry| scope.spawn(move || pipeline(entry)))
+                std::array::from_fn(|i| {
+                    scope.spawn(move || {
+                        crate::shader_progress::track(progress, i, || {
+                            pipeline(crate::shader_progress::PAINT[i])
+                        })
+                    })
+                })
                 .map(|thread| thread.join().expect("compile a paint shader"))
             });
         Self {
