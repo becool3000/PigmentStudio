@@ -147,6 +147,19 @@ Run `cargo test --locked dx12_a_loaded_recording` to check that `load_recording`
 
 `cargo test --release --locked dx12_a_long_recording -- --ignored --nocapture` loads 1,959 events at 2048 × 872 twice, the second time with three glass plates in use. Close Studio first. It prints the time and memory of each step, and fails if one adds more than 2 GB. Loading should take about two seconds longer than batches, for its checkpoints.
 
+### Replay and glass regressions
+
+Run each filter separately with `cargo test --release --locked <filter>` so DX12 resources are released between tests.
+
+| Filter | What it checks |
+| --- | --- |
+| `dx12_failed_recording_load` | A missing file or a failed initial or late import preserves the active and parked drawings. |
+| `dx12_glass_rewind` | Deleting a stroke before the first checkpoint and moving a later stroke gives the same paint as a fresh drawing. |
+| `dx12_checkpoint_and_project` | Checkpoint restore, edit undo, native save and reopen work when the combined painting exceeds the device buffer limit. |
+| `dx12_ink_matches_render` | Wet ink matches headless replay across checkpoints, edits, undo and separate requests. |
+| `dx12_deep_glass` | A mark remains visible under more than 510 coats painted elsewhere, including through the camera. |
+| `dx12_replay_streams` | The compiler releases each imported image, splits a long stroke, and preserves paint and brush reports. |
+
 ## Recording label and 4K demo
 
 The 4K Mixing Matrix is bundled as `demos/uhd-mixing-matrix.json` and replayed at 3840 × 2160 by **File → Open Demo**. To generate a shareable native copy, run `pigment-studio-ink.exe --render demos/uhd-mixing-matrix.json --out target/uhd_mixing_matrix_4k.pigment`. **File → Recording → Apply Recording to Current Painting…** appends a recording instead of opening a new painting.

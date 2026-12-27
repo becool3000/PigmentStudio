@@ -4,6 +4,11 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- A failed recording load keeps the current painting and its glass plates. Moving a later stroke on glass no longer brings back a deleted stroke.
+- Checkpoints and native projects can span multiple GPU buffers. Long recordings release imported underlayers as they go.
+- Ink runoff now matches between headless rendering and agent sessions, including strokes sent in separate requests.
+- Glass paintings and camera views keep uncovered paint visible even under more than 510 coats.
+
 - Fixed Studio closing, and losing all unsaved paint, when a painting with many drawings on glass plates was saved. Drawings are now saved one after another in a small, fixed amount of memory, and opening such a painting needs less memory too. The file format is the same.
 - When there is not enough memory to save a painting, Studio now says so and keeps it open. The earlier file stays as it was. Agents get an error reply.
 - Agents: loading or rendering a long recording no longer takes many gigabytes of memory, and a second recording can be loaded in the same session. The picture is the same.
