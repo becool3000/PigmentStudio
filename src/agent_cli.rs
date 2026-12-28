@@ -16,7 +16,7 @@ Run without arguments to open the desktop workbench.
 
 Agent and painting commands
   --help, -h                         Show this help without starting Direct3D.
-  guide                               Print the painting guide for agents.
+  guide [list | FILE.md]              Print the painting guide, list topics or read one.
   mix <#rrggbb>...                    Find pigment recipes for screen colors.
   capabilities --json                 Print tool examples, pigments, and recording schema.
   workflows list [--json]             List built-in painting workflows.
@@ -113,6 +113,20 @@ pub fn run(args: &[String]) -> ExitCode {
     {
         ["--help" | "-h" | "help"] => print!("{HELP}"),
         ["guide"] => print!("{GUIDE}"),
+        ["guide", "list"] => {
+            for (name, _) in crate::agent_skill::guides() {
+                println!("{name}");
+            }
+        }
+        ["guide", topic] => {
+            let Some((_, text)) =
+                crate::agent_skill::guides().find(|(name, _)| name.eq_ignore_ascii_case(topic))
+            else {
+                eprintln!("Unknown guide {topic}. Run guide list for available topics.");
+                return ExitCode::FAILURE;
+            };
+            print!("{text}");
+        }
         ["mix", colors @ ..] if !colors.is_empty() => {
             match colors
                 .iter()
@@ -496,6 +510,8 @@ fn capabilities() -> Value {
         "coordinate_system": "Canvas pixels, origin at upper left, x right, y down.",
         "guide": {
             "arguments": ["guide"],
+            "topics": crate::agent_skill::guides().map(|(name, _)| name).collect::<Vec<_>>(),
+            "topic_example": ["guide", "BRUSHWORK.md"],
             "contents": "Painting loop, brushes, loads, layering, blending, glazing, light, metals and common fixes. Read this before painting."
         },
         "mix": {

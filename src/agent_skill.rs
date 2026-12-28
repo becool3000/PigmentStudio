@@ -17,7 +17,24 @@ use std::{
 };
 use winit::window::Window;
 
-const FILES: [(&str, &str); 4] = [
+const FILES: &[(&str, &str)] = &[
+    ("BRUSHWORK.md", include_str!("../docs/BRUSHWORK.md")),
+    (
+        "FORM_AND_STRUCTURE.md",
+        include_str!("../docs/FORM_AND_STRUCTURE.md"),
+    ),
+    (
+        "LIGHT_AND_ATMOSPHERE.md",
+        include_str!("../docs/LIGHT_AND_ATMOSPHERE.md"),
+    ),
+    (
+        "VISUAL_STORYTELLING.md",
+        include_str!("../docs/VISUAL_STORYTELLING.md"),
+    ),
+    (
+        "PAINTING_STUDIES.md",
+        include_str!("../docs/PAINTING_STUDIES.md"),
+    ),
     (
         "ARTIST_JUDGMENT.md",
         include_str!("../docs/ARTIST_JUDGMENT.md"),
@@ -32,6 +49,14 @@ const FILES: [(&str, &str); 4] = [
         include_str!("../.claude/skills/pigment/scripts/studio.py"),
     ),
 ];
+/// The CLI and the installer share the same embedded texts.
+pub fn guides() -> impl Iterator<Item = (&'static str, &'static str)> {
+    FILES
+        .iter()
+        .copied()
+        .filter(|(name, _)| name.ends_with(".md") && *name != "SKILL.md")
+}
+
 /// Tells `studio.py` where Studio is, and Studio which files it wrote.
 const RECORD: &str = "studio.json";
 
@@ -87,7 +112,7 @@ impl Skill {
             let path = self.folder.join(name);
             fs::rename(&path, old_copy(&path))?;
         }
-        for (name, text) in FILES {
+        for &(name, text) in FILES {
             write(&self.folder.join(name), unix(text.as_bytes()).as_slice())?;
         }
         self.write_record(&Record {
@@ -408,7 +433,15 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(fs::read_dir(&skill.folder).unwrap().count(), 5);
+        assert_eq!(guides().count(), 7);
+        for (name, text) in guides() {
+            assert!(skill.read("SKILL.md").contains(name), "{name}");
+            assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));
+        }
+        assert_eq!(
+            fs::read_dir(&skill.folder).unwrap().count(),
+            FILES.len() + 1
+        );
     }
 
     #[test]

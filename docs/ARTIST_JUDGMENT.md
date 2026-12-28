@@ -32,6 +32,12 @@ Neutral passages help bright ones sing. If formerly distinct colors collapse int
 6. Does another stroke have a specific job?
 7. What single weakness matters most now?
 
+## Check the scene
+
+Trace the subject from its point of support through its major forms. Check contacts, shadows and reflections against the same light plan. Look for evidence of the event in the brief. At native size, identify the sharpest edge and its purpose. Can you distinguish materials by the direction of marks alone?
+
+Compare each pass to the last checkpoint at equal size. Protect successful passages by excluding them from subsequent strokes. Watch for changes from carried color. If a new pass weakens the image, undo it in the active session before continuing. A preview PNG documents the image but cannot restore its wet paint.
+
 ## Stopping rule
 
 When the subject, atmosphere and light read clearly, stop unless you can name a specific improvement. Check a crop before touching an expressive passage. Keep the earlier capture if extra detail competes with the focal point.

@@ -2,6 +2,8 @@
 
 For agents painting through `--serve`. Studio simulates oil paint: pigments mix optically, wet layers disturb each other, and brushes run out. Run `workflows describe any-subject` for the stages of a painting. Run `capabilities --json` for every field.
 
+Use `guide list` for the embedded specialist guides and `guide BRUSHWORK.md` to print one. The installed skill includes the same files. Use [form](FORM_AND_STRUCTURE.md) to establish the drawing, [light](LIGHT_AND_ATMOSPHERE.md) to place shadows and reflections, [brushwork](BRUSHWORK.md) to distinguish materials and [storytelling](VISUAL_STORYTELLING.md) to show what happened. For small studies and comparison journals see [painting studies](PAINTING_STUDIES.md).
+
 ## The loop
 
 1. Look at the reference or picture the subject. Name the focal point, the light direction and three to five values from dark to light.

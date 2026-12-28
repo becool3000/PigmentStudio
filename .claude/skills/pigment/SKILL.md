@@ -24,6 +24,18 @@ For animation, or a painting with parts that have to move on their own, read "Gl
 
 Read ARTIST_JUDGMENT.md beside this installed skill or in the checkout's docs directory. Plan the light, temperature, value groups and quiet areas. For a major work, first run the palette study in COLOR_MIXING.md on a separate canvas. Vary pickup by purpose. Review each capture using the critique questions and stop when further marks would weaken the painting.
 
+Choose only the specialist guides relevant to this piece. Look beside this file when installed or under `docs/` in the source checkout. With just the executable use `S cli guide list` and `S cli guide BRUSHWORK.md` or another listed name.
+
+| Decision | Read |
+|---|---|
+| Gesture, perspective, weight and connected silhouettes | FORM_AND_STRUCTURE.md |
+| Material marks, edges, texture and grouping | BRUSHWORK.md |
+| Directional light, depth, weather and water | LIGHT_AND_ATMOSPHERE.md |
+| Evidence of an event, mood or place | VISUAL_STORYTELLING.md |
+| Thumbnails, study requests, comparisons and experiments | PAINTING_STUDIES.md |
+
+For a complex scene, plan the structure, light and one visible clue to its story. Test value masses on a separate canvas. Keep a short checkpoint journal for multi-pass work. Record which passages to protect, what needs work and why. A study may be the entire requested deliverable.
+
 Write a short script for each pass that prints JSON requests, then send them:
 
 ```
@@ -47,6 +59,9 @@ Interpret these optional words after /pigment as painting directions, not CLI fl
 | plein-air | Use a short palette, natural light and atmospheric perspective. |
 | master-study | Study values, temperature and brushwork in a reference. |
 | color-study | Explore pigment relationships and deliver the swatches unless a finished piece is also requested. |
+| value-study | Deliver a small painting in three to five values. |
+| composition-study | Compare thumbnail arrangements and recommend one. |
+| finished-painting | Use the studies to guide a full painting and save the final artwork separately. |
 | impressionist | Place broken warm and cool strokes side by side. Check their optical mix at thumbnail size. |
 | limited-palette | Declare the chosen channels first and stay within them, including tints. |
 | experimental | Try stronger pickup and partial reloads. Keep a checkpoint before each experiment. |
