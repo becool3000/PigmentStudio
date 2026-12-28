@@ -10,13 +10,25 @@ const SAMPLE_FIELDS: [&str; 5] = ["x", "y", "pressure", "timestamp_ms", "angle_d
 pub(super) fn deserialize<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<RecordedEvent>, D::Error> {
-    Vec::<Value>::deserialize(deserializer)?
+    let mut events = Vec::new();
+    let mut generated = 0;
+    for (index, event) in Vec::<Value>::deserialize(deserializer)?
         .into_iter()
         .enumerate()
-        .map(|(index, event)| {
-            parse(event).map_err(|err| D::Error::custom(format!("events[{index}]: {err}")))
-        })
-        .collect()
+    {
+        let error = |err: String| D::Error::custom(format!("events[{index}]: {err}"));
+        let items = super::gestures::expand(event).map_err(error)?;
+        generated += items.len().saturating_sub(1);
+        if generated > 1024 {
+            return Err(D::Error::custom(
+                "Split generated marks into smaller requests",
+            ));
+        }
+        for item in items {
+            events.push(parse(item).map_err(error)?);
+        }
+    }
+    Ok(events)
 }
 
 fn parse(mut event: Value) -> Result<RecordedEvent, String> {

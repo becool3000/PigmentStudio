@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 mod agent_events;
 mod checkpoints;
+mod gestures;
 mod plate_requests;
 mod portrait;
 pub(crate) mod stroke_changes;
@@ -259,6 +260,18 @@ pub enum ServeRequest {
         y: u32,
     },
     InspectCustomJars,
+    PlanMarks {
+        #[serde(deserialize_with = "agent_events::deserialize")]
+        events: Vec<RecordedEvent>,
+    },
+    MixPredict {
+        recipe: [f32; 8],
+        mass: Option<f32>,
+        target: Option<[u8; 3]>,
+    },
+    PaletteInventory {
+        points: Vec<[u32; 2]>,
+    },
     InspectRegion {
         x: u32,
         y: u32,
@@ -1218,6 +1231,43 @@ impl ServeSession {
                     "mean_height": sum_h as f64 / n,
                     "max_height": max_h,
                 }))
+            }
+            ServeRequest::PlanMarks { events } => {
+                let mut tile = self.tile_state;
+                let commands = compile_events_dims(
+                    &events,
+                    &mut tile,
+                    self.base_dir.as_deref(),
+                    self.paint.dims,
+                )?;
+                Ok(
+                    serde_json::json!({"events":events,"commands":commands.len(),"revision":self.revision}),
+                )
+            }
+            ServeRequest::MixPredict {
+                recipe,
+                mass,
+                target,
+            } => {
+                let recipe = gestures::ratio(recipe)?;
+                let mass = mass.unwrap_or(0.9);
+                if !(0.0..=100.).contains(&mass) {
+                    return Err("Mass must be 0–100".into());
+                }
+                let srgb = crate::pigment::rgb(recipe.map(|v| v * mass));
+                let delta = target
+                    .map(|t| std::array::from_fn::<_, 3, _>(|i| srgb[i] as i16 - t[i] as i16));
+                Ok(serde_json::json!({"recipe":recipe,"mass":mass,"srgb":srgb,"delta_rgb":delta}))
+            }
+            ServeRequest::PaletteInventory { points } => {
+                if points.is_empty() || points.len() > 64 {
+                    return Err("Supply 1–64 palette points".into());
+                }
+                let samples = points
+                    .into_iter()
+                    .map(|[x, y]| self.handle_inner(ServeRequest::InspectPalette { x, y }))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(serde_json::json!({"samples":samples}))
             }
             ServeRequest::InspectPalette { x, y } => {
                 let [_, _, width, height] = self.paint.dims.palette_bounds();
