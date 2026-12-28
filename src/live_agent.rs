@@ -308,6 +308,8 @@ impl LiveSession {
                 events,
             } => (id, name, expected_revision, events),
             ServeRequest::Capture {
+                view,
+                threshold,
                 out,
                 surface,
                 region,
@@ -338,6 +340,12 @@ impl LiveSession {
                     .map_err(|_| "Studio disconnected during capture.")??;
                 let [_, _, width, height] = bounds;
                 let pixels = gpu::unpad_rgba(&bytes, CanvasDims { width, height });
+                let pixels = crate::serve::vision::filter(
+                    pixels,
+                    CanvasDims { width, height },
+                    view,
+                    threshold,
+                )?;
                 let mut response =
                     write_capture(&out, surface, bounds, self.dims, max_edge, pixels)?;
                 response["revision"] = json!(self.revision);

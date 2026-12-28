@@ -363,6 +363,8 @@ const SERVE_OPERATIONS: &[&str] = &[
     "inspect_region",
     "inspect_palette",
     "inspect_custom_jars",
+    "inspect_view",
+    "compare_sheet",
     "capture",
     "brush_state",
     "render",
@@ -416,10 +418,14 @@ fn serve_capabilities(example: &Value) -> Value {
             ]
         },
         "visual_feedback": {
+            "capture_views":["color","grayscale","notan","blurred","mirrored","edges","saturation","temperature","wetness","thickness"],
+            "physical_maps":"wetness and thickness are headless active-canvas only",
             "coordinates": "Surface-local pixels. The palette is 512 x 256.",
             "capture": "Write an sRGB PNG. An omitted region selects the whole surface. max_edge optionally downsizes without upscaling.",
             "example_requests": [
                 {"op": "capture", "out": "overview.png", "max_edge": 256},
+                {"op":"inspect_view","view":"notan","threshold":0.45,"out":"values.png","max_edge":256},
+                {"op":"compare_sheet","paths":["overview.png","values.png"],"out":"sheet.png"},
                 {"op": "capture", "out": "detail.png", "region": {"x": 150, "y": 90, "width": 120, "height": 96}},
                 {"op": "capture", "surface": "palette", "out": "palette.png"},
                 {"op": "inspect_palette", "x": 100, "y": 80}

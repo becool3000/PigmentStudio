@@ -16,6 +16,7 @@ mod plate_requests;
 mod portrait;
 pub(crate) mod stroke_changes;
 mod stroke_report;
+pub(crate) mod vision;
 
 use crate::plates::{DrawingChange, PlateChange, PlateRequest, Plates};
 use checkpoints::{Checkpoint, STRIDE};
@@ -276,7 +277,27 @@ pub enum ServeRequest {
         #[serde(default)]
         max_edge: Option<u32>,
     },
+    InspectView {
+        path: Option<PathBuf>,
+        region: Option<CaptureRegion>,
+        sample: Option<[u32; 2]>,
+        overlay: Option<f32>,
+        grid: Option<u32>,
+        #[serde(default)]
+        view: vision::View,
+        threshold: Option<f32>,
+        max_edge: Option<u32>,
+        out: Option<PathBuf>,
+    },
+    CompareSheet {
+        paths: Vec<PathBuf>,
+        out: PathBuf,
+        max_edge: Option<u32>,
+    },
     Capture {
+        #[serde(default)]
+        view: vision::View,
+        threshold: Option<f32>,
         out: PathBuf,
         #[serde(default)]
         surface: CaptureSurface,
@@ -862,9 +883,27 @@ impl ServeSession {
         region: Option<CaptureRegion>,
         max_edge: Option<u32>,
         onion: bool,
+        view: vision::View,
+        threshold: Option<f32>,
     ) -> Result<serde_json::Value, String> {
         let bounds = capture_bounds(self.paint.dims, out, surface, region, max_edge)?;
         let (device, queue) = (self.device.clone(), self.queue.clone());
+        let [_, _, width, height] = bounds;
+        let dims = CanvasDims { width, height };
+        if matches!(view, vision::View::Wetness | vision::View::Thickness) {
+            if onion || !matches!(surface, CaptureSurface::Canvas) {
+                return Err("Use the active canvas for physical maps".into());
+            }
+            let pixels = if view == vision::View::Wetness {
+                self.paint.wet_map(&device, &queue, bounds)?
+            } else {
+                let full = self
+                    .paint
+                    .readback_rgba_bytes(&device, &queue, ExportKind::Height)?;
+                vision::crop(&full, self.paint.dims, bounds)
+            };
+            return write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels);
+        }
         let pixels = match surface {
             CaptureSurface::Canvas if onion => {
                 let [_, _, width, height] = bounds;
@@ -879,7 +918,14 @@ impl ServeSession {
                 (self.paint).readback_display_region(&device, &queue, bounds)?
             }
         };
-        write_capture(out, surface, bounds, self.paint.dims, max_edge, pixels)
+        write_capture(
+            out,
+            surface,
+            bounds,
+            self.paint.dims,
+            max_edge,
+            vision::filter(pixels, dims, view, threshold)?,
+        )
     }
 
     fn tilt_sweep(
@@ -1192,7 +1238,27 @@ impl ServeSession {
                 region,
                 max_edge,
             } => self.tilt_sweep(&out_dir, &angles_deg, region, max_edge),
+            ServeRequest::InspectView {
+                path,
+                region,
+                sample,
+                overlay,
+                grid,
+                view,
+                threshold,
+                max_edge,
+                out,
+            } => self.inspect_view(
+                path, region, sample, overlay, grid, view, threshold, max_edge, out,
+            ),
+            ServeRequest::CompareSheet {
+                paths,
+                out,
+                max_edge,
+            } => vision::sheet(&paths, &out, max_edge.unwrap_or(600)),
             ServeRequest::Capture {
+                view,
+                threshold,
                 out,
                 surface,
                 region,
@@ -1201,11 +1267,16 @@ impl ServeSession {
                 onion,
                 camera,
             } => {
+                if (camera || frame.is_some())
+                    && matches!(view, vision::View::Wetness | vision::View::Thickness)
+                {
+                    return Err("Physical maps show the active drawing only".into());
+                }
                 self.plates.check_look(onion, camera)?;
                 let frame = frame.map(|frame| self.plates.check_frame(frame));
                 self.plates.peek(frame.transpose()?);
                 self.plates.look_through(camera);
-                let result = self.capture(&out, surface, region, max_edge, onion);
+                let result = self.capture(&out, surface, region, max_edge, onion, view, threshold);
                 self.plates.peek(None);
                 self.plates.look_through(false);
                 result

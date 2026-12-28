@@ -195,7 +195,15 @@ impl ServeSession {
             .as_ref()
             .unwrap()
             .join(format!("frame-{:05}.png", r.frames));
-        self.capture(&path, CaptureSurface::Canvas, None, Some(800), false)?;
+        self.capture(
+            &path,
+            CaptureSurface::Canvas,
+            None,
+            Some(800),
+            false,
+            vision::View::Color,
+            None,
+        )?;
         self.portrait.as_mut().unwrap().frames += 1;
         Ok(json!({"frames":self.run()?.frames,"events":self.applied_len}))
     }
@@ -224,6 +232,8 @@ impl ServeSession {
             None,
             None,
             false,
+            vision::View::Color,
+            None,
         )?;
         write_json(&temp.join("recording.json"), &self.recording)?;
         save_live_project(

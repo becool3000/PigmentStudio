@@ -16,6 +16,7 @@ mod gif_export;
 mod gpu;
 mod html_viewer;
 mod in_betweens;
+mod inspection;
 mod lens;
 mod live_agent;
 mod move_tool;
@@ -1292,6 +1293,7 @@ struct Studio {
     show_shortcuts: bool,
     show_about: bool,
     skill_dialog: Option<agent_skill::SkillDialog>,
+    inspection: inspection::Panel,
     show_new_painting: bool,
     show_texture_set: bool,
     show_gif_export: bool,
@@ -1518,6 +1520,7 @@ impl Studio {
             show_shortcuts: false,
             show_about: false,
             skill_dialog: None,
+            inspection: Default::default(),
             show_new_painting: false,
             show_texture_set: false,
             show_gif_export: false,
@@ -3596,6 +3599,15 @@ impl Studio {
             self.unsaved_prompt_ui(ctx);
         }
         let mut showing_dialog = showing_unsaved_prompt;
+        if !showing_unsaved_prompt && self.inspection.show(ctx) {
+            self.inspection.snapshot(
+                &self.device,
+                &self.queue,
+                self.plates
+                    .show_now(&self.device, &self.queue, &mut self.paint),
+            );
+            ctx.request_repaint();
+        }
         if let Some(updates) = self.updates.as_mut().filter(|_| !showing_unsaved_prompt) {
             showing_dialog |= updates.dialog_is_open();
             // Like an open menu, the dialog keeps the pen off the canvas.
@@ -4207,6 +4219,12 @@ impl Studio {
                     }
                     ui.separator();
                     if ui
+                        .checkbox(&mut self.inspection.open, "Studio Inspection")
+                        .clicked()
+                    {
+                        ui.close_menu();
+                    }
+                    if ui
                         .checkbox(&mut self.notes_manager_open, "Notes Manager")
                         .clicked()
                     {
@@ -4716,6 +4734,12 @@ impl Studio {
             self.window.request_redraw();
         }
         // The first outside press dismisses the menu, even over the palette.
+        if self.inspection.open {
+            if let Some(panel) = self.inspection.rect {
+                let panel = physical_rect(ctx, panel);
+                self.overlay = Some(self.overlay.map_or(panel, |r| r.union(panel)));
+            }
+        }
         if menu_open {
             self.overlay = Some(Rect::EVERYTHING);
         }

@@ -3606,6 +3606,38 @@ impl PaintGpu {
         })
     }
 
+    /// Read just the requested rows of the wet atlas, keeping the staging allocation bounded.
+    pub(crate) fn wet_map(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        [x, y, w, h]: [u32; 4],
+    ) -> Result<Vec<u8>, String> {
+        let mut pixels = Vec::with_capacity((4 * w * h) as usize);
+        for start in (0..h).step_by(64) {
+            let rows = (h - start).min(64);
+            let bytes = w as u64 * PIGMENT_BYTES as u64;
+            let buffer = readback_buffer(device, "Wet paint inspection", bytes * rows as u64)?;
+            let mut enc = device.create_command_encoder(&Default::default());
+            for row in 0..rows {
+                let at =
+                    ((y + start + row) * self.dims.atlas_width() + x) as u64 * PIGMENT_BYTES as u64;
+                enc.copy_buffer_to_buffer(&self.canvas, at, &buffer, row as u64 * bytes, bytes);
+            }
+            queue.submit([enc.finish()]);
+            Self::map_readback(device, &buffer, |data| {
+                for p in data.chunks_exact(PIGMENT_BYTES) {
+                    let mass: f32 = bytemuck::pod_read_unaligned::<[f32; 8]>(&p[..32])
+                        .iter()
+                        .sum();
+                    let v = (255. * mass.max(0.) / (1. + mass.max(0.))).round() as u8;
+                    pixels.extend_from_slice(&[v, v, v, 255]);
+                }
+            })?;
+        }
+        Ok(pixels)
+    }
+
     fn map_readback<T>(
         device: &wgpu::Device,
         buffer: &wgpu::Buffer,
