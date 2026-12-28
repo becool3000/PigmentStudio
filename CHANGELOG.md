@@ -4,28 +4,37 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
-- The startup window shows each shader’s progress while a brush paints across the header. Studio jokes rotate during longer starts.
+## [0.7.0] - 2026-12-28
+
+- Paint on separate glass plates and move them without disturbing the background.
+- Animate frame by frame with onion skin, held drawings and automatic in-betweens.
+- Move the camera, zoom in and give plates different depths for parallax.
+- Export a looping GIF, an MP4 film or a numbered PNG sequence.
+- Move, bend or delete finished strokes. Group strokes into parts to pose them together.
+- Agents can edit strokes and animate a scene in their own session or on your open canvas.
+- Studio starts faster and shows each shader loading beside an animated brush.
+- Projects from 0.5.0 and 0.6.0 open normally. Save a copy before adding plates, which require 0.7.0.
+
+### Painting and animation
+
+Each glass plate holds its own wet paint. Thin strokes tint the picture underneath. In the strip below the canvas, copy, hold and reorder drawings. Turn on **Onion** to see the previous drawing in red and the next in blue. **In-betweens** paints the steps between two poses. For camera moves, give nearby plates a shorter **Distance** so they move faster than the background.
+
+Choose **File → Share Painting → Film** to export. Projects with plates use `PIGMENT5`. Other paintings stay `PIGMENT4`.
+
+### Startup, saving and playback
+
+- Compiled shaders ship with the download. A brush paints across the startup window and studio jokes rotate during longer starts. An untouched painting now uses close to no processor time.
+- Studio saves and opens long films one drawing at a time to use less memory. If there is too little memory to save, the painting stays open and the earlier file stays intact.
+- Fixed a new painting showing dried paint from the previous one when both had the same size.
 - A failed recording load keeps the current painting and its glass plates. Moving a later stroke on glass no longer brings back a deleted stroke.
 - Checkpoints and native projects can span multiple GPU buffers. Long recordings release imported underlayers as they go.
 - Ink runoff now matches between headless rendering and agent sessions, including strokes sent in separate requests.
 - Glass paintings and camera views keep uncovered paint visible even under more than 510 coats.
 
-- Fixed Studio closing, and losing all unsaved paint, when a painting with many drawings on glass plates was saved. Drawings are now saved one after another in a small, fixed amount of memory, and opening such a painting needs less memory too. The file format is the same.
-- When there is not enough memory to save a painting, Studio now says so and keeps it open. The earlier file stays as it was. Agents get an error reply.
-- Agents: loading or rendering a long recording no longer takes many gigabytes of memory, and a second recording can be loaded in the same session. The picture is the same.
+### Agents and tools
 
-## [0.7.0] - 2026-12-25
-
-- Added **Glass plates**: paint on clear sheets over your painting, then show, hide, reorder and slide them without repainting anything. Wet paint mixes only on its own plate, and thin paint tints what lies behind it.
-- Added animation. Each glass plate can hold several drawings that follow each other. Copy, hold, reorder and slide them in the strip below the canvas, drag along it to look at frames, and play the film. **Onion** outlines the drawing before in red and the next one in blue. Shorter plates repeat.
-- Added **In-betweens** to the frame strip: Studio paints the drawings between two poses, with soft, faster, slower or even speed. Parts swing around their joint.
-- Added a camera for films. Click 🎥 in the frame strip, drag the picture and zoom with the wheel. Give plates a **Distance** for real depth: mountains barely move while snow in front rushes past. The camera can also shake.
-- Save films with **File → Share Painting → Film** as a looping GIF, an MP4 video or numbered PNG images.
-- Added **Move stroke** below the canvas tilt and light controls: drag, bend or delete a finished paint stroke, and Studio repaints everything after it as if you had painted it that way. Draw a loop around several strokes to name them as a part, then move, turn, scale or delete them together.
-- Studio opens in about 2 seconds, down from about 25, and an untouched painting now uses close to no processor time.
-- Paintings from 0.5.0 and 0.6.0 open normally. Paintings with glass plates are saved as `PIGMENT5`, which earlier versions cannot open. Other paintings stay `PIGMENT4`.
+- Long recordings use less memory, and a second recording can load in the same session.
 - Added **Help → Add /pigment to Claude Code** and `skill install`. Studio adds its painting skill to Claude Code and keeps it up to date.
-- Fixed a new painting showing dried paint from the previous one when both had the same size.
 - Agents can use glass plates, frames, in-betweens, the camera and film export, in their own sessions and on your open canvas. `capture` can show the onion skin or the view of the camera.
 - Agents can read, move, turn, bend, redraw and delete finished strokes, alone or as a named part, in one undoable step with `change_strokes`, `read_strokes` and `undo_strokes`. An attached agent can work on the stroke you clicked with **Move stroke**.
 - The painting guide explains how to change finished strokes, and how to stop or use the paint that brushes carry between them.
