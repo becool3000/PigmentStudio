@@ -17,7 +17,11 @@ use std::{
 };
 use winit::window::Window;
 
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
+    (
+        "ARTIST_JUDGMENT.md",
+        include_str!("../docs/ARTIST_JUDGMENT.md"),
+    ),
     ("COLOR_MIXING.md", include_str!("../docs/COLOR_MIXING.md")),
     (
         "SKILL.md",
@@ -403,7 +407,8 @@ mod tests {
         assert_eq!(skill.record().unwrap().studio, skill.studio);
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
-        assert_eq!(fs::read_dir(&skill.folder).unwrap().count(), 4);
+        assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
+        assert_eq!(fs::read_dir(&skill.folder).unwrap().count(), 5);
     }
 
     #[test]

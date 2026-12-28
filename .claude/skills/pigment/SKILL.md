@@ -22,6 +22,8 @@ For animation, or a painting with parts that have to move on their own, read "Gl
 
 ## Paint
 
+Read ARTIST_JUDGMENT.md beside this installed skill or in the checkout's docs directory. Plan the light, temperature, value groups and quiet areas. For a major work, first run the palette study in COLOR_MIXING.md on a separate canvas. Vary pickup by purpose. Review each capture using the critique questions and stop when further marks would weaken the painting.
+
 Write a short script for each pass that prints JSON requests, then send them:
 
 ```
@@ -38,7 +40,13 @@ Interpret these optional words after /pigment as painting directions, not CLI fl
 | Direction | Practice |
 |---|---|
 | traditional | Mix secondaries, neutralize shadows with complements, glaze over dry passages. |
-| alla-prima | Work wet throughout, with one or two pulls per transition. |
+| alla-prima | Work wet throughout. Never dry the canvas. Start with one or two pulls per transition. |
+| five-pigment | Choose exactly five channels including white if used. Check the recording before reporting the count. |
+| expressive | Use large directional strokes and preserve visible streaks. |
+| economical | Solve each large shape with as few marks as practical. |
+| plein-air | Use a short palette, natural light and atmospheric perspective. |
+| master-study | Study values, temperature and brushwork in a reference. |
+| color-study | Explore pigment relationships and deliver the swatches unless a finished piece is also requested. |
 | impressionist | Place broken warm and cool strokes side by side. Check their optical mix at thumbnail size. |
 | limited-palette | Declare the chosen channels first and stay within them, including tints. |
 | experimental | Try stronger pickup and partial reloads. Keep a checkpoint before each experiment. |
@@ -46,7 +54,7 @@ Interpret these optional words after /pigment as painting directions, not CLI fl
 
 - Look at the reference yourself with your image tool. Studio cannot see it.
 - Judge the image, not the replies. A pass that ran without errors can still look wrong.
-- Expect 10 to 30 passes for a finished painting. After each one, name the biggest difference from the goal and fix that next.
+- Combine directions freely, e.g. `/pigment plein-air five-pigment alla-prima`. Preserve explicit palette and drying constraints across every pass. Name one problem for the next pass or stop.
 - Undo a bad pass instead of painting over it.
 - Brushes carry wet paint into later strokes. Read **Carried paint** in the guide before you change finished strokes or pose something. Give parts that may move their own `group`.
 

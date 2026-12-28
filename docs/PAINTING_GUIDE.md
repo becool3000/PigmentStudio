@@ -14,6 +14,19 @@ Look after every pass. Compare a 256 px thumbnail first, then a native-size crop
 
 ## Painterly color practice
 
+See [Artist judgment](ARTIST_JUDGMENT.md) for the pass review and [Color mixing](COLOR_MIXING.md) for a preflight study. Vary stroke transfer by intent. These pickup ranges are artistic starting points, uncalibrated and sensitive to wetness, pressure and brush load.
+
+| Purpose | Suggested pickup |
+|---|---|
+| Clean highlights | 0.05–0.20 |
+| Fine details | 0.10–0.35 |
+| Controlled transitions | 0.35–0.70 |
+| Wet-on-wet | 0.70–1.10 |
+| Expressive blending | 1.10–1.60 |
+| Strong dragging | 1.60–2.00 |
+
+For instance, drag a sky reflection at 1.4, then load a clean brush and place a glint at 0.08. Lower pickup alone leaves previously collected color in the brush. For alla prima, skip all drying advice below. Protect a passage by leaving it alone or placing a single low-pickup mark.
+
 Choose where color changes will express form. For sunlit leaves, lay Hansa yellow, then introduce a little phthalo blue from the shadow side. Pull across the wet boundary with a filbert using `"transfer":{"pickup":0.8,"laydown":0.35}`. Continue onto a fresh leaf without reloading. Look for yellow tips, a green turn and blue shade. If the leaf goes flat, undo and shorten the crossing. For a darker, quieter green try a touch of red in one shadow.
 
 - **Wet-on-wet and lost edges.** Keep neighboring passages wet. Soften a receding edge with a single crossing. Keep a sharp edge near the focal point.
