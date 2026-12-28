@@ -8,3 +8,7 @@ Write down the intended value order, focus and delivery conditions. Capture each
 4. Change one suspected cause per trial. Compare before and after in the same light. Reopen saved files before retiring the session.
 
 Label evidence as measured with units and sample count, production-tested for a specific project, visual judgment for appearance, or experimental for unverified ideas. When several settings changed together record the uncertainty.
+
+## Studio checks
+
+Use inspect_difference and inspect_coverage on full resolution paint. Check any plan_corrections with plan_marks before applying. Finish with inspect_tile, inspect_scale or inspect_composite according to the delivery format. See [Agent tools](AGENT_TOOLS.md) for requests and limits.

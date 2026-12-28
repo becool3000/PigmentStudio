@@ -7,3 +7,7 @@ Inspect a transparent export at full resolution over dark and light grounds. Loo
 Press a small Round into corners first, then lay the full coat with spacing near half the brush width. Use a local dark ground under dark planes. Allow a small overlap at joins, about six working pixels in the reported trial. Leave out thick hidden areas that would show as ridges under raking light.
 
 Patch holes in the surrounding color and inspect again. The film team measured a drop from 1.19% to 0.50% uncovered on their worst plane after corner preparation. Treat this as a case study.
+
+## Studio checks
+
+Run inspect_coverage with an include mask for the silhouette. Save a mask for plan_corrections with spacing 1. Inspect the transparent result again after the first few gestures. See [Agent tools](AGENT_TOOLS.md) for requests and limits.

@@ -7,3 +7,7 @@ Paint at 1.5–2 times delivery size as a starting trial. Share a light directio
 Composite each piece over actual terrain in the game camera. In the field report a dark tree disappeared at 60 pixels. Five pale, wide limbs restored readability. Fix silhouette and value before increasing detail.
 
 Preserve atlas coordinates. Isolate a replacement patch and compare unchanged regions. If a layout changes, update its UVs and deliver the matching models together. Test mip levels and neighboring atlas cells for bleeding.
+
+## Studio checks
+
+Use inspect_scale for delivery size and inspect_composite with the actual terrain background. Reassess silhouette contrast before refining detail. See [Agent tools](AGENT_TOOLS.md) for requests and limits.

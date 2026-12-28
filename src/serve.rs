@@ -15,6 +15,7 @@ mod checkpoints;
 mod gestures;
 mod plate_requests;
 mod portrait;
+mod production;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 pub(crate) mod vision;
@@ -64,6 +65,52 @@ struct BatchUndo {
 pub enum ServeRequest {
     Workspace {
         request: Box<workspace::Request>,
+    },
+    InspectDifference {
+        path: Option<PathBuf>,
+        target: PathBuf,
+        threshold: Option<u8>,
+        include: Option<PathBuf>,
+        protect: Option<PathBuf>,
+        out: Option<PathBuf>,
+        mask: Option<PathBuf>,
+        mode: Option<production::Mode>,
+    },
+    InspectCoverage {
+        path: Option<PathBuf>,
+        min_alpha: Option<u8>,
+        include: Option<PathBuf>,
+        protect: Option<PathBuf>,
+        out: Option<PathBuf>,
+        mask: Option<PathBuf>,
+    },
+    InspectTile {
+        path: Option<PathBuf>,
+        out: Option<PathBuf>,
+        mode: Option<production::Mode>,
+    },
+    InspectScale {
+        path: Option<PathBuf>,
+        width: u32,
+        height: u32,
+        out: PathBuf,
+        mode: Option<production::Mode>,
+    },
+    InspectComposite {
+        path: Option<PathBuf>,
+        width: u32,
+        height: u32,
+        out: PathBuf,
+        background: PathBuf,
+        x: Option<u32>,
+        y: Option<u32>,
+    },
+    PlanCorrections {
+        mask: PathBuf,
+        diameter: u32,
+        recipe: [f32; 8],
+        spacing: Option<u32>,
+        start: Option<usize>,
     },
     Ping,
     WorkflowStart {
@@ -1092,6 +1139,12 @@ impl ServeSession {
                 self.portrait_checkpoint(stage, notes)
             }
             ServeRequest::WorkflowFinish { mp4 } => self.finish_portrait(mp4),
+            req @ (ServeRequest::InspectDifference { .. }
+            | ServeRequest::InspectCoverage { .. }
+            | ServeRequest::InspectTile { .. }
+            | ServeRequest::InspectScale { .. }
+            | ServeRequest::InspectComposite { .. }
+            | ServeRequest::PlanCorrections { .. }) => self.production(req),
             ServeRequest::Ping => Ok(serde_json::json!({
             "gpu_memory":self.device.generate_allocator_report().map(|r|serde_json::json!({"allocated_bytes":r.total_allocated_bytes,"reserved_bytes":r.total_reserved_bytes})),
                 "version": env!("CARGO_PKG_VERSION"),

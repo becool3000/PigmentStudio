@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Phase 2 headless difference and coverage masks, selective repair planning, tile inspection and delivery previews.
+
 - [x] Phase 1 production guides, session diagnostics, gzip recordings and canvas area wording.
 
 Agent painting tools are implemented in source. See [Agent tools](docs/AGENT_TOOLS.md) for the inspection, gesture and workspace protocols. Hands-on validation remains for the Studio Inspection window with a pen and mixed display scaling.

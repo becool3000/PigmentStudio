@@ -21,6 +21,27 @@ For `inspect_view`, omit path to inspect the displayed canvas. Supply a local PN
 
 Read the 16-bin luma histogram, shadow/mid/light counts, dominant 32-level RGB bin centers, saturation, warm pixel fraction and local contrast. Grid summaries run left to right across three rows. Low edge density and low contrast can identify quiet areas. The edge-weighted center estimates where detail clusters. Confirm your interpretation by eye. Use inspect_pixel for actual wet and dry pigments, inspect_region for coverage and height and brush_state for paint remaining on a brush. A sheet fits up to 16 local PNGs to the first image's aspect ratio. max_edge limits each cell.
 
+## Production inspection and selective repair
+
+Use these six operations in headless --serve. They leave the painting untouched. Omit path to read the displayed canvas, or pass a local PNG as path. For canvas difference, tile and scale checks, mode accepts color (default), albedo or transparent. Match the target rendering mode and framing. Coverage and compositing automatically read transparent paint on the canvas. Use separate output filenames to preserve sources.
+
+```json
+{"op":"inspect_difference","target":"study.png","mode":"albedo","threshold":34,"include":"subject.png","protect":"approved.png","out":"heat.png","mask":"fix.png"}
+{"op":"inspect_coverage","min_alpha":225,"include":"subject.png","mask":"thin.png","out":"gaps.png"}
+{"op":"plan_corrections","mask":"thin.png","diameter":3,"spacing":1,"recipe":[0,0,0,1,0,0,0,0]}
+{"op":"inspect_tile","path":"ground.png","out":"repeat.png"}
+{"op":"inspect_scale","width":320,"height":180,"out":"delivery.png"}
+{"op":"inspect_composite","path":"tree.png","width":60,"height":80,"background":"terrain.png","x":20,"y":12,"out":"scene.png"}
+```
+
+**Find faults.** Difference flags the largest absolute RGB channel error strictly above threshold (default 34 of 255). Alpha is checked separately by coverage, which flags values below min_alpha (default 225). A flattened opaque PNG cannot reveal bare paint. Both operations accept optional include and protect PNGs. All inputs must match pixel dimensions. White selects, black excludes (each RGBA channel at least 128 counts as white). Protection wins. Skip the subject mask only if the entire canvas should be covered.
+
+Read checked_pixels, flagged_pixels and region_count. The largest 64 four-connected regions include x, y, width, height, pixels and peak error or alpha shortfall. Coordinates start at the top left. Optional out shows yellow through red for increasing errors. Optional mask writes every flagged pixel in white. Check intentional broken paint by eye.
+
+**Plan repairs.** Use a canvas-sized mask for one local color at a time. Choose a matching eight-part pigment recipe. The white example above only suits a white ground. Diameter is 1–256 pixels. Horizontal scan spacing defaults to half the diameter rounded down, at least one. Use spacing 1 for isolated specks. Up to 128 gestures return in events. Pass next as start with identical settings for another page until next is null. Review a small subset with plan_marks, checkpoint, then submit the original selected gestures through apply. Observe expanded limits for apply_batch. Reinspect before continuing. Only centers follow selected spans. Bristles can cross the boundary. Leave clearance, use region_define for strict rectangular protection and avoid repainting unrelated colors.
+
+**Check delivery.** Tile compares the average largest RGBA channel step across each seam with the largest interior row or column average. Review flags a larger seam. Inspect the optional 2 by 2 sheet visually too. Omit out for large tiles whose sheet would exceed 8192 per side or 16 megapixels. Scale and composite require a PNG out and exact nonzero width and height no larger than the source. Preserve aspect ratio yourself. Composite places the resized foreground inside the background at x,y (centered when omitted). Check the actual game camera separately.
+
 ## Gesture practice
 
 Test marks with plan_marks. Read the generated events and command count. Send the original gesture once inside apply or apply_batch. Only expanded ordinary brush events enter the recording.

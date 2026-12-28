@@ -2,6 +2,8 @@
 
 ## Production painting
 
+Use [Agent tools](AGENT_TOOLS.md) for the six headless checks. Compare registered studies with inspect_difference, locate holes with inspect_coverage and exclude approved areas with protect. Review the mask and plan_corrections gestures before applying a small test. Bristles can extend beyond selected pixels. Recheck with inspect_tile for repeats, inspect_scale for delivery size and inspect_composite on the intended background.
+
 Choose the relevant guide below with `guide TOPIC.md` or open the installed file. Treat reported project settings as starting points. Keep expressive work wet when requested. For precise work start with a flat study, follow the form with broad marks and repair only unintended differences in unlit color or coverage. Inspect corners at full size and test at delivery scale. Keep one scene grid and palette across animation crops. Test eight drawings first.
 
 For repeating textures press T or send `{"op":"apply","events":[{"type":"set_tile","enabled":true}]}`. Send false to disable. Check the four joins. Save compact recordings with `{"op":"save_recording","path":"painting.json.gz"}`. Plain JSON still works. Expanded gzip input is limited to 512 MiB.
