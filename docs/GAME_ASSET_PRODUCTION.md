@@ -1,0 +1,9 @@
+# Game asset production
+
+Establish the display size, projection, background and lighting from the game. Sketch the set together and finish one representative sample. If a review is planned, show silhouettes before committing the full set.
+
+Paint at 1.5–2 times delivery size as a starting trial. Share a light direction and palette. For damaged variants preserve major planes and break the clean accents into shorter, duller marks. Check transitions between healthy and damaged states.
+
+Composite each piece over actual terrain in the game camera. In the field report a dark tree disappeared at 60 pixels. Five pale, wide limbs restored readability. Fix silhouette and value before increasing detail.
+
+Preserve atlas coordinates. Isolate a replacement patch and compare unchanged regions. If a layout changes, update its UVs and deliver the matching models together. Test mip levels and neighboring atlas cells for bleeding.

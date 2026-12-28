@@ -1421,7 +1421,7 @@ impl Studio {
             }
         }
         if let Some(rep_p) = replay_path {
-            if let Ok(text) = std::fs::read_to_string(&rep_p) {
+            if let Ok(text) = recording::read_text(&rep_p) {
                 if let Ok(rec) = Recording::parse(&text) {
                     if let Some(lighting) = rec.lighting.clone() {
                         workbench.lighting = lighting.into();
@@ -3096,6 +3096,7 @@ impl Studio {
             .set_parent(&*self.window)
             .set_file_name(self.export_name("-strokes.json"))
             .add_filter("JSON recording", &["json"])
+            .add_filter("Compressed recording (.json.gz)", &["gz"])
             .save_file()
         {
             let mut rec = self.recording.clone();
@@ -3104,10 +3105,7 @@ impl Studio {
                     .with_render_state(&self.paint),
             );
             rec.tile = Some(self.paint.tile);
-            match serde_json::to_string_pretty(&rec)
-                .map_err(|e| e.to_string())
-                .and_then(|s| std::fs::write(&p, s).map_err(|e| e.to_string()))
-            {
+            match recording::save(&p, &rec) {
                 Ok(()) => {
                     self.status = format!("Saved recording {}", p.display());
                 }
@@ -3123,9 +3121,10 @@ impl Studio {
         if let Some(p) = rfd::FileDialog::new()
             .set_parent(&*self.window)
             .add_filter("JSON recording", &["json"])
+            .add_filter("Compressed recording (.json.gz)", &["gz"])
             .pick_file()
         {
-            match std::fs::read_to_string(&p)
+            match recording::read_text(&p)
                 .map_err(|e| e.to_string())
                 .and_then(|s| Recording::parse(&s))
                 .and_then(|rec| {

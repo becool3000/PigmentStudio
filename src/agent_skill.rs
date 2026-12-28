@@ -44,6 +44,46 @@ const FILES: &[(&str, &str)] = &[
         "SUBJECT_STUDIES.md",
         include_str!("../docs/SUBJECT_STUDIES.md"),
     ),
+    (
+        "TARGET_GUIDED_PAINTING.md",
+        include_str!("../docs/TARGET_GUIDED_PAINTING.md"),
+    ),
+    (
+        "STROKE_DIRECTION.md",
+        include_str!("../docs/STROKE_DIRECTION.md"),
+    ),
+    (
+        "MATERIAL_RECIPES.md",
+        include_str!("../docs/MATERIAL_RECIPES.md"),
+    ),
+    (
+        "PRODUCTION_ANIMATION.md",
+        include_str!("../docs/PRODUCTION_ANIMATION.md"),
+    ),
+    (
+        "GAME_ASSET_PRODUCTION.md",
+        include_str!("../docs/GAME_ASSET_PRODUCTION.md"),
+    ),
+    (
+        "SEAMLESS_TEXTURES.md",
+        include_str!("../docs/SEAMLESS_TEXTURES.md"),
+    ),
+    (
+        "PAINT_COVERAGE.md",
+        include_str!("../docs/PAINT_COVERAGE.md"),
+    ),
+    (
+        "METALLIC_PAINTING.md",
+        include_str!("../docs/METALLIC_PAINTING.md"),
+    ),
+    (
+        "BATCH_PRODUCTION.md",
+        include_str!("../docs/BATCH_PRODUCTION.md"),
+    ),
+    (
+        "QUALITY_ASSURANCE.md",
+        include_str!("../docs/QUALITY_ASSURANCE.md"),
+    ),
     ("AGENT_TOOLS.md", include_str!("../docs/AGENT_TOOLS.md")),
     ("BRUSHWORK.md", include_str!("../docs/BRUSHWORK.md")),
     (
@@ -460,7 +500,7 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(guides().count(), 16);
+        assert_eq!(guides().count(), 26);
         for (name, text) in guides() {
             assert!(skill.read("SKILL.md").contains(name), "{name}");
             assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));

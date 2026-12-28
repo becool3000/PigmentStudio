@@ -650,6 +650,8 @@ impl ServeSession {
     fn advance_and_report(&mut self, report_from: usize) -> Result<Vec<StrokeMark>, String> {
         let mut report = Vec::new();
         let total = self.recording.events.len();
+        let begin = self.applied_len;
+        let mut last_progress = std::time::Instant::now();
         while self.applied_len < total {
             let end = (self.applied_len + STRIDE).min(total);
             let mut cmds = Vec::new();
@@ -695,6 +697,15 @@ impl ServeSession {
             }
             report.append(&mut marks);
             self.applied_len = end;
+            if last_progress.elapsed().as_secs() >= 2 {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "Studio processed {} of {} pending events",
+                    end - begin,
+                    total - begin
+                );
+                last_progress = std::time::Instant::now();
+            }
             self.pass_checkpoint();
         }
         // Match --render. Events and checkpoints describe the wet ink. Only
@@ -1082,6 +1093,7 @@ impl ServeSession {
             }
             ServeRequest::WorkflowFinish { mp4 } => self.finish_portrait(mp4),
             ServeRequest::Ping => Ok(serde_json::json!({
+            "gpu_memory":self.device.generate_allocator_report().map(|r|serde_json::json!({"allocated_bytes":r.total_allocated_bytes,"reserved_bytes":r.total_reserved_bytes})),
                 "version": env!("CARGO_PKG_VERSION"),
                 "events": self.recording.events.len(),
                 "checkpoints": self.checkpoints.len(),
@@ -1103,7 +1115,7 @@ impl ServeSession {
             ServeRequest::LoadRecording { path, recording } => {
                 let (mut recording, base_dir) = if let Some(path) = path {
                     let path = PathBuf::from(path);
-                    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                    let text = crate::recording::read_text(&path).map_err(|e| e.to_string())?;
                     let base = path.parent().filter(|d| !d.as_os_str().is_empty());
                     (Recording::parse(&text)?, base.map(Path::to_path_buf))
                 } else if let Some(mut rec) = recording {
@@ -1133,9 +1145,7 @@ impl ServeSession {
                 }))
             }
             ServeRequest::SaveRecording { path } => {
-                let text =
-                    serde_json::to_string_pretty(&self.recording).map_err(|e| e.to_string())?;
-                std::fs::write(&path, text).map_err(|e| e.to_string())?;
+                crate::recording::save(Path::new(&path), &self.recording)?;
                 Ok(serde_json::json!({ "saved": path, "events": self.recording.events.len() }))
             }
             ServeRequest::Apply { events } => self.apply_events(events),
@@ -1843,6 +1853,10 @@ pub fn run_stdio() -> Result<(), String> {
         writeln!(out, "{json}").map_err(|e| e.to_string())?;
         out.flush().map_err(|e| e.to_string())?;
     }
+    let _ = writeln!(
+        std::io::stderr(),
+        "Studio session ended normally (end of input)."
+    );
     Ok(())
 }
 

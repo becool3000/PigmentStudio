@@ -170,7 +170,8 @@ impl StrokeMover {
         let dims = paint.dims;
         if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
             return Err(
-                "Strokes can't be moved or deleted yet on canvases larger than 2048 × 2048.".into(),
+                "Strokes can't be moved or deleted yet on canvases larger than 4,194,304 pixels."
+                    .into(),
             );
         }
         let mut tile = recording.tile.unwrap_or(false);

@@ -5,6 +5,24 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Production painting
+
+Choose the relevant guide below with `guide TOPIC.md` or open the installed file. Treat reported project settings as starting points. Keep expressive work wet when requested. For precise work start with a flat study, follow the form with broad marks and repair only unintended differences in unlit color or coverage. Inspect corners at full size and test at delivery scale. Keep one scene grid and palette across animation crops. Test eight drawings first.
+
+For repeating textures press T or send `{"op":"apply","events":[{"type":"set_tile","enabled":true}]}`. Send false to disable. Check the four joins. Save compact recordings with `{"op":"save_recording","path":"painting.json.gz"}`. Plain JSON still works. Expanded gzip input is limited to 512 MiB.
+
+- [Target-guided painting](TARGET_GUIDED_PAINTING.md)
+- [Stroke direction](STROKE_DIRECTION.md)
+- [Material recipes](MATERIAL_RECIPES.md)
+- [Production animation](PRODUCTION_ANIMATION.md)
+- [Game asset production](GAME_ASSET_PRODUCTION.md)
+- [Seamless textures](SEAMLESS_TEXTURES.md)
+- [Paint coverage](PAINT_COVERAGE.md)
+- [Metallic painting](METALLIC_PAINTING.md)
+- [Batch production](BATCH_PRODUCTION.md)
+- [Production quality checks](QUALITY_ASSURANCE.md)
+
+
 Read the [mixing reference](COLOR_MIXING.md) (in a source checkout, [docs](../../../docs/COLOR_MIXING.md)) and Studio's guide. `S` below means `python <this skill's folder>/scripts/studio.py`.
 
 ## Start

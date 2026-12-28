@@ -1,5 +1,23 @@
 # Painting with Pigment Studio
 
+## Production painting
+
+Choose the relevant guide below with `guide TOPIC.md` or open the installed file. Treat reported project settings as starting points. Keep expressive work wet when requested. For precise work start with a flat study, follow the form with broad marks and repair only unintended differences in unlit color or coverage. Inspect corners at full size and test at delivery scale. Keep one scene grid and palette across animation crops. Test eight drawings first.
+
+For repeating textures press T or send `{"op":"apply","events":[{"type":"set_tile","enabled":true}]}`. Send false to disable. Check the four joins. Save compact recordings with `{"op":"save_recording","path":"painting.json.gz"}`. Plain JSON still works. Expanded gzip input is limited to 512 MiB.
+
+- [Target-guided painting](TARGET_GUIDED_PAINTING.md)
+- [Stroke direction](STROKE_DIRECTION.md)
+- [Material recipes](MATERIAL_RECIPES.md)
+- [Production animation](PRODUCTION_ANIMATION.md)
+- [Game asset production](GAME_ASSET_PRODUCTION.md)
+- [Seamless textures](SEAMLESS_TEXTURES.md)
+- [Paint coverage](PAINT_COVERAGE.md)
+- [Metallic painting](METALLIC_PAINTING.md)
+- [Batch production](BATCH_PRODUCTION.md)
+- [Production quality checks](QUALITY_ASSURANCE.md)
+
+
 For agents painting through `--serve`. Studio simulates oil paint: pigments mix optically, wet layers disturb each other, and brushes run out. Run `workflows describe any-subject` for the stages of a painting. Run `capabilities --json` for every field.
 
 Use `guide list` for the embedded specialist guides and `guide BRUSHWORK.md` to print one. The installed skill includes the same files. Use [form](FORM_AND_STRUCTURE.md) to establish the drawing, [light](LIGHT_AND_ATMOSPHERE.md) to place shadows and reflections, [brushwork](BRUSHWORK.md) to distinguish materials and [storytelling](VISUAL_STORYTELLING.md) to show what happened. For small studies and comparison journals see [painting studies](PAINTING_STUDIES.md).
@@ -187,9 +205,9 @@ An agent attached to an open workbench can use all of these operations there. Wh
 {"op":"change_strokes","changes":[{"do":"bend","selected":true,"at":[210,140],"dx":0,"dy":-25,"reach":60}]}
 ```
 
-If nothing is selected, ask them to turn on **Move stroke** on the right side of the canvas and click the stroke. A click selects its whole part, and a second click only the stroke. They can select others while you are attached. Read the selection again before each change. Capture the canvas after a change and say what you did. `undo_strokes` takes back your changes one at a time, as long as nothing else was painted after them. The person can also undo them later. The workbench handles canvases up to 2048 × 2048, without ink or gravity.
+If nothing is selected, ask them to turn on **Move stroke** on the right side of the canvas and click the stroke. A click selects its whole part, and a second click only the stroke. They can select others while you are attached. Read the selection again before each change. Capture the canvas after a change and say what you did. `undo_strokes` takes back your changes one at a time, as long as nothing else was painted after them. The person can also undo them later. The workbench handles canvases up to 4,194,304 pixels, without ink or gravity.
 
-In the workbench, people do this with **Move stroke**. They click a stroke or draw a loop around several, and drag them. One stroke bends at its points, and **Add point** allows finer bends. Several strokes scale at the corners and turn at the ring around the cross, which they can drag to a joint. **Make part** gives them a name. Undo takes back every step. It works on canvases up to 2048 × 2048, without ink or gravity.
+In the workbench, people do this with **Move stroke**. They click a stroke or draw a loop around several, and drag them. One stroke bends at its points, and **Add point** allows finer bends. Several strokes scale at the corners and turn at the ring around the cross, which they can drag to a joint. **Make part** gives them a name. Undo takes back every step. It works on canvases up to 4,194,304 pixels, without ink or gravity.
 
 ## Glass plates
 
@@ -213,7 +231,7 @@ Plates are sheets of clear glass over your painting. Put the background on the b
 - Paint past the edge of the glass is lost, so a slide can show where a shape was cut off. Leave a margin around things that slide.
 - `capture` and `render` show all visible plates. To check one plate, hide the others. `inspect_pixel` and `brush_state` look at the active plate.
 - The board stays at the back and can't slide. Paint a background that moves on a plate.
-- Charcoal and underlayers go on the board only, and ink doesn't work with plates yet. A plate loses the direction of metallic brush strokes. Canvases can have at most 2048 × 2048 pixels.
+- Charcoal and underlayers go on the board only, and ink doesn't work with plates yet. A plate loses the direction of metallic brush strokes. Canvases can have at most 4,194,304 pixels.
 - `render` to a `.pigment` file keeps the plates and their frames. `save_recording` saves only the recording on the easel, and `load_recording` starts over without plates.
 
 ### Frames

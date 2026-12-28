@@ -457,6 +457,58 @@ pub struct Recording {
     pub events: Vec<RecordedEvent>,
 }
 
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    use std::io::Read;
+    if !compressed(path) {
+        return std::fs::read_to_string(path);
+    }
+    let mut text = String::new();
+    let limit = 512 * 1024 * 1024;
+    flate2::read::MultiGzDecoder::new(std::fs::File::open(path)?)
+        .take(limit + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Expanded recording exceeds 512 MiB",
+        ));
+    }
+    Ok(text)
+}
+fn compressed(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("gz"))
+}
+pub fn save(path: &Path, rec: &Recording) -> Result<(), String> {
+    let bytes = if compressed(path) {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        serde_json::to_writer(&mut encoder, rec).map_err(|e| e.to_string())?;
+        encoder.finish().map_err(|e| e.to_string())?
+    } else {
+        serde_json::to_vec_pretty(rec).map_err(|e| e.to_string())?
+    };
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+#[test]
+fn production_recording_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rec = Recording::default();
+    rec.events.push(RecordedEvent::SetTile { enabled: true });
+    for name in ["test.json", "test.json.gz"] {
+        let path = dir.path().join(name);
+        save(&path, &rec).unwrap();
+        let restored = Recording::parse(&read_text(&path).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&rec).unwrap(),
+            serde_json::to_value(&restored).unwrap()
+        );
+    }
+    let path = dir.path().join("broken.gz");
+    std::fs::write(&path, b"invalid").unwrap();
+    assert!(read_text(&path).is_err());
+}
+
 impl Default for Recording {
     fn default() -> Self {
         Self {
@@ -907,7 +959,7 @@ pub fn render_modes_headless(
     gl_normals: bool,
     export_bits: u8,
 ) -> Result<(usize, Vec<(String, std::path::PathBuf)>), String> {
-    let text = std::fs::read_to_string(recording_path).map_err(|e| e.to_string())?;
+    let text = read_text(recording_path).map_err(|e| e.to_string())?;
     let recording = Recording::parse(&text)?;
     let base_dir = recording_path
         .parent()
@@ -940,7 +992,7 @@ pub fn texture_set_headless(
     out_dir: &Path,
     options: &crate::texture_set::TextureSetOptions,
 ) -> Result<serde_json::Value, String> {
-    let text = std::fs::read_to_string(recording_path).map_err(|e| e.to_string())?;
+    let text = read_text(recording_path).map_err(|e| e.to_string())?;
     let recording = Recording::parse(&text)?;
     let base_dir = recording_path
         .parent()
@@ -1469,7 +1521,7 @@ pub fn render_batch(manifest_path: &Path) -> Result<Vec<BatchJobOutput>, String>
         let recording = if let Some(cached) = cache.get(&rec_path) {
             cached.clone()
         } else {
-            let rec_text = std::fs::read_to_string(&rec_path)
+            let rec_text = read_text(&rec_path)
                 .map_err(|e| format!("Job {index} recording {}: {e}", rec_path.display()))?;
             let parsed = Recording::parse(&rec_text)
                 .map_err(|e| format!("Job {index} recording {}: {e}", rec_path.display()))?;

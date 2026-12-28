@@ -1,0 +1,10 @@
+# Production quality checks
+
+Write down the intended value order, focus and delivery conditions. Capture each named pass and keep the last accepted version.
+
+1. Inspect a thumbnail for shape and focus. Check color with studio lighting off to avoid chasing reflections. Restore final lighting and inspect relief separately.
+2. Inspect full-size crops of corners, contacts, faces and hands. Check thin paint on contrasting backgrounds. Preserve intentional texture.
+3. Check the delivered result in context. View game art at camera scale, tiles repeated, and animation in motion. Inspect the worst frame pair separately.
+4. Change one suspected cause per trial. Compare before and after in the same light. Reopen saved files before retiring the session.
+
+Label evidence as measured with units and sample count, production-tested for a specific project, visual judgment for appearance, or experimental for unverified ideas. When several settings changed together record the uncertainty.

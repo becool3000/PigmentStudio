@@ -304,7 +304,7 @@ fn stack(
 fn check_canvas(dims: CanvasDims, board: &Recording) -> Result<(), String> {
     if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
         return Err(
-            "Glass plates and the camera need a canvas of at most 2048 × 2048 pixels.".into(),
+            "Glass plates and the camera need a canvas of at most 4,194,304 pixels.".into(),
         );
     }
     let ink = |_| "Glass plates and the camera don't work in a painting with ink yet.".to_owned();

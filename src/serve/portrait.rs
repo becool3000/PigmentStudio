@@ -135,7 +135,9 @@ impl ServeSession {
             };
             if let Some(last) = stages.last() {
                 let path = folder(&out, stages.len() - 1).join("recording.json");
-                rec = Recording::parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+                rec = Recording::parse(
+                    &crate::recording::read_text(&path).map_err(|e| e.to_string())?,
+                )?;
                 if rec.events.len() != last.events
                     || rec.underlayer_path.is_some()
                     || rec.canvas_width.unwrap_or(1024) != dims.width

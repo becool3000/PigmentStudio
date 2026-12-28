@@ -41,8 +41,8 @@ pub fn run(manifest_path: &Path, output: &Path) -> Result<(), String> {
     comparison.validate()?;
 
     let base_path = resolve_path(manifest_path.parent(), &comparison.base);
-    let text =
-        fs::read_to_string(&base_path).map_err(|err| format!("{}: {err}", base_path.display()))?;
+    let text = crate::recording::read_text(&base_path)
+        .map_err(|err| format!("{}: {err}", base_path.display()))?;
     let mut recording = Recording::parse(&text)?;
 
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {

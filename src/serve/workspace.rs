@@ -163,7 +163,8 @@ impl Book {
     }
     fn load(&self, s: &ServeSession, name: &str) -> Result<ServeSession, String> {
         let path = self.path(name, "json")?;
-        let recording = Recording::parse(&fs::read_to_string(&path).map_err(|e| e.to_string())?)?;
+        let recording =
+            Recording::parse(&crate::recording::read_text(&path).map_err(|e| e.to_string())?)?;
         for r in self.regions.values() {
             validate_bounds(r.bounds, recording.dims())?;
         }

@@ -78,7 +78,12 @@ def serve(folder):
             """Return False when the client asks to close the session."""
             while (line := client.recv_bytes().decode()) != "bye":
                 if line == "stop":
-                    ask(json.dumps({"op": "save_recording", "path": str(folder / "backup.json")}))
+                    saved = json.loads(ask(json.dumps({"op": "save_recording", "path": str(folder / "backup.json")})))
+                    if not saved.get("ok"):
+                        message = f"Backup failed. Session remains open. {saved.get('error')}"
+                        print(message, file=log, flush=True)
+                        client.send_bytes(message.encode())
+                        return True
                     client.send_bytes(b"Stopped. The strokes are in backup.json.")
                     return False
                 client.send_bytes(ask(line).encode())
@@ -86,7 +91,9 @@ def serve(folder):
 
         def expire():
             if client := connect(folder):
-                client.send_bytes(b"stop")
+                with client:
+                    client.send_bytes(b"stop")
+                    client.recv_bytes()
 
         try:
             ask('{"op":"ping"}')
@@ -109,11 +116,17 @@ def serve(folder):
         finally:
             info.unlink(missing_ok=True)
             (folder / "starting").unlink(missing_ok=True)
-            studio.stdin.close()
+            try:
+                studio.stdin.close()
+            except BrokenPipeError:
+                pass
             try:
                 studio.wait(20)
             except subprocess.TimeoutExpired:
+                print("Shutdown exceeded 20 seconds. Terminating Studio.", file=log, flush=True)
                 studio.kill()
+                studio.wait()
+            print(f"Studio exit code {studio.returncode}", file=log, flush=True)
 
 
 def connect(folder):
@@ -191,7 +204,10 @@ def stop(folder):
     client = connect(folder) or sys.exit("No session is running.")
     with client:
         client.send_bytes(b"stop")
-        print(client.recv_bytes().decode())
+        result = client.recv_bytes().decode()
+        if result.startswith("Backup failed"):
+            sys.exit(result)
+        print(result)
 
 
 def main():
