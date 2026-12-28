@@ -368,6 +368,7 @@ const SERVE_OPERATIONS: &[&str] = &[
     "mix_predict",
     "palette_inventory",
     "plan_marks",
+    "workspace",
     "capture",
     "brush_state",
     "render",
@@ -388,6 +389,8 @@ fn serve_capabilities(example: &Value) -> Value {
         "arguments": ["--serve"],
         "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
         "operations": SERVE_OPERATIONS,
+        "workspace":{"example":{"op":"workspace","request":{"action":"journal_start","dir":"study","notes":"Five pigments"}},
+            "actions":["journal_start","journal_note","journal_resume","journal_review","journal_checkpoint","journal_export","checkpoint_create","checkpoint_restore","checkpoint_list","checkpoint_compare","branch_create","branch_switch","branch_list","branch_delete","branch_export","region_define","region_remove","scene_set","landmark_set","study_create","study_variant","study_render","study_compare","study_export","preset_save","preset_load","preset_apply"]},
         "agent_marks":{"events":["gesture","paint_region","palette_deposit","palette_mix","palette_load","palette_gradient","palette_swatches"],
             "kinds":["sweep","polyline","flick","dab","rake","scrub","feather","scumble","stippling","drag","scrape","wash","fill","crosshatch","contour"],
             "example":{"op":"plan_marks","events":[{"type":"gesture","kind":"sweep","path":[[20,64],[80,32],[110,52]],"diameter":14}]},
@@ -594,6 +597,20 @@ mod tests {
         for metal in capabilities["metals"]["names"].as_array().unwrap() {
             serde_json::from_value::<crate::gpu::Metal>(metal.clone()).unwrap();
         }
+    }
+
+    #[test]
+    fn agent_tools_guide_requests_parse() {
+        let mut count = 0;
+        for line in include_str!("../docs/AGENT_TOOLS.md")
+            .lines()
+            .filter(|s| s.starts_with('{'))
+        {
+            serde_json::from_str::<crate::serve::ServeRequest>(line)
+                .unwrap_or_else(|e| panic!("{line}: {e}"));
+            count += 1;
+        }
+        assert!(count >= 24);
     }
 
     #[test]

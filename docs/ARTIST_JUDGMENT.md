@@ -24,6 +24,8 @@ Neutral passages help bright ones sing. If formerly distinct colors collapse int
 
 ## Review every pass
 
+Use the [inspection views](AGENT_TOOLS.md) to test one concern at a time. Compare grayscale to the value plan, then mirror or blur the thumbnail. Inspect the edge map for competing details. Try removing a passage on a branch before adding more. Use visual evidence to judge the result. Histograms and detail counts cannot score a painting.
+
 1. Do the shapes and values read at 256 px?
 2. Where does the eye land first?
 3. Is unwanted mud spreading?

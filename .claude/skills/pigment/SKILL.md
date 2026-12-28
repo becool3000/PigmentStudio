@@ -28,6 +28,7 @@ Choose only the specialist guides relevant to this piece. Look beside this file 
 
 | Decision | Read |
 |---|---|
+| Inspection, local references, palette actions, gestures, studies, protected areas, branches and persistent painting journals | AGENT_TOOLS.md |
 | Gesture, perspective, weight and connected silhouettes | FORM_AND_STRUCTURE.md |
 | Material marks, edges, texture and grouping | BRUSHWORK.md |
 | Directional light, depth, weather and water | LIGHT_AND_ATMOSPHERE.md |
@@ -35,6 +36,10 @@ Choose only the specialist guides relevant to this piece. Look beside this file 
 | Thumbnails, study requests, comparisons and experiments | PAINTING_STUDIES.md |
 
 For a complex scene, plan the structure, light and one visible clue to its story. Test value masses on a separate canvas. Keep a short checkpoint journal for multi-pass work. Record which passages to protect, what needs work and why. A study may be the entire requested deliverable.
+
+Use `S cli capabilities --json` to confirm available operations and `S cli guide AGENT_TOOLS.md` for live and headless examples. Read that guide before using the new operations. Prefer native gestures to reimplementing stroke geometry. Inspect the thumbnail, value groups and one meaningful crop. Review a real reference if one is available. Test uncertain marks in a separate study or branch. Use negative space to simplify silhouettes. Examples are choices, never a checklist of objects to add.
+
+For complex headless paintings use journal_start in a new folder. Save landmarks and lighting with scene_set. Checkpoint successful stages with descriptive notes, protect important contacts, and compare against the earlier state before accepting an experiment. Checkpoint the final head before closing. To resume, use journal_resume in a fresh session. Keep films and plates in full projects.
 
 Write a short script for each pass that prints JSON requests, then send them:
 

@@ -18,6 +18,7 @@ use std::{
 use winit::window::Window;
 
 const FILES: &[(&str, &str)] = &[
+    ("AGENT_TOOLS.md", include_str!("../docs/AGENT_TOOLS.md")),
     ("BRUSHWORK.md", include_str!("../docs/BRUSHWORK.md")),
     (
         "FORM_AND_STRUCTURE.md",
@@ -433,7 +434,7 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(guides().count(), 7);
+        assert_eq!(guides().count(), 8);
         for (name, text) in guides() {
             assert!(skill.read("SKILL.md").contains(name), "{name}");
             assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));

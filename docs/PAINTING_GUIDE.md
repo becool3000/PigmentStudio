@@ -6,6 +6,8 @@ Use `guide list` for the embedded specialist guides and `guide BRUSHWORK.md` to 
 
 ## The loop
 
+For agent vision, physical palette actions, expressive gestures and durable workspaces, read [Agent tools](AGENT_TOOLS.md) via `guide AGENT_TOOLS.md`. Check `capabilities --json` for support on the running build. The desktop View menu has a Studio Inspection snapshot panel.
+
 1. Look at the reference or picture the subject. Name the focal point, the light direction and three to five values from dark to light.
 2. Choose a short palette. Use the [mixing reference](COLOR_MIXING.md) or get starting recipes with `mix "#c89878" "#3a4a60"`. Develop intermediate hues as you paint.
 3. Paint one pass: a few related strokes in one `apply_batch`.

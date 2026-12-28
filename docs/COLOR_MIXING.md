@@ -27,6 +27,8 @@ Yellow and red give orange. Start yellower than the red-orange above for citrus 
 
 ## Starting palettes
 
+Follow the [physical mixing example](AGENT_TOOLS.md). Use mix_predict for a starting ratio, then deposit and mix two pigments on the plate. Sample the mixture and check brush_state after palette_load. Record any mismatch between predicted color and the wet result as an observation about that ground and load.
+
 For a major work, first make a small study in a separate Studio session or folder. Keep the user's canvas untouched. Arrange pure pigments in one row, secondary mixtures in another and complementary neutrals beneath. Compare white tints if available and mass tones. Without black, try several ultramarine and sienna ratios and judge the deepest useful dark. A restricted palette applies to every test as well as the final painting.
 
 Cross equal wet stripes at pickup 0.2, 0.9 and 1.8. Reset the brush between trials and keep width, pressure and laydown constant. Inspect the crossing and the trail. Choose a shadow, a light, a transition and a pickup range from the result. Save the study separately. For a fresh scripted painting, inspect nonzero channels across every set_mix in the recording and account for any other pigment sources before claiming a palette count.

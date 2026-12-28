@@ -15,6 +15,8 @@ Block in a connected mass. Add texture that follows the material. Resolve a hand
 
 ## Edge choices
 
+Try native gesture events in [Agent tools](AGENT_TOOLS.md). Use a few shaped fills for masses, then cut gaps back into a silhouette with strokes of the surrounding color. A hole in a fill skips runs and cannot remove earlier paint. Preview with plan_marks before placing a rake, scumble or contour beside an important edge.
+
 - **Hard** marks a precise contact, a silhouette against strong light or an important glint.
 - **Firm** describes a plane change that should remain legible at a distance.
 - **Soft** joins turning forms or receding layers of haze.

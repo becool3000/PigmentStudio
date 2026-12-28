@@ -16,6 +16,8 @@ cargo run --release --locked
 
 ## Automated test suite
 
+Run `cargo test --locked serve:: -- --test-threads=1` for inspection filters, gesture expansion, physical palette pickup, wet maps and branch replay. Run `cargo test --locked agent_` for the embedded examples and installed skill. In View → Studio Inspection, change the preview and refresh it after a stroke. Confirm pen taps on the floating window leave the painting untouched and repeat at different Windows display scales.
+
 For a cold desktop launch, confirm the loading splash appears before the workbench, drag it by its body, and check that it dismisses when the workbench window opens. Repeat at a higher Windows display scale. CLI commands and the benchmark should open without the splash.
 
 Studio keeps compiled shaders in `%LOCALAPPDATA%\Pigment Studio\shaders`. After a shader changes, the next start compiles it again, which takes up to 13 seconds. To time such a start, point `LOCALAPPDATA` at an empty folder for that run.

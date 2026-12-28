@@ -1,0 +1,82 @@
+# Agent tools for looking, painting and remembering
+
+Run `capabilities --json` first. These examples are individual JSON lines for `--serve`. In an attached workbench use display captures and the same new marks inside `apply_batch` with the current revision and a unique batch ID. Use absolute capture paths there. Keep analysis, file references, studies, palette queries and named workspaces in a headless session. The desktop View menu also offers Studio Inspection. Refresh its snapshot after painting.
+
+## Inspect before touching paint
+
+```json
+{"op":"capture","view":"grayscale","out":"values.png","max_edge":320}
+{"op":"capture","view":"notan","threshold":0.46,"out":"masses.png","max_edge":320}
+{"op":"inspect_view","region":{"x":10,"y":12,"width":90,"height":80},"sample":[48,30]}
+{"op":"inspect_view","path":"source.png","sample":[64,60],"grid":3,"out":"grid.png"}
+{"op":"inspect_view","path":"source.png","overlay":0.4,"out":"overlay.png"}
+{"op":"compare_sheet","paths":["values.png","masses.png"],"max_edge":320,"out":"studies.png"}
+```
+
+Display views include color, grayscale, notan, blurred, mirrored, edges, saturation and temperature. Inspect the thumbnail for large groups, then check a crop. Notan thresholds encoded luma from 0 to 1. Edge brightness amplifies local luma differences. Saturation uses HSV saturation and temperature compares red and blue. These are visual aids. The headless capture views wetness and thickness show the active drawing's wet mass compressed as mass / (1 + mass) and the engine height export. They ignore the camera and other plates, so use them without frame, camera or onion options.
+
+For `inspect_view`, omit path to inspect the displayed canvas. Supply a local PNG to inspect a reference or earlier capture, without importing it into the painting. Sample coordinates are absolute source pixels even with a crop. An overlay places the source at the specified opacity over the current canvas, stretched to the source bounds. Use matching framing for meaningful RGB differences. Grid divisions run from 2 to 64. Analysis uses the source before filtering, compositing and resizing.
+
+Read the 16-bin luma histogram, shadow/mid/light counts, dominant 32-level RGB bin centers, saturation, warm pixel fraction and local contrast. Grid summaries run left to right across three rows. Low edge density and low contrast can identify quiet areas. The edge-weighted center estimates where detail clusters. Confirm your interpretation by eye. Use inspect_pixel for actual wet and dry pigments, inspect_region for coverage and height and brush_state for paint remaining on a brush. A sheet fits up to 16 local PNGs to the first image's aspect ratio. max_edge limits each cell.
+
+## Gesture practice
+
+Test marks with plan_marks. Read the generated events and command count. Send the original gesture once inside apply or apply_batch. Only expanded ordinary brush events enter the recording.
+
+```json
+{"op":"plan_marks","events":[{"type":"gesture","kind":"sweep","brush":"filbert","recipe":[0,0,0,0,4,1,0,0],"path":[[20,96],[50,10],[100,72]],"diameter":18,"pressure_curve":"taper_both","speed":0.7,"pickup":0.8,"laydown":0.6,"group":"bank"}]}
+{"op":"apply","events":[{"type":"paint_region","brush":"flat","recipe":[1,0,0,0,3,1,0,0],"path":[[20,20],[110,25],[105,95],[18,102]],"holes":[[[49,41],[66,45],[62,68]]],"inset":4,"diameter":9,"overlap":0.35,"direction":12,"bend":1,"variation":0.15}]}
+```
+
+Use canvas or palette coordinates. Two, three or four path points form a line, quadratic or cubic curve. Longer paths and polyline join successive points. A dab uses the first point. Recipes are eight nonnegative parts in COLOR_MIXING.md order. Omit recipe to use the brush's existing load. With a recipe, clean defaults to true and auto_flow to false. Speed controls sample timestamps in pixels per millisecond. Pressure scales the chosen steady, lift, press or taper_both profile. Use count for repeated gestures. Preview near boundaries because offsets may extend outside the requested path.
+
+- Sweep for connected masses. Flick lifts toward a tip. Stippling places a spiral cluster.
+- Rake separates parallel strokes. Scumble breaks a light deposit across offsets. Scrub reverses direction between passes. Feather repeats progressively offset lifts.
+- Drag carries wet color. Wash uses low laydown. Scrape starts with a wiped palette knife and high pickup. Adjust pickup and laydown deliberately.
+- Paint_region fills an even-odd polygon with alternating runs. Set kind to crosshatch for a second perpendicular pass or contour to follow the boundary. Direction is clockwise in degrees. Inset moves the path inward, negative values expand it. Bend bows runs and variation changes arc and pressure. For curved outlines supply sampled contour points.
+- Holes exclude centerline spans. Leave clearance for bristles and bends. Check tight corners with plan_marks. For strict rectangular exclusions define protected regions. Split passes exceeding the existing batch limits after expansion.
+
+## Physical mixing
+
+```json
+{"op":"mix_predict","recipe":[5,0,0,0,2,0,0,0],"mass":0.9,"target":[85,100,38]}
+{"op":"apply","events":[{"type":"palette_deposit","recipe":[1,0,0,0,0,0,0,0],"path":[[80,76]],"diameter":64},{"type":"palette_deposit","recipe":[0,0,0,0,1,0,0,0],"path":[[123,76]],"diameter":64},{"type":"palette_mix","path":[[70,76],[133,76]],"diameter":25,"count":3},{"type":"palette_load","path":[[73,76],[129,76]],"brush":"round","diameter":18}]}
+{"op":"palette_inventory","points":[[80,76],[100,76],[123,76]]}
+{"op":"brush_state","brush":"round"}
+{"op":"apply","events":[{"type":"gesture","kind":"flick","path":[[30,90],[64,28]],"diameter":14}]}
+{"op":"apply","events":[{"type":"palette_gradient","recipes":[[0,0,0,0,4,1,0,0],[0,0,0,1,0,0,0,0]],"path":[[50,190],[460,190]],"count":7,"diameter":40}]}
+```
+
+Predict on a light ground and compare with the measured palette. Inventory takes 1–64 points. Mix and load disable auto flow and wipe unless clean is false. Paint without a recipe after loading. For distinct swatches use palette_swatches with one recipe per spot. Keep the path inside 512 × 256. Quantities deposited depend on load, pressure and footprint. Check actual mass before assuming a ratio.
+
+## Named workspaces
+
+```json
+{"op":"workspace","request":{"action":"journal_start","dir":"marsh","notes":"Keep the opening in the clouds","data":{"reference":"sky.png"}}}
+{"op":"workspace","request":{"action":"scene_set","name":"layout","data":{"horizon":455,"light":[1024,360],"vanishing_points":[[730,455]]}}}
+{"op":"workspace","request":{"action":"landmark_set","name":"pine","data":{"anchor":[271,553],"depth":"foreground","reflection_axis":271}}}
+{"op":"workspace","request":{"action":"region_define","name":"glow","bounds":[60,30,30,45],"protection":"warn","notes":"Protect the last warm light"}}
+{"op":"workspace","request":{"action":"checkpoint_create","name":"sky","notes":"Check edge separation"}}
+{"op":"workspace","request":{"action":"branch_create","name":"cool","from":"sky"}}
+{"op":"workspace","request":{"action":"branch_switch","name":"cool"}}
+{"op":"workspace","request":{"action":"journal_checkpoint","name":"cooler","notes":"Keep the upper sky"}}
+{"op":"workspace","request":{"action":"checkpoint_compare","names":["sky","cooler"],"out":"choice.png"}}
+{"op":"workspace","request":{"action":"journal_export","out":"progress.html"}}
+```
+
+Use one writer and a new folder for each journal. Choose distinct ASCII names with letters, digits, underscores or dashes. Scene and landmark data are editable planning notes shared by branches. Include camera, depth, registration and frame when relevant. Journal_note adds notes and data. Journal_review, checkpoint_list and branch_list return the index. Export HTML for an illustrated review or JSON for the index. Keep the whole folder for replay. Send action journal_resume with dir in a fresh session to restore the last saved active head. Explicitly checkpoint before closing. The source underlayer must remain available for imported grounds.
+
+Checkpoint_restore takes name. Branch_create defaults to the current easel. Branch_switch and restore save the current state before replacing it. Branch_export writes a new .png or .json for a named branch. Branch_delete removes an inactive branch label and keeps its snapshots. Optional expected_revision checks the painting revision. Use render with a .pigment output for the final project. Keep plates, animation and the dedicated portrait workflow separate from single-easel journals.
+
+Region_define takes [x,y,width,height] and protection. Observe and warn return region_contacts on intersecting submitted strokes. Protect rejects a whole paint pass if compiled dab bounds intersect, conservatively rejecting global operations. Compare tracks contacts and checkpoint_compare reports regional measurements. Region_remove takes name. These checks cover apply, apply_batch, preset_apply and plan_marks. They are painting aids, not a lock on history edits, restored snapshots, studies or manual painting.
+
+## Experiments and techniques
+
+```json
+{"op":"workspace","request":{"action":"study_create","name":"base"}}
+{"op":"workspace","request":{"action":"study_variant","name":"soft","data":{"purpose":"soft sky trial","events":[{"type":"gesture","kind":"wash","recipe":[0,0,0,1,1,0,0,0],"path":[[5,22],[95,38]],"diameter":30}]}}}
+{"op":"workspace","request":{"action":"study_render","from":"base","name":"soft"}}
+{"op":"workspace","request":{"action":"study_compare","names":["base","soft"],"out":"test.png"}}
+```
+
+Each study_render runs the named variant on a separate replay of from. Change one variable, give each trial a unique name and compare against the same base. Study_export also writes a comparison sheet. Preset_save stores named data with an events array and optional intent, example, palette and usage notes. Preset_load returns editable data. Review and adapt the path and recipes before using preset_apply on the current painting. Transfer a technique by saving that same data in another journal. Never apply a saved technique blindly over work in progress.

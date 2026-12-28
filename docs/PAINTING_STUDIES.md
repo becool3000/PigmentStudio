@@ -11,6 +11,8 @@ Use a fresh folder and separate session for studies. Keep an attached workbench 
 
 ## Checkpoint journal
 
+For single-easel studies use the [workspace operations](AGENT_TOOLS.md). Start a journal before painting. Use study_create once, then study_variant and study_render for each alternative. Compare candidates at matched scale with study_compare. A study is isolated from the easel. Use preset_apply to paint the chosen variant or restore its checkpoint. For live sessions keep the journal separately.
+
 Keep one row per pass in the artwork folder. Record the thumbnail and a restorable checkpoint for important transitions. For a single easel, keep a named recording. Use a project for plates and animation. Include the palette, light plan, protected regions and the next action when handing work to another session.
 
 | Pass and capture | Protect | Weakness | Next action |

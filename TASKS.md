@@ -1,5 +1,7 @@
 # Current tasks
 
+Agent painting tools are implemented in source. See [Agent tools](docs/AGENT_TOOLS.md) for the inspection, gesture and workspace protocols. Hands-on validation remains for the Studio Inspection window with a pen and mixed display scaling.
+
 Status: v0.1 prototype is implemented and passes all automated tests and benchmarks. Ready for hands-on pen tablet validation and new feature implementation.
 
 ## Neural appearance research

@@ -18,6 +18,7 @@ mod portrait;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 pub(crate) mod vision;
+mod workspace;
 
 use crate::plates::{DrawingChange, PlateChange, PlateRequest, Plates};
 use checkpoints::{Checkpoint, STRIDE};
@@ -61,6 +62,9 @@ struct BatchUndo {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServeRequest {
+    Workspace {
+        request: Box<workspace::Request>,
+    },
     Ping,
     WorkflowStart {
         workflow: String,
@@ -527,6 +531,7 @@ impl ServeResponse {
 }
 
 pub struct ServeSession {
+    book: Option<workspace::Book>,
     portrait: Option<portrait::Run>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -563,6 +568,7 @@ impl ServeSession {
         base_dir: Option<PathBuf>,
     ) -> Result<Self, String> {
         let mut session = Self {
+            book: None,
             portrait: None,
             device,
             queue,
@@ -998,6 +1004,36 @@ impl ServeSession {
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
+        let hits = match &req {
+            ServeRequest::ApplyBatch { id, .. } if self.batch_receipts.contains_key(id) => {
+                Vec::new()
+            }
+            ServeRequest::Apply { events }
+            | ServeRequest::ApplyBatch { events, .. }
+            | ServeRequest::PlanMarks { events } => self.guard_regions(events)?,
+            _ => Vec::new(),
+        };
+        let mut result = self.execute(req)?;
+        if !hits.is_empty() {
+            for hit in &hits {
+                if hit["mode"] == "warn" {
+                    if result.get("warnings").is_none() {
+                        result["warnings"] = serde_json::json!([]);
+                    }
+                    if let Some(w) = result["warnings"].as_array_mut() {
+                        w.push(serde_json::json!(format!(
+                            "Touches region {}. {}",
+                            hit["region"], hit["notes"]
+                        )));
+                    }
+                }
+            }
+            result["region_contacts"] = serde_json::Value::Array(hits);
+        }
+        Ok(result)
+    }
+
+    fn execute(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
         if self.portrait.is_some() {
             self.guard_portrait(&req)?;
         }
@@ -1032,6 +1068,7 @@ impl ServeSession {
             self.start_undo_boundary();
         }
         match req {
+            ServeRequest::Workspace { request } => self.workspace(*request),
             ServeRequest::WorkflowStart { workflow, out } => {
                 self.start_portrait(&workflow, out, false)
             }
@@ -1234,14 +1271,27 @@ impl ServeSession {
             }
             ServeRequest::PlanMarks { events } => {
                 let mut tile = self.tile_state;
-                let commands = compile_events_dims(
+                let mut scratch = Vec::new();
+                let mut count = 0;
+                let mut samples = 0;
+                for event in &events {
+                    samples += validate_batch_event(event, self.paint.dims)?;
+                }
+                compile_into(
                     &events,
                     &mut tile,
                     self.base_dir.as_deref(),
                     self.paint.dims,
+                    &mut scratch,
+                    &mut |cmds, _| {
+                        count += cmds.len();
+                        cmds.clear();
+                    },
                 )?;
+                count += scratch.len();
                 Ok(
-                    serde_json::json!({"events":events,"commands":commands.len(),"revision":self.revision}),
+                    serde_json::json!({"events":events,"commands":count,"samples":samples,"revision":self.revision,
+                    "fits_batch":!events.is_empty()&&events.len()<=MAX_BATCH_EVENTS && samples<=MAX_BATCH_SAMPLES && count<MAX_COMMANDS}),
                 )
             }
             ServeRequest::MixPredict {
