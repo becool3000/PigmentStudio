@@ -9,6 +9,19 @@ Read the [mixing reference](COLOR_MIXING.md) (in a source checkout, [docs](../..
 
 ## Start
 
+For representational art use REFERENCE_RESEARCH.md before painting. Research and reference-first request web observation. Offline skips the web. Imagination favors invention. Master-study examines decisions in a named work. Respect supplied-source limits. Record source links and observations.
+
+For /pigment professional use `S cli workflows describe professional` in step 3. Follow its eleven stages using regular headless commands and a workspace journal. Combine with palette and drying directions. Read relevant topics from the installed folder or repository docs. Try competing compositions and compare color keys. Revisit references and perform a subtraction critique before export.
+
+- REFERENCE_RESEARCH.md for reference selection.
+- OBSERVATIONAL_PAINTING.md for visual measurement.
+- COMPOSITION_AND_DESIGN.md for Notan and hierarchy.
+- COLOR_HARMONY.md for color keys.
+- TRADITIONAL_METHODS.md for method selection.
+- BRUSHWORK_RHYTHM.md for mark economy.
+- ART_CRITIQUE.md for final review.
+- SUBJECT_STUDIES.md for subject-specific cues.
+
 1. Work in a new folder for the painting. Paths in requests resolve against the folder where you run `start`.
 2. Run `S cli guide` and read all of it. It has the request formats, brush behavior, wet and dry rules, and fixes.
 3. Run `S cli workflows describe any-subject` for the stages. For a portrait, run `S cli workflows describe layered-portrait` instead.

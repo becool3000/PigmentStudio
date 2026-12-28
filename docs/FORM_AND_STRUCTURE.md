@@ -1,5 +1,7 @@
 # Form and structure
 
+For observation see [observational painting](OBSERVATIONAL_PAINTING.md). Measure the horizon as a fraction of height.
+
 Set the horizon and viewing height, then mark the largest envelope, axis and support points. Place overlaps in depth order. Trace a line of weight from the subject to its support and check the negative spaces. Use a separate thumbnail or light construction strokes that can become part of the paint.
 
 ## A windswept pine

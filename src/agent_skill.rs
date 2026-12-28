@@ -18,6 +18,32 @@ use std::{
 use winit::window::Window;
 
 const FILES: &[(&str, &str)] = &[
+    (
+        "REFERENCE_RESEARCH.md",
+        include_str!("../docs/REFERENCE_RESEARCH.md"),
+    ),
+    (
+        "OBSERVATIONAL_PAINTING.md",
+        include_str!("../docs/OBSERVATIONAL_PAINTING.md"),
+    ),
+    (
+        "COMPOSITION_AND_DESIGN.md",
+        include_str!("../docs/COMPOSITION_AND_DESIGN.md"),
+    ),
+    ("COLOR_HARMONY.md", include_str!("../docs/COLOR_HARMONY.md")),
+    (
+        "TRADITIONAL_METHODS.md",
+        include_str!("../docs/TRADITIONAL_METHODS.md"),
+    ),
+    (
+        "BRUSHWORK_RHYTHM.md",
+        include_str!("../docs/BRUSHWORK_RHYTHM.md"),
+    ),
+    ("ART_CRITIQUE.md", include_str!("../docs/ART_CRITIQUE.md")),
+    (
+        "SUBJECT_STUDIES.md",
+        include_str!("../docs/SUBJECT_STUDIES.md"),
+    ),
     ("AGENT_TOOLS.md", include_str!("../docs/AGENT_TOOLS.md")),
     ("BRUSHWORK.md", include_str!("../docs/BRUSHWORK.md")),
     (
@@ -434,7 +460,7 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(guides().count(), 8);
+        assert_eq!(guides().count(), 16);
         for (name, text) in guides() {
             assert!(skill.read("SKILL.md").contains(name), "{name}");
             assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));

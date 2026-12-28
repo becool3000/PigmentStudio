@@ -1,5 +1,7 @@
 # Mixing oil colors
 
+For palette see [color harmony](COLOR_HARMONY.md). Choose a key such as cool silver, warm gold, blue violet, earthy neutrals or pale high-key light.
+
 Read each formula as parts by mass. In channel order use Y Hansa yellow, B phthalo blue, M quinacridone magenta, W titanium white, U ultramarine blue, S burnt sienna, R cadmium red, K bone black. Divide by the sum for a `set_mix` recipe. For example Y5 B1 gives `[0.833333,0.166667,0,0,0,0,0,0]`. Start with less blue for yellow greens.
 
 Studio 0.7.0 swatches in reading order, four across. Each hex value samples the center of a single 78 px round stroke on white at full pressure and 0.95 laydown. Ground, thickness, carry and lighting change the result. In a checkout see `docs/mixing-swatches.png`.

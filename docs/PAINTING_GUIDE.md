@@ -6,6 +6,8 @@ Use `guide list` for the embedded specialist guides and `guide BRUSHWORK.md` to 
 
 ## The loop
 
+For a substantial painting run `workflows describe professional` and read REFERENCE_RESEARCH.md. Follow the stages through normal agent requests. Use ART_CRITIQUE.md before accepting the final state.
+
 For agent vision, physical palette actions, expressive gestures and durable workspaces, read [Agent tools](AGENT_TOOLS.md) via `guide AGENT_TOOLS.md`. Check `capabilities --json` for support on the running build. The desktop View menu has a Studio Inspection snapshot panel.
 
 1. Look at the reference or picture the subject. Name the focal point, the light direction and three to five values from dark to light.

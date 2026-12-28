@@ -1,5 +1,7 @@
 # Artist judgment
 
+For critique see [art critique](ART_CRITIQUE.md). Inspect color, grayscale, mirrored, blurred, edge and saturation captures.
+
 ## Plan the light
 
 Name the subject, light direction and intended first glance. Reduce the scene to three to five value groups. Choose a dominant temperature and a counterpoint. For a sunset, try cool upper sky against a warm horizon, warm sunlight beside cool shadows and a touch of warm reflected light inside the shadow. Keep distant hills cooler, quieter and closer in value than the foreground when haze calls for it. Test a complementary accent beside the focal hue before mixing the two together.

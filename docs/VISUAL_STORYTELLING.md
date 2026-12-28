@@ -1,5 +1,7 @@
 # Visual storytelling
 
+For design see [composition and design](COMPOSITION_AND_DESIGN.md). Make three competing two-value Notans.
+
 State the moment in one sentence. Name what happened just before it, what is changing now and what a viewer could infer without the title. Choose two or three visible clues at different scales.
 
 | Moment | Large clue | Smaller evidence |

@@ -1,5 +1,7 @@
 # Painting studies and checkpoints
 
+For research see [reference research](REFERENCE_RESEARCH.md). For representational work use available web and image tools unless the user chooses offline, imagination or supplied sources only.
+
 Use a fresh folder and separate session for studies. Keep an attached workbench and existing paintings intact. Save a study before stopping its session. Carry the chosen framing, value relationships and palette into the finished piece.
 
 | Direction after /pigment | Study and deliverable |

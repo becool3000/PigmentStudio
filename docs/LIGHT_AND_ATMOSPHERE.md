@@ -1,5 +1,7 @@
 # Light and atmosphere
 
+For block-in see [traditional methods](TRADITIONAL_METHODS.md). Select a method that fits the brief.
+
 Write a short light plan. Locate the source relative to the subject, its direction and color, the ambient sky, the deepest occlusion, reflected light and the edges that can catch a rim. Check each object against this plan before detailing.
 
 For a low sun behind and right of a pine, keep most of the trunk in cool shadow. Catch a few right-facing ridges with warm light. Allow a little bounce from the water under a limb. Anchor roots with contact shadows and project longer shadows away from the sun across the actual ground. Break the rim where another form blocks the source.

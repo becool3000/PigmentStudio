@@ -1,5 +1,7 @@
 # Brushwork by material
 
+For detail see [brushwork rhythm](BRUSHWORK_RHYTHM.md). Alternate connected shapes, intermediate breaks and rare precise marks.
+
 Block in a connected mass. Add texture that follows the material. Resolve a handful of details where the viewer needs scale, contrast or a clue to the subject. Check that the mass survives when reduced to a thumbnail.
 
 | Material | Starting brush | Direction and interruption |

@@ -113,7 +113,94 @@ const ANY_SUBJECT: Workflow = Workflow {
     outputs: &["Native .pigment project", "PNG", "Replayable recording JSON"],
 };
 
-pub const WORKFLOWS: &[Workflow] = &[ANY_SUBJECT, LAYERED, Workflow {
+const PROFESSIONAL: Workflow = Workflow {
+    id: "professional",
+    title: "Professional painting",
+    summary:
+        "Develop an original painting through research, studies, selective detail and critique.",
+    inputs: &["Subject, constraints and optional references"],
+    checkpoints: &[
+        Checkpoint {
+            id: "research",
+            title: "Research",
+            steps: &["Collect complementary references and credit them."],
+            tools: &["Host image search and journal_note"],
+            review: &["Which question does each image answer?"],
+        },
+        Checkpoint {
+            id: "observation",
+            title: "Observation",
+            steps: &["Measure proportions, lighting and negative shapes."],
+            tools: &["inspect_view"],
+            review: &["What surprised you?"],
+        },
+        Checkpoint {
+            id: "design",
+            title: "Design",
+            steps: &["Compare three distinct silhouettes."],
+            tools: &["study_compare"],
+            review: &["Which reads at a glance?"],
+        },
+        Checkpoint {
+            id: "values",
+            title: "Values",
+            steps: &["Group three to five tones and plan edges."],
+            tools: &["capture"],
+            review: &["Where is the sharpest contrast?"],
+        },
+        Checkpoint {
+            id: "palette",
+            title: "Palette",
+            steps: &["Test physical mixtures and color keys for finalists."],
+            tools: &["palette_inventory"],
+            review: &["Which key unifies the scene?"],
+        },
+        Checkpoint {
+            id: "block-in",
+            title: "Block-in",
+            steps: &["Tone the ground and connect major masses."],
+            tools: &["paint_region"],
+            review: &["Does the composition survive blur?"],
+        },
+        Checkpoint {
+            id: "development",
+            title: "Development",
+            steps: &["Model planes and cut back negative space."],
+            tools: &["gesture"],
+            review: &["Does the light agree across forms?"],
+        },
+        Checkpoint {
+            id: "detail",
+            title: "Detail",
+            steps: &["Resolve selective focal marks."],
+            tools: &["plan_marks"],
+            review: &["What can remain implied?"],
+        },
+        Checkpoint {
+            id: "critique",
+            title: "Critique",
+            steps: &["Compare inspection views and earlier checkpoints."],
+            tools: &["checkpoint_compare"],
+            review: &["Which three weaknesses matter most?"],
+        },
+        Checkpoint {
+            id: "refinement",
+            title: "Refinement",
+            steps: &["Try subtraction before adding marks."],
+            tools: &["branch_switch"],
+            review: &["Is the earlier version stronger?"],
+        },
+        Checkpoint {
+            id: "preservation",
+            title: "Preservation",
+            steps: &["Save the project, PNG, recording and illustrated journal."],
+            tools: &["journal_export, render, save_recording"],
+            review: &["Can another session resume?"],
+        },
+    ],
+    outputs: &["PNG", "Native project", "Recording", "Journal"],
+};
+pub const WORKFLOWS: &[Workflow] = &[ANY_SUBJECT, LAYERED, PROFESSIONAL, Workflow {
     id: "portrait",
     title: "Traditional portrait painting",
     summary: "Build the likeness in monochrome, establish color and form, then refine the details. Adapt brushwork, palette, and finish to the reference.",

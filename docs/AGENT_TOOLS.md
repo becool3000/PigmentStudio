@@ -1,5 +1,7 @@
 # Agent tools for looking, painting and remembering
 
+For observation see [subject studies](SUBJECT_STUDIES.md). Study a subject at both silhouette and detail scale.
+
 Run `capabilities --json` first. These examples are individual JSON lines for `--serve`. In an attached workbench use display captures and the same new marks inside `apply_batch` with the current revision and a unique batch ID. Use absolute capture paths there. Keep analysis, file references, studies, palette queries and named workspaces in a headless session. The desktop View menu also offers Studio Inspection. Refresh its snapshot after painting.
 
 ## Inspect before touching paint
