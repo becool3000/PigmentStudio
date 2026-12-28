@@ -11,3 +11,7 @@ Preserve atlas coordinates. Isolate a replacement patch and compare unchanged re
 ## Studio checks
 
 Use inspect_scale for delivery size and inspect_composite with the actual terrain background. Reassess silhouette contrast before refining detail. See [Agent tools](AGENT_TOOLS.md) for requests and limits.
+
+## Target planning
+
+Use plan_target on an untiled asset with a shared palette and plan_clip for individual silhouettes. Inspect on the game background. Use the separate tiling workflow for repeating ground. See [Agent tools](AGENT_TOOLS.md) for the protocol.

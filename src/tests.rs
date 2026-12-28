@@ -2985,7 +2985,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
                 .events
                 .extend(candidate.iter().cloned().map(|mut event| {
                     if let RecordedEvent::Stroke { transfer, .. } = &mut event {
-                        *transfer = settings;
+                        *transfer = settings.clone();
                     }
                     event
                 }));
@@ -3009,6 +3009,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
     let (lifted, lifted_loads) = render(
         true,
         Some(recording::PaintTransfer {
+            clip: None,
             pickup: 1.4,
             laydown: 0.0,
         }),
@@ -3016,6 +3017,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
     let (deposited, deposited_loads) = render(
         true,
         Some(recording::PaintTransfer {
+            clip: None,
             pickup: 0.0,
             laydown: 1.4,
         }),
@@ -3023,10 +3025,19 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
     let (retained, retained_loads) = render(
         true,
         Some(recording::PaintTransfer {
+            clip: None,
             pickup: 0.0,
             laydown: 0.55,
         }),
     );
+    let (clipped, clipped_loads) = render(
+        true,
+        Some(recording::PaintTransfer {
+            clip: Some(vec![[50, 40, 150, 170], [250, 65, 120, 80]]),
+            ..Default::default()
+        }),
+    );
+    assert!(before != clipped);
     let load_mass = |loads: &[u8], brush: Brush| {
         let start = brush.load_start() as usize;
         let lanes = if brush.is_directional() { 3 } else { 1 };
@@ -3063,6 +3074,7 @@ fn dx12_pickup_and_laydown_independently_conserve_wet_pigment() {
         (&lifted, &lifted_loads),
         (&deposited, &deposited_loads),
         (&retained, &retained_loads),
+        (&clipped, &clipped_loads),
     ] {
         for (a, b) in sum(&before, &initial_loads)
             .into_iter()

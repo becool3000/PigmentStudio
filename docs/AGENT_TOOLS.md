@@ -38,9 +38,37 @@ Use these six operations in headless --serve. They leave the painting untouched.
 
 Read checked_pixels, flagged_pixels and region_count. The largest 64 four-connected regions include x, y, width, height, pixels and peak error or alpha shortfall. Coordinates start at the top left. Optional out shows yellow through red for increasing errors. Optional mask writes every flagged pixel in white. Check intentional broken paint by eye.
 
-**Plan repairs.** Use a canvas-sized mask for one local color at a time. Choose a matching eight-part pigment recipe. The white example above only suits a white ground. Diameter is 1–256 pixels. Horizontal scan spacing defaults to half the diameter rounded down, at least one. Use spacing 1 for isolated specks. Up to 128 gestures return in events. Pass next as start with identical settings for another page until next is null. Review a small subset with plan_marks, checkpoint, then submit the original selected gestures through apply. Observe expanded limits for apply_batch. Reinspect before continuing. Only centers follow selected spans. Bristles can cross the boundary. Leave clearance, use region_define for strict rectangular protection and avoid repainting unrelated colors.
+**Plan repairs.** Use a canvas-sized mask for one local color at a time. Choose a matching eight-part pigment recipe. The white example above only suits a white ground. Diameter is 1–256 pixels. Horizontal scan spacing defaults to half the diameter rounded down, at least one. Use spacing 1 for isolated specks. Up to 128 gestures return in events. Pass next as start with identical settings for another page until next is null. Review a small subset with plan_marks, checkpoint, then submit the original selected gestures through apply. Observe expanded limits for apply_batch. Reinspect before continuing. Each planned correction includes a hard oil clip. Use region_define for additional protection and avoid repainting unrelated colors.
 
 **Check delivery.** Tile compares the average largest RGBA channel step across each seam with the largest interior row or column average. Review flags a larger seam. Inspect the optional 2 by 2 sheet visually too. Omit out for large tiles whose sheet would exceed 8192 per side or 16 megapixels. Scale and composite require a PNG out and exact nonzero width and height no larger than the source. Preserve aspect ratio yourself. Composite places the resized foreground inside the background at x,y (centered when omitted). Check the actual game camera separately.
+
+## Painting from a study
+
+These headless requests return plans. The canvas changes only when you submit events. Use your own study or a permitted target, aligned to the current canvas. All PNG inputs must match the canvas exactly. Turn tiling off before using clips.
+
+```json
+{"op":"material_presets"}
+{"op":"plan_target","target":"study.png","stage":"block","material":"sky","palette_size":12,"seed":17,"limit":16}
+{"op":"plan_target","target":"study.png","stage":"model","material":"water","include":"creek.png","protect":"approved.png","threshold":26,"min_alpha":200,"seed":17}
+{"op":"plan_target","target":"study.png","stage":"detail","material":"figure","direction_map":"flow.png","turn_deg":3,"spacing":3,"diameter":5,"limit":12}
+{"op":"plan_clip","polygon":[[10,10],[100,10],[64,80]],"protect":"eyes.png"}
+{"op":"plan_clip","mask":"silhouette.png"}
+{"op":"plan_marks","events":[{"type":"gesture","kind":"sweep","path":[[12,30],[88,48]],"clip":[[20,20,40,40]],"recipe":[0,0,0,0,4,1,0,0],"diameter":24}]}
+```
+
+**Choose paint.** Query material_presets for oil (default), figure, sky, water, grass, snow and stone. Each describes the brush, block diameter, length in diameters, pressure, maximum random turn, fallback direction and wet pickup. These are editable starting points. Use a different include mask and material for each major surface.
+
+The planner samples frequent, separated target colors and fits physical recipes with Studio's spectral mixer. palette_size defaults to 12 and accepts 1–48. For a restricted palette supply palette instead, an array of 1–48 eight-channel recipes in the standard mix order. The planner chooses the closest predicted RGB among these recipes. Include premixed colors you want to see. Save the returned palette and reuse it for subsequent pages and related drawings. predicted_rgb estimates a paint film. Wet mixing and the ground can change the result.
+
+**Review a page.** Start with a small limit (1–128, default 64). Read events, preview a few with plan_marks, save a checkpoint and send the original gestures through apply. They become editable strokes. Inspect the result. Continue with next as start until next is null. Keep the target, seed, palette, masks and grid settings fixed within a pass. A sparse page can be empty. Restart at zero for a new stage. Keep pass order explicit and dry only if the painting calls for it.
+
+**Refine selectively.** Block lays broad paint on eligible target pixels. Model halves the default diameter. Detail uses a Round at one fifth diameter. Model and detail reread current albedo and transparent coverage on each request. They select pixels with largest RGB channel error above 26 or 40 respectively, or alpha below 200. Override threshold and min_alpha in 0–255. Setting threshold also enables selective block painting. Use protect on approved passages. Include and protect use the same white selection rule as inspect_difference. Target alpha below 128 is always excluded. Stop when the image reads at delivery size.
+
+**Steer the marks.** Diameter accepts 1–128 pixels. Spacing accepts 1–256 and defaults to half the diameter. Small spacing finds narrow accents. Seed fixes the jittered grid. A local brightness gradient supplies the edge tangent. Each path tracks the tangent every four pixels and stops at strong color changes or selection boundaries. Optional direction_map uses red 0–255 for 0–180 degrees clockwise from horizontal. Transparent map pixels fall back to image analysis. Use turn_deg from 0 to 90 to limit random deviation.
+
+**Clip the entire brush.** plan_clip intersects an optional white mask with an optional polygon and subtracts protect. Copy its clip array to a gesture or paint_region, or to transfer.clip on an ordinary stroke. Each rectangle is [x,y,width,height] in absolute canvas pixels. Oil pickup and deposition run only inside these rectangles. Both plan_target and plan_corrections already embed local clips. The recording retains the rectangles without external files. Clips remain fixed in canvas space if a stroke moves.
+
+Use 1–512 disjoint rectangles per clip. Split complex masks into smaller regions or reduce the target brush diameter. This is a hard boundary for untiled canvas oil. Ink, charcoal, erasing and palette marks are unsupported. Later gravity, other strokes and unrelated edits can still move paint across the boundary. Subdivided contacts can change wet transfer near detailed edges. Inspect a test patch first.
 
 ## Gesture practice
 

@@ -11,3 +11,7 @@ Patch holes in the surrounding color and inspect again. The film team measured a
 ## Studio checks
 
 Run inspect_coverage with an include mask for the silhouette. Save a mask for plan_corrections with spacing 1. Inspect the transparent result again after the first few gestures. See [Agent tools](AGENT_TOOLS.md) for requests and limits.
+
+## Target planning
+
+Use plan_clip for an exact hard oil silhouette. Supply a polygon, white mask or both. Copy clip to paint_region or gesture. Target and repair plans already carry their own contacts. Turn tiling off. Check the actual alpha after painting. See [Agent tools](AGENT_TOOLS.md) for the protocol.

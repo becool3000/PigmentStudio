@@ -158,8 +158,8 @@ const PROFESSIONAL: Workflow = Workflow {
         Checkpoint {
             id: "block-in",
             title: "Block-in",
-            steps: &["Tone the ground and connect major masses."],
-            tools: &["paint_region"],
+            steps: &["Tone the ground and connect major masses. For a registered study, review a block page before applying it."],
+            tools: &["paint_region", "material_presets", "plan_target", "plan_clip"],
             review: &["Does the composition survive blur?"],
         },
         Checkpoint {
@@ -186,8 +186,8 @@ const PROFESSIONAL: Workflow = Workflow {
         Checkpoint {
             id: "refinement",
             title: "Refinement",
-            steps: &["Try subtraction before adding marks."],
-            tools: &["branch_switch"],
+            steps: &["Try subtraction before adding marks. Protect successful passages and inspect a selective detail pass."],
+            tools: &["branch_switch", "inspect_difference", "inspect_coverage", "plan_target"],
             review: &["Is the earlier version stronger?"],
         },
         Checkpoint {

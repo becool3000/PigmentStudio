@@ -1,8 +1,10 @@
 //! Read-only production checks. Masks use canvas coordinates and white for selected pixels.
+mod target;
 use super::*;
 use serde_json::{json, Value};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+pub use target::TargetPlan;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -296,12 +298,21 @@ fn plan(
                 mark["kind"] = json!("polyline");
                 mark["path"] = json!([left, [x as f32 - 0.5, left[1]]]);
             }
+            let height = (1..gap as usize)
+                .take_while(|dy| {
+                    let k = (y + dy) * w;
+                    y + dy < im.d.height as usize
+                        && im.p[4 * (k + a)..4 * (k + x)].chunks_exact(4).all(white)
+                })
+                .count()
+                + 1;
+            mark["clip"] = json!([[a, y, x - a, height]]);
             gestures::expand(mark.clone())?;
             events.push(mark);
         }
     }
     Ok(
-        json!({"events":events,"next":next,"warning":"Only stroke centers are constrained. Bristles can extend outside the mask."}),
+        json!({"events":events,"next":next,"warning":"Oil contact is clipped to selected spans. Use spacing 1 for narrow gaps."}),
     )
 }
 
@@ -328,6 +339,13 @@ impl ServeSession {
     pub(super) fn production(&mut self, req: ServeRequest) -> Result<Value, String> {
         use ServeRequest::*;
         match req {
+            MaterialPresets => Ok(target::presets()),
+            PlanClip {
+                mask,
+                polygon,
+                protect,
+            } => target::plan_clip(self.paint.dims, mask, polygon, protect),
+            PlanTarget(options) => self.target_plan(options),
             InspectDifference {
                 path,
                 target,

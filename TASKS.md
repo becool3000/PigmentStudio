@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Phase 3 target-guided oil planning, material presets, form-following marks, selective refinement and physical clips.
+
 - [x] Phase 2 headless difference and coverage masks, selective repair planning, tile inspection and delivery previews.
 
 - [x] Phase 1 production guides, session diagnostics, gzip recordings and canvas area wording.

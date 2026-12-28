@@ -49,7 +49,7 @@ fn oklab(rgb: [u8; 3]) -> [f32; 3] {
     ]
 }
 
-fn painted(recipe: [f32; 8]) -> [u8; 3] {
+pub(crate) fn painted(recipe: [f32; 8]) -> [u8; 3] {
     pigment::rgb(recipe.map(|part| part * FILM))
 }
 

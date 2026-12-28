@@ -11,3 +11,7 @@ Use a flat study to plan the big shapes, local colors and light. Keep it registe
 ## Studio checks
 
 Use inspect_difference with a matching target and mask output. Inspect the biggest regions, protect accepted features and plan_corrections separately for each local recipe. See [Agent tools](AGENT_TOOLS.md) for requests and limits.
+
+## Target planning
+
+Run material_presets, then plan_target on an aligned PNG. Begin with stage block and limit 8. Reuse palette, seed and next as start. Submit the reviewed events with apply. Reset start for model and detail. Each refinement reads the current canvas. Protect successful regions with a white-on-black protect PNG. To limit pigments, supply palette containing only the allowed mixtures, including the intermediate greens or neutrals you want. See [Agent tools](AGENT_TOOLS.md) for the protocol.

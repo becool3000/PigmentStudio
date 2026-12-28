@@ -66,6 +66,13 @@ pub enum ServeRequest {
     Workspace {
         request: Box<workspace::Request>,
     },
+    MaterialPresets,
+    PlanTarget(production::TargetPlan),
+    PlanClip {
+        mask: Option<PathBuf>,
+        polygon: Option<Vec<[f32; 2]>>,
+        protect: Option<PathBuf>,
+    },
     InspectDifference {
         path: Option<PathBuf>,
         target: PathBuf,
@@ -1139,7 +1146,10 @@ impl ServeSession {
                 self.portrait_checkpoint(stage, notes)
             }
             ServeRequest::WorkflowFinish { mp4 } => self.finish_portrait(mp4),
-            req @ (ServeRequest::InspectDifference { .. }
+            req @ (ServeRequest::PlanTarget(_)
+            | ServeRequest::PlanClip { .. }
+            | ServeRequest::MaterialPresets
+            | ServeRequest::InspectDifference { .. }
             | ServeRequest::InspectCoverage { .. }
             | ServeRequest::InspectTile { .. }
             | ServeRequest::InspectScale { .. }

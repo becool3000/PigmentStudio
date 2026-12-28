@@ -313,6 +313,16 @@ pub struct BrushContact {
 }
 
 impl Dab {
+    pub(crate) fn clipped(mut self, [x, y, w, h]: [u32; 4]) -> Option<Self> {
+        let [a, b, c, d] = self.bounds;
+        let (left, top) = (x.max(a), y.max(b));
+        let (right, bottom) = ((x + w).min(a + c), (y + h).min(b + d));
+        if right <= left || bottom <= top {
+            return None;
+        }
+        self.bounds = [left, top, right - left, bottom - top];
+        Some(self)
+    }
     pub fn bounds(&self) -> [u32; 4] {
         self.bounds
     }

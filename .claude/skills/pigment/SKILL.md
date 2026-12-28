@@ -7,7 +7,9 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 ## Production painting
 
-Use [Agent tools](AGENT_TOOLS.md) for the six headless checks. Compare registered studies with inspect_difference, locate holes with inspect_coverage and exclude approved areas with protect. Review the mask and plan_corrections gestures before applying a small test. Bristles can extend beyond selected pixels. Recheck with inspect_tile for repeats, inspect_scale for delivery size and inspect_composite on the intended background.
+For a target-guided painting, read [Target-guided painting](TARGET_GUIDED_PAINTING.md) and [Agent tools](AGENT_TOOLS.md). Query material_presets, then use plan_target on a registered study. Keep the returned palette, preview a few events with plan_marks, checkpoint and apply the chosen gestures. Work through block, model and selective detail. Inspect between pages. Use include and protect to preserve successful passages. Use plan_clip for hard polygon or PNG boundaries on untiled oil strokes. Keep expressive work freehand when no target is needed.
+
+Use [Agent tools](AGENT_TOOLS.md) for the six headless checks. Compare registered studies with inspect_difference, locate holes with inspect_coverage and exclude approved areas with protect. Review the mask and plan_corrections gestures before applying a small test. Planned repairs now constrain pickup and deposition to selected spans. Recheck with inspect_tile for repeats, inspect_scale for delivery size and inspect_composite on the intended background.
 
 Choose the relevant guide below with `guide TOPIC.md` or open the installed file. Treat reported project settings as starting points. Keep expressive work wet when requested. For precise work start with a flat study, follow the form with broad marks and repair only unintended differences in unlit color or coverage. Inspect corners at full size and test at delivery scale. Keep one scene grid and palette across animation crops. Test eight drawings first.
 

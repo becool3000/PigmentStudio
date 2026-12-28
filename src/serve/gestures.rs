@@ -17,6 +17,7 @@ struct Mark {
     speed: Option<f32>,
     pressure_curve: Option<String>,
     pressure: Option<f32>,
+    clip: Option<Vec<[u32; 4]>>,
     pickup: Option<f32>,
     laydown: Option<f32>,
     recipe: Option<Recipe>,
@@ -290,7 +291,7 @@ impl Mark {
         };
         Ok(
             json!({"type":"stroke","brush":b,"surface":self.surface.unwrap_or(SurfaceKind::Canvas),"group":self.group,"diameter":d,
-      "samples":samples,"auto_follow":true,"transfer":{"pickup":self.pickup.unwrap_or(pickup),"laydown":self.laydown.unwrap_or(laydown)}}),
+      "samples":samples,"auto_follow":true,"transfer":{"clip":self.clip,"pickup":self.pickup.unwrap_or(pickup),"laydown":self.laydown.unwrap_or(laydown)}}),
         )
     }
 }

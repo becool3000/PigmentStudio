@@ -184,9 +184,11 @@ pub struct RecordedSample {
     pub angle_deg: Option<f32>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PaintTransfer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip: Option<Vec<[u32; 4]>>,
     pub pickup: f32,
     pub laydown: f32,
 }
@@ -194,6 +196,7 @@ pub struct PaintTransfer {
 impl Default for PaintTransfer {
     fn default() -> Self {
         Self {
+            clip: None,
             pickup: 1.0,
             laydown: 1.0,
         }
@@ -609,6 +612,31 @@ pub fn compile_events_dims(
     Ok(commands)
 }
 
+// Restrict both gather and deposition using the same dispatch bounds.
+// Adjacent mask spans never overlap, so no pixel is charged twice per contact.
+fn clip_commands(
+    commands: &mut Vec<Command>,
+    start: usize,
+    rects: &[[u32; 4]],
+    tile: bool,
+    flush: &mut dyn FnMut(&mut Vec<Command>, bool),
+) {
+    for cmd in commands.split_off(start) {
+        if let Command::Dab(dab) = cmd {
+            for &rect in rects {
+                if let Some(piece) = dab.clipped(rect) {
+                    commands.push(Command::Dab(piece));
+                    if commands.len() >= gpu::MAX_COMMANDS {
+                        flush(commands, tile);
+                    }
+                }
+            }
+        } else {
+            commands.push(cmd);
+        }
+    }
+}
+
 /// Keep only a small run of commands while replaying. A decoded substrate can
 /// itself be hundreds of MB, so submit each import alone, before decoding another.
 /// Callers collecting a fixed batch keep the commands instead of draining them.
@@ -740,7 +768,37 @@ pub(crate) fn compile_into(
                         return Err("Pickup and laydown must be between 0 and 2.".into());
                     }
                 }
-                let transfer = transfer.filter(|s| s.pickup != 1.0 || s.laydown != 1.0);
+                let clip = transfer.as_ref().and_then(|s| s.clip.as_deref());
+                if let Some(rects) = clip {
+                    if !matches!(surface, SurfaceKind::Canvas)
+                        || tile.unwrap_or(*tile_state)
+                        || rects.is_empty()
+                        || rects.len() > 512
+                    {
+                        return Err(
+                            "Clip needs 1–512 non-overlapping rectangles on an untiled oil canvas"
+                                .into(),
+                        );
+                    }
+                    for (i, &[x, y, w, h]) in rects.iter().enumerate() {
+                        if w == 0
+                            || h == 0
+                            || x.saturating_add(w) > dims.width
+                            || y.saturating_add(h) > dims.height
+                            || rects[..i].iter().any(|&[a, b, c, d]| {
+                                x < a + c && y < b + d && a < x + w && b < y + h
+                            })
+                        {
+                            return Err(
+                                "Clip rectangles must be disjoint, nonempty and inside the canvas"
+                                    .into(),
+                            );
+                        }
+                    }
+                }
+                let transfer = transfer
+                    .as_ref()
+                    .filter(|s| s.pickup != 1.0 || s.laydown != 1.0);
                 let Some((first, rest)) = samples.split_first() else {
                     continue;
                 };
@@ -815,12 +873,18 @@ pub(crate) fn compile_into(
                     stroke.extend(to_sample(s), commands);
                     if commands.len() - first_command >= gpu::MAX_COMMANDS {
                         prepare(&mut commands[first_command..]);
+                        if let Some(rects) = clip {
+                            clip_commands(commands, first_command, rects, *tile_state, flush);
+                        }
                         flush(commands, *tile_state);
                         first_command = commands.len();
                     }
                 }
                 stroke.finish(commands);
                 prepare(&mut commands[first_command..]);
+                if let Some(rects) = clip {
+                    clip_commands(commands, first_command, rects, *tile_state, flush);
+                }
             }
             RecordedEvent::Clear { surface } => {
                 commands.push(Command::Clear((*surface).into()));

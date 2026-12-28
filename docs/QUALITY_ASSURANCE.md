@@ -12,3 +12,7 @@ Label evidence as measured with units and sample count, production-tested for a 
 ## Studio checks
 
 Use inspect_difference and inspect_coverage on full resolution paint. Check any plan_corrections with plan_marks before applying. Finish with inspect_tile, inspect_scale or inspect_composite according to the delivery format. See [Agent tools](AGENT_TOOLS.md) for requests and limits.
+
+## Target planning
+
+Before accepting a plan_target page, check revision and inspect the proposed strokes with plan_marks. Apply a small test and check inspect_difference in albedo mode, then inspect_coverage. Preserve good passages with protect. A lower error alone cannot decide whether a painting improved. See [Agent tools](AGENT_TOOLS.md) for the protocol.

@@ -9,3 +9,7 @@ Use full-resolution guides, named stroke groups and pose-specific contact shadow
 ## Studio checks
 
 Use inspect_difference between registered PNG frames with include limited to stationary areas. Inspect changed regions visually. Deliberate motion belongs outside the mask. See [Agent tools](AGENT_TOOLS.md) for requests and limits.
+
+## Target planning
+
+For plan_target keep the target canvas size, palette, seed, spacing and material fixed across a shot. A changed crop shifts the planning grid. Render eight frames and check static regions for flicker. See [Agent tools](AGENT_TOOLS.md) for the protocol.
