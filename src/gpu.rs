@@ -150,6 +150,34 @@ pub fn fit_within(dims: CanvasDims, max_edge: Option<u32>) -> CanvasDims {
 }
 
 /// Box-average the sRGB preview. At native size the original pixels are used.
+pub(crate) fn scale_alpha(pixels: &[u8], src: CanvasDims, d: CanvasDims) -> Vec<u8> {
+    let CanvasDims { width, height } = d;
+    let mut p = Vec::with_capacity((width * height * 4) as usize);
+    // Alpha-weighted area average so invisible colors never bleed into cutouts.
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = [0u64; 4];
+            let mut count = 0;
+            for j in y * src.height / height..(y + 1) * src.height / height {
+                for i in x * src.width / width..(x + 1) * src.width / width {
+                    let q = &pixels[((j * src.width + i) * 4) as usize..];
+                    let a = q[3] as u64;
+                    for c in 0..3 {
+                        sum[c] += a * q[c] as u64;
+                    }
+                    sum[3] += a;
+                    count += 1;
+                }
+            }
+            let alpha = sum[3];
+            for v in &sum[..3] {
+                p.push(((v + alpha / 2) / alpha.max(1)) as u8)
+            }
+            p.push(((alpha + count / 2) / count) as u8);
+        }
+    }
+    p
+}
 pub fn downsample_rgba(pixels: &[u8], source: CanvasDims, destination: CanvasDims) -> Vec<u8> {
     let mut output = Vec::with_capacity((destination.width * destination.height * 4) as usize);
     for y in 0..destination.height {
@@ -2307,17 +2335,24 @@ impl PaintGpu {
                     Dab::operation([0, 0, self.dims.atlas_width(), self.dims.atlas_height()], 1)
                 }
                 Command::Clear(surface) => {
-                    if surface == Surface::Canvas {
-                        self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
-                        self.ink = None;
-                        self.coats = self.coats.as_ref().map(|_| Coats::default());
-                        encoder.clear_buffer(&self.ink_canvas, 0, None);
+                    if surface == Surface::Canvas && self.coats.is_some() {
+                        self.coats = Some(Coats::default());
+                        let mut dab = Dab::operation(self.dims.canvas_bounds(), 4);
+                        dab.mode[2] = 1;
+                        dab
+                    } else {
+                        if surface == Surface::Canvas {
+                            self.save_undo_rows(encoder, UndoLayer::Ink, 0, u32::MAX);
+                            self.ink = None;
+                            self.coats = self.coats.as_ref().map(|_| Coats::default());
+                            encoder.clear_buffer(&self.ink_canvas, 0, None);
+                        }
+                        let bounds = match surface {
+                            Surface::Canvas => self.dims.canvas_bounds(),
+                            Surface::Palette => self.dims.palette_bounds(),
+                        };
+                        Dab::operation(bounds, 4)
                     }
-                    let bounds = match surface {
-                        Surface::Canvas => self.dims.canvas_bounds(),
-                        Surface::Palette => self.dims.palette_bounds(),
-                    };
-                    Dab::operation(bounds, 4)
                 }
                 Command::DryCanvas => {
                     preview_needed = true;
@@ -2990,6 +3025,41 @@ impl PaintGpu {
             return self.readback(device, encoder);
         }
         let export_dab = self.export_dab(kind);
+        self.readback_dab(device, queue, encoder, export_dab)
+    }
+    pub(crate) fn readback_film(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        transparent: bool,
+        key: Option<(f32, f32, [f32; 2])>,
+    ) -> wgpu::Buffer {
+        if key.is_none() && !transparent {
+            return self.readback(device, encoder);
+        }
+        let saved = (self.lighting, self.canvas_tilt);
+        if let Some((angle, elevation, tilt)) = key {
+            self.lighting.enabled = true;
+            self.lighting.light_angle_deg = angle;
+            self.lighting.light_elevation_deg = elevation;
+            self.canvas_tilt = egui::vec2(tilt[0], tilt[1]);
+        }
+        let dab = self.export_dab(if transparent {
+            ExportKind::Transparent
+        } else {
+            ExportKind::Color
+        });
+        (self.lighting, self.canvas_tilt) = saved;
+        self.readback_dab(device, queue, encoder, dab)
+    }
+    fn readback_dab(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        export_dab: Dab,
+    ) -> wgpu::Buffer {
         let restore_dab = self.export_dab(ExportKind::Color);
         let offset0 = (self.stride * MAX_COMMANDS) as u64;
         let offset1 = (self.stride * (MAX_COMMANDS + 1)) as u64;

@@ -12,4 +12,10 @@ Use inspect_difference between registered PNG frames with include limited to sta
 
 ## Target planning
 
-For plan_target keep the target canvas size, palette, seed, spacing and material fixed across a shot. A changed crop shifts the planning grid. Render eight frames and check static regions for flicker. See [Agent tools](AGENT_TOOLS.md) for the protocol.
+Call plan_scene with representative full-frame poses. Reuse the returned scene in plan_target with the true origin of each crop. Hold scale, spacing, material and thresholds constant. Run inspect_flicker over eight aligned renders before committing a batch. Keep the masks and scene object with the production script.
+
+## Poses and lighting
+
+Use change_mix on a copied pose for an eased pigment transition with add_in_betweens. Keep the order of brush loads and stroke IDs intact. Board ink is a fixed foreground overlay. Use dark oil for lines that move on the glass. Test metallic strokes on their plate under two light angles.
+
+For delivery use render_film with light_keys and optionally transparent true for PNG frames. Test transparency on the intended background. Save the .pigment project and the export request. See [animation tools](AGENT_TOOLS.md#animation-production-tools) for exact parameters.

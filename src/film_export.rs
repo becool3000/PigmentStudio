@@ -44,8 +44,63 @@ impl Kind {
     }
 }
 
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LightKey {
+    pub frame: u32,
+    pub angle: f32,
+    pub elevation: f32,
+    #[serde(default)]
+    pub tilt: [f32; 2],
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Effects {
+    pub transparent: bool,
+    pub light_keys: Vec<LightKey>,
+}
+impl Effects {
+    fn validate(&self, frames: u32, kind: Kind) -> Result<(), String> {
+        if self.transparent && kind != Kind::Images {
+            return Err("Transparent films require a numbered PNG folder".into());
+        }
+        let mut last = 0;
+        for k in &self.light_keys {
+            if k.frame <= last
+                || k.frame > frames
+                || !(0.0..=360.0).contains(&k.angle)
+                || !(0.0..=90.0).contains(&k.elevation)
+                || k.tilt.iter().any(|v| !(-60.0..=60.0).contains(v))
+            {
+                return Err("Light keys need increasing frame numbers from 1 through film length, angle 0 to 360, elevation 0 to 90 and two tilt angles within ±60 degrees".into());
+            }
+            last = k.frame;
+        }
+        Ok(())
+    }
+    fn at(&self, frame: u32) -> Option<LightKey> {
+        let keys = &self.light_keys;
+        let n = keys.partition_point(|k| k.frame < frame);
+        let a = keys.get(n.saturating_sub(1))?;
+        let b = keys.get(n).unwrap_or(a);
+        let t = if a.frame == b.frame {
+            0.
+        } else {
+            (frame - a.frame) as f32 / (b.frame - a.frame) as f32
+        };
+        let delta = (b.angle - a.angle + 180.).rem_euclid(360.) - 180.;
+        Some(LightKey {
+            frame,
+            angle: (a.angle + t * delta).rem_euclid(360.),
+            elevation: a.elevation + (b.elevation - a.elevation) * t,
+            tilt: [0, 1].map(|i| a.tilt[i] + (b.tilt[i] - a.tilt[i]) * t),
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Request {
+    pub effects: Effects,
     pub out: PathBuf,
     /// How often a video plays the film.
     pub repeat: Option<u32>,
@@ -55,6 +110,7 @@ pub struct Request {
 /// A checked request.
 #[derive(Clone, Debug)]
 pub struct Plan {
+    effects: Effects,
     out: PathBuf,
     kind: Kind,
     canvas: CanvasDims,
@@ -73,11 +129,23 @@ impl Plan {
         frames: u32,
     ) -> Result<Self, String> {
         let Request {
+            effects,
             out,
             repeat,
             max_edge,
         } = request;
         let kind = Kind::of(&out)?;
+        // A still can have its own light sweep without manufacturing a plate.
+        let frames = if frames == 1 {
+            let n = effects.light_keys.last().map_or(1, |k| k.frame);
+            if n > 3600 {
+                return Err("Use at most 3600 frames for a still light sweep".into());
+            }
+            n
+        } else {
+            frames
+        };
+        effects.validate(frames, kind)?;
         if frames < 2 {
             return Err(
                 "The film has only one frame. Add a drawing first, or save a \
@@ -108,6 +176,7 @@ impl Plan {
             size.height = (size.height & !1).max(2);
         }
         Ok(Self {
+            effects,
             out,
             kind,
             canvas,
@@ -147,6 +216,7 @@ fn start(plan: Plan) -> Writer {
 
 /// A film on its way to the writer, one picture for every step.
 pub struct Filming {
+    effects: Effects,
     pictures: Option<SyncSender<Picture>>,
     result: Receiver<Result<Value, String>>,
     frames: u32,
@@ -160,8 +230,10 @@ pub struct Filming {
 impl Filming {
     pub fn start(plan: Plan) -> Self {
         let (frames, total) = (plan.frames, plan.total());
+        let effects = plan.effects.clone();
         let Writer { pictures, result } = start(plan);
         Self {
+            effects,
             pictures: Some(pictures),
             result,
             frames,
@@ -191,19 +263,27 @@ impl Filming {
         if self.waiting.is_none() && self.drawn < self.total {
             let frame = self.drawn % self.frames;
             let shown = plates.picture(frame, paint.dims);
-            self.waiting = Some(if self.drawn > 0 && shown == self.shown {
-                Picture::Same
-            } else {
-                plates.peek(Some(frame));
-                plates.look_through(true);
-                let mut encoder = device.create_command_encoder(&Default::default());
-                let dims = paint.dims;
-                let picture = plates.show_now(device, queue, paint);
-                let copy = picture.readback_region(device, &mut encoder, 0, 0, dims);
-                queue.submit([encoder.finish()]);
-                self.shown = shown;
-                Picture::New(PaintGpu::map_bytes_async(copy))
-            });
+            self.waiting = Some(
+                if self.drawn > 0 && shown == self.shown && self.effects.light_keys.is_empty() {
+                    Picture::Same
+                } else {
+                    plates.peek(Some(frame));
+                    plates.look_through(true);
+                    let mut encoder = device.create_command_encoder(&Default::default());
+                    let picture = plates.show_now(device, queue, paint);
+                    let key = self.effects.at(frame + 1);
+                    let copy = picture.readback_film(
+                        device,
+                        queue,
+                        &mut encoder,
+                        self.effects.transparent,
+                        key.map(|k| (k.angle, k.elevation, k.tilt)),
+                    );
+                    queue.submit([encoder.finish()]);
+                    self.shown = shown;
+                    Picture::New(PaintGpu::map_bytes_async(copy))
+                },
+            );
             self.drawn += 1;
         }
         if let Some((pictures, picture)) = self.pictures.as_ref().zip(self.waiting.take()) {
@@ -257,7 +337,11 @@ fn write(plan: &Plan, queue: &Receiver<Picture>) -> Result<Value, String> {
                 sink.add(if plan.size == plan.canvas {
                     pixels
                 } else {
-                    gpu::downsample_rgba(&pixels, plan.canvas, plan.size)
+                    if plan.effects.transparent {
+                        gpu::scale_alpha(&pixels, plan.canvas, plan.size)
+                    } else {
+                        gpu::downsample_rgba(&pixels, plan.canvas, plan.size)
+                    }
                 })?;
             }
         }
@@ -481,6 +565,7 @@ mod tests {
 
     fn plan(out: PathBuf, repeat: u32) -> Result<Plan, String> {
         let request = Request {
+            effects: Default::default(),
             out,
             repeat: Some(repeat),
             max_edge: None,
@@ -522,6 +607,34 @@ mod tests {
         writer.result.recv().unwrap()
     }
 
+    #[test]
+    fn animated_light_checks_keys_and_wraps() {
+        let mut fx = Effects {
+            transparent: true,
+            light_keys: vec![
+                LightKey {
+                    frame: 1,
+                    angle: 350.,
+                    elevation: 10.,
+                    tilt: [-8., 0.],
+                },
+                LightKey {
+                    frame: 3,
+                    angle: 10.,
+                    elevation: 50.,
+                    tilt: [8., 10.],
+                },
+            ],
+        };
+        assert!(fx.validate(3, Kind::Images).is_ok());
+        assert!(fx.validate(3, Kind::Gif).is_err());
+        let mid = fx.at(2).unwrap();
+        assert_eq!(mid.angle, 0.);
+        assert_eq!(mid.elevation, 30.);
+        assert_eq!(mid.tilt, [0., 5.]);
+        fx.light_keys.reverse();
+        assert!(fx.validate(3, Kind::Images).is_err());
+    }
     #[test]
     fn gifs_loop_with_even_time() {
         // 12 frames a second don't divide evenly, but a second still takes a second.

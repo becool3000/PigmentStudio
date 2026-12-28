@@ -96,7 +96,43 @@ impl Plan {
             return Err(format!("count has to be from 1 to {MOST}."));
         }
         let ways = Ways::new(from.events, to.events);
-        if ways.strokes.is_empty() && from.offset == to.offset {
+        // Only interpolate loads with a matching next stroke in the same event slot.
+        let mut colors = Vec::new();
+        if ways.unmatched == 0 && ways.same + ways.strokes.len() > 0 {
+            for (index, (a, b)) in from.events.iter().zip(to.events).enumerate() {
+                if let (
+                    RecordedEvent::SetMix {
+                        recipe: left,
+                        brush: x,
+                        clean: c,
+                        legacy_reservoir: u,
+                        ..
+                    },
+                    RecordedEvent::SetMix {
+                        recipe: right,
+                        brush: y,
+                        clean: d,
+                        legacy_reservoir: v,
+                        ..
+                    },
+                ) = (a, b)
+                {
+                    if (x, c, u) == (y, d, v) && left != right {
+                        let uses_brush = |e: &RecordedEvent| matches!(e,RecordedEvent::Stroke{brush,..} | RecordedEvent::SetMix{brush,..} if brush==x);
+                        let related = from.events[index + 1..]
+                            .iter()
+                            .zip(&to.events[index + 1..])
+                            .find(|(a, b)| uses_brush(a) || uses_brush(b));
+                        if related.is_some_and(|(a, b)| {
+                            matches!(a, RecordedEvent::Stroke { .. }) && same_stroke(a, b)
+                        }) {
+                            colors.push((index, *left, *right));
+                        }
+                    }
+                }
+            }
+        }
+        if ways.strokes.is_empty() && colors.is_empty() && from.offset == to.offset {
             return Err(if ways.same == 0 {
                 "These drawings have no strokes in common. Make the second pose from a copy of \
                  the first."
@@ -116,7 +152,19 @@ impl Plan {
                         let (a, b) = (from.offset[axis] as f32, to.offset[axis] as f32);
                         (a + (b - a) * share).round() as i32
                     }),
-                    changes: ways.at(share, nearer.events),
+                    changes: {
+                        let mut changes = ways.at(share, nearer.events);
+                        for &(i, a, b) in &colors {
+                            let mut event = nearer.events[i].clone();
+                            if let RecordedEvent::SetMix { recipe, .. } = &mut event {
+                                *recipe =
+                                    std::array::from_fn(|j| a[j] * (1. - share) + b[j] * share);
+                            }
+                            changes.push((i, event));
+                        }
+                        changes.sort_by_key(|c| c.0);
+                        changes
+                    },
                 }
             })
             .collect();

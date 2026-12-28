@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Phase 4 scene grids and palettes, flicker checks, film lighting and transparency, pigment transitions, directional metal and shared foreground ink.
+
 - [x] Phase 3 target-guided oil planning, material presets, form-following marks, selective refinement and physical clips.
 
 - [x] Phase 2 headless difference and coverage masks, selective repair planning, tile inspection and delivery previews.

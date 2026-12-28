@@ -8475,6 +8475,7 @@ fn dx12_the_camera_moves_plates_like_a_real_one() {
     // The film shows the camera, and taking it away brings the painting back.
     let out = folder.path().join("film");
     let request = film_export::Request {
+        effects: Default::default(),
         out: out.clone(),
         repeat: None,
         max_edge: None,
@@ -8711,6 +8712,7 @@ fn dx12_films_are_written_as_shown() {
     let (device, queue) = (glass.rig.device.clone(), glass.rig.queue.clone());
     let save = |glass: &mut Glass, name: &str| {
         let request = film_export::Request {
+            effects: Default::default(),
             out: folder.path().join(name),
             repeat: None,
             max_edge: None,
@@ -9571,7 +9573,7 @@ fn dx12_a_loaded_recording_matches_batches_and_later_changes_stay_exact() {
         assert!(session.painting() == batches, "stroke {stroke}");
     }
 
-    // Another recording replaces the plates and their checkpoints. Plates can't be over ink.
+    // Another recording replaces the plates and their checkpoints.
     ask(&mut session, recording_of(dims, &[]));
     paint_on_plates(&mut session, &many_events(dims, 200, false));
     ask(&mut session, recording_of(dims, &events));

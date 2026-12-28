@@ -265,8 +265,8 @@ impl Studio {
             Some("This plate is hidden. Click its eye to show it.")
         } else if sketching && self.plates.on_glass() {
             Some("Charcoal belongs to the board. Select the board first.")
-        } else if self.ink_selected && !sketching {
-            Some("Ink doesn't work with glass plates yet.")
+        } else if self.ink_selected && !sketching && self.plates.on_glass() {
+            Some("Select the board for foreground ink. It stays fixed across frames.")
         } else {
             None
         }

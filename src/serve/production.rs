@@ -49,30 +49,7 @@ impl Image {
             return Err("Use nonzero delivery dimensions no larger than the source".into());
         }
         let d = CanvasDims { width, height };
-        let mut p = Vec::with_capacity((width * height * 4) as usize);
-        // Alpha-weighted area average so invisible colors never bleed into cutouts.
-        for y in 0..height {
-            for x in 0..width {
-                let mut sum = [0u64; 4];
-                let mut count = 0;
-                for j in y * self.d.height / height..(y + 1) * self.d.height / height {
-                    for i in x * self.d.width / width..(x + 1) * self.d.width / width {
-                        let q = &self.p[((j * self.d.width + i) * 4) as usize..];
-                        let a = q[3] as u64;
-                        for c in 0..3 {
-                            sum[c] += a * q[c] as u64;
-                        }
-                        sum[3] += a;
-                        count += 1;
-                    }
-                }
-                let alpha = sum[3];
-                for v in &sum[..3] {
-                    p.push(((v + alpha / 2) / alpha.max(1)) as u8)
-                }
-                p.push(((alpha + count / 2) / count) as u8);
-            }
-        }
+        let p = gpu::scale_alpha(&self.p, self.d, d);
         Ok(Self { d, p })
     }
     fn over(&self, mut bg: Self, x: u32, y: u32) -> Result<Self, String> {
@@ -339,6 +316,18 @@ impl ServeSession {
     pub(super) fn production(&mut self, req: ServeRequest) -> Result<Value, String> {
         use ServeRequest::*;
         match req {
+            PlanScene {
+                paths,
+                seed,
+                palette_size,
+            } => target::scene(paths, seed.unwrap_or(1), palette_size.unwrap_or(16)),
+            InspectFlicker {
+                paths,
+                include,
+                protect,
+                threshold,
+                out,
+            } => target::flicker(paths, include, protect, threshold.unwrap_or(8), out),
             MaterialPresets => Ok(target::presets()),
             PlanClip {
                 mask,

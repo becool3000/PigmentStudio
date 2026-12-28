@@ -42,7 +42,7 @@ The strip below the canvas turns plates into a film:
 - The camera button lets you drag and zoom the picture at any frame. Give plates a **Distance** for depth.
 - **File → Share Painting → Film** saves a GIF, an MP4 or numbered PNG images.
 
-Glass plates need a canvas of at most 2048 × 2048 pixels. Ink doesn't work with them yet, and charcoal stays on the board. Versions before 0.7.0 can't open paintings with plates.
+Glass plates support up to 4,194,304 canvas pixels. Charcoal stays on the board. Board ink stays fixed in front of the film. See [animation tools](docs/AGENT_TOOLS.md#animation-production-tools) for scene planning, flicker checks, animated lighting and transparent PNG export. Versions before 0.7.0 can't open paintings with plates.
 
 ## Built-in painting guidance
 

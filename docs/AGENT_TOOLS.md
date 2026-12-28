@@ -21,6 +21,29 @@ For `inspect_view`, omit path to inspect the displayed canvas. Supply a local PN
 
 Read the 16-bin luma histogram, shadow/mid/light counts, dominant 32-level RGB bin centers, saturation, warm pixel fraction and local contrast. Grid summaries run left to right across three rows. Low edge density and low contrast can identify quiet areas. The edge-weighted center estimates where detail clusters. Confirm your interpretation by eye. Use inspect_pixel for actual wet and dry pigments, inspect_region for coverage and height and brush_state for paint remaining on a brush. A sheet fits up to 16 local PNGs to the first image's aspect ratio. max_edge limits each cell.
 
+## Animation production tools
+
+Use headless --serve for scene planning, measurement and color edits. The film export options also work on a live attachment with an absolute output path.
+
+```json
+{"op":"plan_scene","paths":["pose01.png","pose04.png","pose08.png"],"palette_size":16,"seed":17}
+{"op":"plan_target","target":"crop.png","scene":{"width":1080,"height":1920,"seed":17,"palette":[[1,0,0,0,0,0,0,0],[0,0,0,0,1,0,0,0]]},"origin":[80,160],"material":"figure","spacing":10,"stage":"block"}
+{"op":"inspect_flicker","paths":["frame-0001.png","frame-0002.png","frame-0003.png"],"include":"still.png","threshold":8,"out":"changes.png"}
+{"op":"change_mix","index":0,"recipe":[0,0,0,1,2,0,0,0]}
+{"op":"render_film","out":"transparent-frames","transparent":true,"max_edge":720}
+{"op":"render_film","out":"light-sweep","light_keys":[{"frame":1,"angle":295,"elevation":40,"tilt":[-12,0]},{"frame":8,"angle":335,"elevation":50,"tilt":[12,0]}]}
+```
+
+**Lock a scene.** Give plan_scene 1–64 representative full-size PNGs of identical dimensions. It samples their opaque colors to build up to 48 pigment recipes. Save the returned scene object with your script. Supply it verbatim to plan_target instead of separate palette, palette_size and seed fields. The two-color scene above illustrates the shape. Replace its palette with approved recipes for a restricted palette. The target PNG must fit the current drawing canvas exactly. Origin is the crop's top-left pixel in the larger scene, default [0,0]. Use the same scale, material, stage, spacing and thresholds across poses. Grid centers and random turns stay in scene coordinates. The target still determines stroke paths and crop boundaries can shorten them. Keep a margin when painting cutouts.
+
+**Test eight drawings.** Feed inspect_flicker 2–256 equal-sized registered PNGs in playback order. Use white in include for static areas and white in protect for exclusions. Avoid intentional camera motion or light changes during this check. Each adjacent pair reports one-based from and to positions, mean absolute premultiplied RGB change, mean alpha change and how many pixels exceeded threshold in any channel. Values use a 0–255 scale. Threshold defaults to 8 and only affects the count and optional peak-change heatmap. Worst pair uses the larger of its two means. Recheck the worst pair by eye. This measures change in the selected region without estimating motion.
+
+**Animate pigment.** Copy a drawing, then use change_mix on the zero-based set_mix event index in the copy. Check the sequence in save_recording first. It normalizes eight pigment weights and replays subsequent paint, so other strokes sharing the load can change too. Use expected_revision for concurrent work and undo_strokes to reverse the change. Run add_in_betweens on the two drawings. Matching clean and reservoir flags, brush, event slots and corresponding stroke identities allow eased interpolation of pigment parts. Keep the stroke lists aligned. Unmatched drawings retain the nearer pose's colors.
+
+**Render.** Light keys use increasing one-based frames. Angle runs clockwise from the top through 360 degrees, elevation is 0–90 degrees and tilt is [yaw,pitch] within ±60 degrees, default flat. Keys enable light for the export. The shortest azimuth arc, elevation and tilt interpolate linearly, with endpoints held. Tilt changes reflections and lighting. Camera keys control framing. For a still painting, the last light key sets the duration up to 3,600 frames. For an existing film, keys must fit its duration. Keep these settings in the export request for reuse.
+
+Use transparent true with a new PNG folder. It preserves paint opacity including soft edges and resizes using alpha-weighted color. Hide opaque painted backgrounds first. Omit max_edge for full resolution. GIF and MP4 use the normal background. Check a frame over both light and dark colors with inspect_composite.
+
 ## Production inspection and selective repair
 
 Use these six operations in headless --serve. They leave the painting untouched. Omit path to read the displayed canvas, or pass a local PNG as path. For canvas difference, tile and scale checks, mode accepts color (default), albedo or transparent. Match the target rendering mode and framing. Coverage and compositing automatically read transparent paint on the canvas. Use separate output filenames to preserve sources.

@@ -66,6 +66,23 @@ pub enum ServeRequest {
     Workspace {
         request: Box<workspace::Request>,
     },
+    PlanScene {
+        paths: Vec<PathBuf>,
+        seed: Option<u32>,
+        palette_size: Option<usize>,
+    },
+    InspectFlicker {
+        paths: Vec<PathBuf>,
+        include: Option<PathBuf>,
+        protect: Option<PathBuf>,
+        threshold: Option<u8>,
+        out: Option<PathBuf>,
+    },
+    ChangeMix {
+        index: usize,
+        recipe: [f32; 8],
+        expected_revision: Option<u64>,
+    },
     MaterialPresets,
     PlanTarget(production::TargetPlan),
     PlanClip {
@@ -416,6 +433,10 @@ pub enum ServeRequest {
     },
     /// Writes the film as a GIF, an MP4 or numbered images.
     RenderFilm {
+        #[serde(default)]
+        transparent: bool,
+        #[serde(default)]
+        light_keys: Vec<crate::film_export::LightKey>,
         out: std::path::PathBuf,
         #[serde(default)]
         repeat: Option<u32>,
@@ -1146,7 +1167,9 @@ impl ServeSession {
                 self.portrait_checkpoint(stage, notes)
             }
             ServeRequest::WorkflowFinish { mp4 } => self.finish_portrait(mp4),
-            req @ (ServeRequest::PlanTarget(_)
+            req @ (ServeRequest::PlanScene { .. }
+            | ServeRequest::InspectFlicker { .. }
+            | ServeRequest::PlanTarget(_)
             | ServeRequest::PlanClip { .. }
             | ServeRequest::MaterialPresets
             | ServeRequest::InspectDifference { .. }
@@ -1212,6 +1235,24 @@ impl ServeSession {
                 Ok(serde_json::json!({ "saved": path, "events": self.recording.events.len() }))
             }
             ServeRequest::Apply { events } => self.apply_events(events),
+            ServeRequest::ChangeMix {
+                index,
+                recipe,
+                expected_revision,
+            } => {
+                if let Some(rev) = expected_revision {
+                    self.check_revision(rev)?;
+                }
+                let normalized = gestures::ratio(recipe)?;
+                self.change_recording(|r| {
+                    let Some(RecordedEvent::SetMix { recipe, .. }) = r.events.get_mut(index) else {
+                        return Err("index must identify a set_mix event in this drawing".into());
+                    };
+                    *recipe = normalized;
+                    Ok(index)
+                })?;
+                Ok(serde_json::json!({"index":index,"recipe":normalized,"revision":self.revision}))
+            }
             ServeRequest::MoveStroke { id, dx, dy } => {
                 let idx = self.change_recording(|recording| recording.move_stroke(&id, dx, dy))?;
                 Ok(serde_json::json!({ "id": id, "replayed_from": idx }))
@@ -1586,11 +1627,17 @@ impl ServeSession {
                 Ok(serde_json::json!({ "files": files }))
             }
             ServeRequest::RenderFilm {
+                transparent,
+                light_keys,
                 out,
                 repeat,
                 max_edge,
             } => {
                 let request = crate::film_export::Request {
+                    effects: crate::film_export::Effects {
+                        transparent,
+                        light_keys,
+                    },
                     out,
                     repeat,
                     max_edge,

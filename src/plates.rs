@@ -300,23 +300,24 @@ fn stack(
     commands
 }
 
-/// Plates and the camera show the painting on a second canvas, without ink.
+/// The view shares the fixed foreground ink of the board.
 fn check_canvas(dims: CanvasDims, board: &Recording) -> Result<(), String> {
     if u64::from(dims.width) * u64::from(dims.height) > LARGEST_CANVAS {
         return Err(
             "Glass plates and the camera need a canvas of at most 4,194,304 pixels.".into(),
         );
     }
-    let ink = |_| "Glass plates and the camera don't work in a painting with ink yet.".to_owned();
-    let mut events = board.events.iter();
-    events.try_for_each(|event| check_event(event, true, false).map_err(ink))
+    board
+        .events
+        .iter()
+        .try_for_each(|event| check_event(event, true, false))
 }
 
 /// Ink and charcoal lie over all plates, so they can't go on a sheet between others.
 pub fn check_event(event: &RecordedEvent, plates_used: bool, on_glass: bool) -> Result<(), String> {
     match event {
-        RecordedEvent::Stroke { ink: true, .. } if plates_used => {
-            Err("Ink doesn't work with glass plates yet.".into())
+        RecordedEvent::Stroke { ink: true, .. } if plates_used && on_glass => {
+            Err("Select the board for foreground ink. It stays fixed across frames.".into())
         }
         RecordedEvent::Stroke { charcoal: true, .. } | RecordedEvent::ClearSketch if on_glass => {
             Err("Charcoal belongs to the board. Select the board first.".into())

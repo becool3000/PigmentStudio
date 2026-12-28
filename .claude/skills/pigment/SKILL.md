@@ -5,6 +5,10 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Animation
+
+Read [Production animation](PRODUCTION_ANIMATION.md) and the [animation requests](AGENT_TOOLS.md#animation-production-tools). Use plan_scene once per shot and reuse scene with each plan_target crop origin. Measure stationary regions with inspect_flicker on eight frames first. For pigment transitions change_mix on a copied pose before add_in_betweens. Board ink stays in front. Paint moving lines in oil. Supply light_keys to render_film for a light and tilt sweep. For transparent delivery use transparent true with a new PNG folder. Save the project, scene object and export settings.
+
 ## Production painting
 
 For a target-guided painting, read [Target-guided painting](TARGET_GUIDED_PAINTING.md) and [Agent tools](AGENT_TOOLS.md). Query material_presets, then use plan_target on a registered study. Keep the returned palette, preview a few events with plan_marks, checkpoint and apply the chosen gestures. Work through block, model and selective detail. Inspect between pages. Use include and protect to preserve successful passages. Use plan_clip for hard polygon or PNG boundaries on untiled oil strokes. Keep expressive work freehand when no target is needed.

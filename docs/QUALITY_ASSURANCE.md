@@ -1,5 +1,7 @@
 # Production quality checks
 
+For animation, run inspect_flicker over eight registered PNGs with a static include mask. Check worst_pair in motion. Test transparent edges over contrasting backgrounds and review light_keys separately.
+
 Write down the intended value order, focus and delivery conditions. Capture each named pass and keep the last accepted version.
 
 1. Inspect a thumbnail for shape and focus. Check color with studio lighting off to avoid chasing reflections. Restore final lighting and inspect relief separately.

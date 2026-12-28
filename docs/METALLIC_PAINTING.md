@@ -6,4 +6,4 @@ On a separate trial use short Flat 7 gold strokes at laydown 0.9 on selected bri
 
 Inspect several light angles near the painted key light. Reduce broad mica patches if glare hides the form. Simplify busy texture under metal. For tiny lettering try a smooth painted fill and one thin edge highlight, reserving gold for borders.
 
-Check plate playback separately because plates lose metallic stroke direction. Keep the original recording for relighting.
+New metallic strokes retain their axis on glass, including dried glass films. Replay older strokes to regenerate direction data for films that lack it. Test with render_film light_keys at a few tilts and inspect highlights at full size.

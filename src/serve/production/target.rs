@@ -14,6 +14,8 @@ enum Stage {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetPlan {
+    scene: Option<Scene>,
+    origin: Option<[u32; 2]>,
     target: PathBuf,
     include: Option<PathBuf>,
     protect: Option<PathBuf>,
@@ -259,9 +261,30 @@ fn random(seed: u32, i: usize, k: u32) -> f32 {
     ((n ^ (n >> 16)) as f32 / u32::MAX as f32) * 2. - 1.
 }
 impl ServeSession {
-    pub(super) fn target_plan(&mut self, o: TargetPlan) -> Result<Value, String> {
+    pub(super) fn target_plan(&mut self, mut o: TargetPlan) -> Result<Value, String> {
         let d = self.paint.dims;
         let (w, h) = (d.width as usize, d.height as usize);
+        let [ox, oy] = o.origin.unwrap_or_default().map(|x| x as usize);
+        let (sw, sh) = if let Some(scene) = o.scene.take() {
+            if o.palette.is_some() || o.seed.is_some() || o.palette_size.is_some() {
+                return Err("A scene already supplies seed and palette".into());
+            }
+            if scene.width > 8192
+                || scene.height > 8192
+                || ox + w > scene.width
+                || oy + h > scene.height
+            {
+                return Err("Crop must fit inside scene".into());
+            }
+            o.palette = Some(scene.palette);
+            o.seed = Some(scene.seed);
+            (scene.width, scene.height)
+        } else {
+            if o.origin.is_some() {
+                return Err("origin requires scene".into());
+            }
+            (w, h)
+        };
         let preset = materials()
             .into_iter()
             .find(|p| p.name == o.material.as_deref().unwrap_or("oil"))
@@ -329,8 +352,8 @@ impl ServeSession {
                 .transpose()?,
         };
         let gap = spacing as usize;
-        let cols = w.div_ceil(gap);
-        let cells = cols * h.div_ceil(gap);
+        let cols = sw.div_ceil(gap);
+        let cells = cols * sh.div_ceil(gap);
         let mut events = vec![];
         let mut next = None;
         let seed = o.seed.unwrap_or(1);
@@ -341,8 +364,12 @@ impl ServeSession {
                 break;
             }
             let jitter = |k| ((0.5 + 0.36 * random(seed, cell, k)) * gap as f32) as usize;
-            let x = ((cell % cols) * gap + jitter(1)).min(w - 1);
-            let y = ((cell / cols) * gap + jitter(2)).min(h - 1);
+            let gx = ((cell % cols) * gap + jitter(1)).min(sw - 1);
+            let gy = ((cell / cols) * gap + jitter(2)).min(sh - 1);
+            if gx < ox || gy < oy || gx >= ox + w || gy >= oy + h {
+                continue;
+            }
+            let (x, y) = (gx - ox, gy - oy);
             let i = y * w + x;
             if !study.allowed[i] {
                 continue;
@@ -421,9 +448,249 @@ impl ServeSession {
     }
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Scene {
+    width: usize,
+    height: usize,
+    seed: u32,
+    palette: Vec<Recipe>,
+}
+
+pub(super) fn scene(paths: Vec<PathBuf>, seed: u32, size: usize) -> Result<Value, String> {
+    if !(1..=64).contains(&paths.len()) || !(1..=48).contains(&size) {
+        return Err("Use 1–64 aligned scene PNGs and 1–48 colors".into());
+    }
+    let mut dims = None;
+    let mut pixels = Vec::new();
+    for path in paths {
+        let im = Image::open(&path)?;
+        if dims.is_some_and(|d| d != im.d) {
+            return Err("Use full scene PNGs of identical size".into());
+        }
+        dims = Some(im.d);
+        let step = (im.p.len() / 4).div_ceil(65536);
+        for p in im.p.chunks_exact(4).step_by(step) {
+            pixels.extend_from_slice(p)
+        }
+    }
+    let d = dims.unwrap();
+    let palette = palette(&pixels, size);
+    if palette.is_empty() {
+        return Err("No opaque colors in scene sample".into());
+    }
+    Ok(json!({"scene":Scene{width:d.width as usize,height:d.height as usize,seed,palette}}))
+}
+
+pub(super) fn flicker(
+    paths: Vec<PathBuf>,
+    include: Option<PathBuf>,
+    protect: Option<PathBuf>,
+    cut: u8,
+    out: Option<PathBuf>,
+) -> Result<Value, String> {
+    if !(2..=256).contains(&paths.len()) {
+        return Err("Use 2–256 ordered PNG frames".into());
+    }
+    let first = Image::open(&paths[0])?;
+    let d = first.d;
+    let mut prev = first.p;
+    let selected = selection(d, include, protect)?;
+    let n = selected.iter().filter(|v| **v).count();
+    if n == 0 {
+        return Err("No stationary pixels selected".into());
+    }
+    let mut pairs = Vec::new();
+    let mut worst = 0;
+    let mut peak = 0.;
+    let mut sum = 0.;
+    let mut heat = out.as_ref().map(|_| vec![0u8; prev.len()]);
+    for (idx, path) in paths.iter().enumerate().skip(1) {
+        let next = Image::aligned(path, d)?;
+        let (mut total, mut flagged, mut alpha) = (0u64, 0usize, 0u64);
+        for (i, &keep) in selected.iter().enumerate() {
+            if !keep {
+                continue;
+            }
+            let k = i * 4;
+            let a = &prev[k..];
+            let b = &next[k..];
+            let mut max = 0u8;
+            for c in 0..3 {
+                let v = |q: &[u8]| (q[c] as u32 * q[3] as u32 + 127) / 255;
+                let delta = v(a).abs_diff(v(b)) as u8;
+                total += delta as u64;
+                max = max.max(delta);
+            }
+            let da = a[3].abs_diff(b[3]);
+            alpha += da as u64;
+            max = max.max(da);
+            if max > cut {
+                flagged += 1
+            }
+            if let Some(p) = &mut heat {
+                p[k] = p[k].max(max);
+                p[k + 3] = 255;
+            }
+        }
+        let mean = total as f64 / (n * 3) as f64;
+        let alpha_mean = alpha as f64 / n as f64;
+        let score = mean.max(alpha_mean);
+        if score > peak {
+            worst = idx - 1;
+            peak = score
+        }
+        sum += mean;
+        pairs.push(json!({"from":idx,"to":idx+1,"mean_rgb":mean,"mean_alpha":alpha_mean,"changed_pixels":flagged}));
+        prev = next;
+    }
+    if let (Some(path), Some(mut p)) = (out, heat) {
+        for q in p.chunks_exact_mut(4) {
+            let v = q[0];
+            if v > cut {
+                q[0] = 255;
+                q[1] = 255 - v
+            } else {
+                q[0] = 0
+            }
+        }
+        Image { d, p }.save(&path)?;
+    }
+    Ok(
+        json!({"mean_rgb":sum/pairs.len() as f64,"pixels":n,"worst_pair":pairs[worst],"pairs":pairs}),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scene_difference_and_alpha() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.png");
+        let b = dir.path().join("b.png");
+        let d = CanvasDims {
+            width: 2,
+            height: 1,
+        };
+        Image {
+            d,
+            p: vec![255, 0, 0, 255, 0, 0, 0, 0],
+        }
+        .save(&a)
+        .unwrap();
+        Image {
+            d,
+            p: vec![255, 30, 0, 255, 255, 255, 255, 0],
+        }
+        .save(&b)
+        .unwrap();
+        let result = flicker(vec![a.clone(), a.clone(), b.clone()], None, None, 8, None).unwrap();
+        assert_eq!(result["worst_pair"]["from"], 2);
+        assert_eq!(result["worst_pair"]["changed_pixels"], 1);
+        assert_eq!(result["mean_rgb"], 2.5);
+        let scene = scene(vec![a, b], 42, 4).unwrap();
+        assert_eq!(scene["scene"]["palette"].as_array().unwrap().len(), 2);
+    }
+    #[test]
+    fn dx12_scene_grid_and_light() {
+        let mut s = ServeSession::new().unwrap();
+        let mut call = |req: Value| {
+            s.handle_inner(serde_json::from_value(req).unwrap())
+                .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let d = CanvasDims {
+            width: 256,
+            height: 160,
+        };
+        let a = dir.path().join("target.png");
+        Image {
+            d,
+            p: vec![255; 256 * 160 * 4],
+        }
+        .save(&a)
+        .unwrap();
+        call(json!({"op":"set_canvas_size","width":256,"height":160}));
+        let plan = |ox| json!({"op":"plan_target","target":a,"scene":{"width":320,"height":160,"seed":35,"palette":[[1,0,0,0,0,0,0,0]]},"origin":[ox,0],"spacing":32,"diameter":5});
+        let x = call(plan(0));
+        let y = call(plan(32));
+        let u = &x["events"][3]["path"];
+        let v = &y["events"][2]["path"];
+        assert_eq!(u.as_array().unwrap().len(), v.as_array().unwrap().len());
+        assert!((u[0][0].as_f64().unwrap() - v[0][0].as_f64().unwrap() - 32.).abs() < 0.001);
+        assert_eq!(u[0][1], v[0][1]);
+        call(json!({"op":"apply","events":[x["events"][3]]}));
+        let out = dir.path().join("frames");
+        let before = dir.path().join("before.png");
+        let after = dir.path().join("after.png");
+        call(json!({"op":"capture","out":before}));
+        call(
+            json!({"op":"render_film","out":out,"transparent":true,"light_keys":[{"frame":1,"angle":10,"elevation":10},{"frame":3,"angle":170,"elevation":70,"tilt":[20,0]}]}),
+        );
+        let first = Image::open(&out.join("frame-0001.png")).unwrap();
+        let last = Image::open(&out.join("frame-0003.png")).unwrap();
+        assert!(first.p != last.p);
+        assert_eq!(first.p[3], 0);
+        call(json!({"op":"capture","out":after}));
+        assert!(Image::open(&before).unwrap().p == Image::open(&after).unwrap().p);
+    }
+    #[test]
+    fn dx12_scene_plate_colors_and_ink() {
+        let mut s = ServeSession::new().unwrap();
+        let mut call = |req: Value| {
+            s.handle_inner(serde_json::from_value(req).unwrap())
+                .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("film");
+        call(json!({"op":"set_canvas_size","width":256,"height":160}));
+        call(
+            json!({"op":"apply","events":[{"type":"stroke","surface":"canvas","brush":"round","ink":true,"diameter":10,"samples":[{"x":10,"y":10,"pressure":1},{"x":40,"y":10,"pressure":1,"timestamp_ms":40}]}]}),
+        );
+        call(json!({"op":"add_plate","name":"Colors"}));
+        call(
+            json!({"op":"apply","events":[{"type":"clear","surface":"canvas"},{"type":"gesture","kind":"sweep","brush":"round","path":[[60,80],[200,80]],"diameter":40,"pressure_curve":"steady","recipe":[1,0,0,0,0,0,0,0],"auto_flow":true}]}),
+        );
+        call(json!({"op":"add_drawing","copy_of":"drawing-1"}));
+        call(json!({"op":"change_mix","index":1,"recipe":[0,0,0,0,1,0,0,0]}));
+        call(json!({"op":"add_in_betweens","from":"drawing-1","to":"drawing-2","count":1}));
+        call(json!({"op":"render_film","out":out,"transparent":true}));
+        let colors = [1, 2, 3].map(|n| {
+            let im = Image::open(&out.join(format!("frame-{n:04}.png"))).unwrap();
+            assert!(im.p[..256 * 32 * 4].chunks_exact(4).any(|p| p[3] > 0));
+            im.p[4 * 256 * 40..].to_vec()
+        });
+        assert!(colors[0] != colors[1] && colors[1] != colors[2] && colors[0] != colors[2]);
+    }
+    #[test]
+    fn dx12_scene_metal_on_glass() {
+        let mut s = ServeSession::new().unwrap();
+        let mut call = |req: Value| {
+            s.handle_inner(serde_json::from_value(req).unwrap())
+                .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("board.png");
+        let b = dir.path().join("glass.png");
+        let c = dir.path().join("parked.png");
+        let mark = json!({"op":"apply","events":[
+{"type":"service","brush":"flat","action":{"kind":"dip_metal","metal":"gold"}},
+{"type":"gesture","kind":"polyline","brush":"flat","path":[[32,80],[224,80]],"diameter":35}]});
+        call(json!({"op":"set_canvas_size","width":256,"height":160}));
+        call(mark.clone());
+        call(json!({"op":"capture","out":a}));
+        call(json!({"op":"apply","events":[{"type":"clear","surface":"canvas"}]}));
+        call(json!({"op":"add_plate","name":"Gold"}));
+        call(mark);
+        call(json!({"op":"capture","out":b}));
+        call(json!({"op":"select_plate","plate":"board"}));
+        call(json!({"op":"capture","out":c}));
+        let painted = Image::open(&a).unwrap().p;
+        assert!(painted.chunks_exact(4).any(|q| q[2] < 180));
+        assert!(painted == Image::open(&b).unwrap().p);
+        assert!(painted == Image::open(&c).unwrap().p);
+    }
     #[test]
     fn target_tangent_and_selection() {
         let d = CanvasDims {

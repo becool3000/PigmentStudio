@@ -596,7 +596,13 @@ fn flake_angle(axis: vec2<f32>) -> u32 {
 }
 
 fn visible_axis(word: u32, wet: Pigments, dry: Pigments) -> u32 {
-    let top = (word >> 16u) & 255u;
+    var top = (word >> 16u) & 255u;
+    // A glass film carries its own axis even when it has no board substrate.
+    // Doubled angles interpolate across the axial 0/180 degree seam.
+    if (dot(wet.latent.zw, wet.latent.zw) > 1e-12) {
+        let angle = atan2(wet.latent.w, wet.latent.z);
+        top = u32(round(fract(angle / 6.28318531) * 255.0)) % 255u;
+    }
     let ground = word >> 24u;
     if (dry.material.z >= 0.0 && dry.latent.x <= 0.000001) { return top; }
     if (amount(wet) <= 0.000001) { return ground; }
@@ -648,6 +654,10 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             let old = dry_substrate[cat].r3.w;
             if (axis != 255u || amount(canvas[at]) < 0.000001) {
                 dry_substrate[cat].r3.w = (old & 0xff00ffffu) | (axis << 16u);
+                let theta = f32(axis) * (6.28318531 / 255.0);
+                let weight = select(amount(paint), 0.0, axis == 255u);
+                paint.latent.z = weight * cos(theta);
+                paint.latent.w = weight * sin(theta);
             }
         }
         canvas[at] = paint;

@@ -235,10 +235,12 @@ Plates are sheets of clear glass over your painting. Put the background on the b
 - Paint past the edge of the glass is lost, so a slide can show where a shape was cut off. Leave a margin around things that slide.
 - `capture` and `render` show all visible plates. To check one plate, hide the others. `inspect_pixel` and `brush_state` look at the active plate.
 - The board stays at the back and can't slide. Paint a background that moves on a plate.
-- Charcoal and underlayers go on the board only, and ink doesn't work with plates yet. A plate loses the direction of metallic brush strokes. Canvases can have at most 4,194,304 pixels.
+- Charcoal, underlayers and ink go on the board. Ink is a fixed foreground overlay across drawings and camera moves. Use dark oil on glass for moving lines. Newly painted metallic strokes carry their direction with the glass. Canvases can have at most 4,194,304 pixels.
 - `render` to a `.pigment` file keeps the plates and their frames. `save_recording` saves only the recording on the easel, and `load_recording` starts over without plates.
 
 ### Frames
+
+For a sequence read [Production animation](PRODUCTION_ANIMATION.md) and [Animation production tools](AGENT_TOOLS.md#animation-production-tools). Use plan_scene and the same scene object across plan_target crops. Check eight drawings with inspect_flicker. Use render_film with light_keys for animated light and tilt or transparent true for a numbered PNG sequence. Both options work together.
 
 Every glass plate can hold several drawings that follow each other in a film. The board stays the same in the whole film. Frames count from 1.
 
@@ -290,7 +292,7 @@ Draw the two poses at the ends of a movement, and let Studio paint the way betwe
 - `ease` sets the speed. `both` starts and ends softly and suits most movement, such as a swinging tail. `speed_up` suits falling, `slow_down` suits landing and coming to rest, and `even` suits spinning and steady travel.
 - Strokes that turn together swing around their common point, such as a joint, and keep their length. The largest part carries the others. A turn always takes the short way, so make another pose for more than 180°.
 - To roll or spin something while it travels, turn it around its own middle and carry it with the `offset` of the drawings. In-betweens ease the `offset` too.
-- Size, bends, pressure and brush angle change along the way. Colors and loads don't: they come from the nearer pose.
+- Size, bends, pressure and brush angle change along the way. For a color transition, use change_mix on a copied drawing. Corresponding set_mix events interpolate pigment weights in aligned poses. Other loads come from the nearer pose.
 - Each new drawing stays for one frame unless you set `hold`. `in_betweens` in the reply lists them. You stay on the drawing you were on.
 - They are ordinary drawings. Look at each one, and change its strokes where the middle of the movement needs more shape. To try other settings, delete them first.
 - Poses matter most. If a movement looks stiff, add a pose in the middle that is not halfway, such as a tail that bends against its swing, and put in-betweens on both sides.

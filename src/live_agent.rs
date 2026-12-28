@@ -352,6 +352,8 @@ impl LiveSession {
                 return Ok(response);
             }
             ServeRequest::RenderFilm {
+                transparent,
+                light_keys,
                 out,
                 repeat,
                 max_edge,
@@ -360,6 +362,10 @@ impl LiveSession {
                     return Err("Live films require an absolute output path.".into());
                 }
                 let request = crate::film_export::Request {
+                    effects: crate::film_export::Effects {
+                        transparent,
+                        light_keys,
+                    },
                     out,
                     repeat,
                     max_edge,

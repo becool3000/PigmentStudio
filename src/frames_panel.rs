@@ -278,6 +278,7 @@ impl Studio {
             self.film.show_export = false;
             let repeat = (kind == Kind::Video).then_some(repeat);
             let request = Request {
+                effects: Default::default(),
                 out,
                 repeat,
                 max_edge,
