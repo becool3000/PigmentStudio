@@ -5,12 +5,22 @@ For agents painting through `--serve`. Studio simulates oil paint: pigments mix 
 ## The loop
 
 1. Look at the reference or picture the subject. Name the focal point, the light direction and three to five values from dark to light.
-2. Get recipes with `mix "#c89878" "#3a4a60"`. Mix every color before you start.
+2. Choose a short palette. Use the [mixing reference](COLOR_MIXING.md) or get starting recipes with `mix "#c89878" "#3a4a60"`. Develop intermediate hues as you paint.
 3. Paint one pass: a few related strokes in one `apply_batch`.
 4. Read `strokes` and `warnings` in the reply, then `capture` and look at the image.
 5. Keep the pass, or `undo_batch` and change one thing. Go from large shapes to small ones.
 
 Look after every pass. Compare a 256 px thumbnail first, then a native-size crop of the part you changed. Most weak paintings come from adding detail before the big shapes and values are right.
+
+## Painterly color practice
+
+Choose where color changes will express form. For sunlit leaves, lay Hansa yellow, then introduce a little phthalo blue from the shadow side. Pull across the wet boundary with a filbert using `"transfer":{"pickup":0.8,"laydown":0.35}`. Continue onto a fresh leaf without reloading. Look for yellow tips, a green turn and blue shade. If the leaf goes flat, undo and shorten the crossing. For a darker, quieter green try a touch of red in one shadow.
+
+- **Wet-on-wet and lost edges.** Keep neighboring passages wet. Soften a receding edge with a single crossing. Keep a sharp edge near the focal point.
+- **Partial loading.** Use `clean:false` on a related reload to retain color. For a double-loaded effect, sweep across two adjacent wet stripes. Check the streaks before another pass. This does not assign a separate color to each side of the brush.
+- **Broken color.** Interleave short marks of two hues and leave gaps. Check the optical blend at 256 px and the individual marks up close.
+- **Scumbling and glazing.** Dry to protect a passage. Skim it with broken, light fan strokes for a scumble or use the low-laydown glaze below for a continuous tint.
+- **Decide after capture.** Preserve a surprising mixture if it improves the light or form. If neutrals spread, clean the brush and restore one parent hue. For exact production colors, use the solver and isolated passes.
 
 ## Set up
 
@@ -37,7 +47,7 @@ Size the canvas first, because resizing replays the painting. 768 to 1536 px per
 - **Darks need black.** Equal ultramarine and burnt sienna make a mid grey. Tint bone black with a color for a rich dark.
 - **Brush load:** `set_mix` adds 25% of a full brush. That covers about 135,000 px² (stroke length × `diameter`) at full pressure. Send it again with `"clean":false` to load more. Turn on `auto_flow` after `set_mix` for backgrounds and long passes so the brush refills itself.
 - **Each brush holds its own paint.** `set_mix` loads only the brush it names. Load `round` before drawing with it, even if `flat` already has that color.
-- **Change color with a clean brush.** `set_mix` wipes the brush by default. A brush also picks up wet paint as it crosses it.
+- **Clean for contrast.** `set_mix` wipes by default. Keep carried paint for related strokes and clean before unrelated accents.
 
 ## Wet or dry
 

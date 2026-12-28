@@ -17,7 +17,8 @@ use std::{
 };
 use winit::window::Window;
 
-const FILES: [(&str, &str); 2] = [
+const FILES: [(&str, &str); 3] = [
+    ("COLOR_MIXING.md", include_str!("../docs/COLOR_MIXING.md")),
     (
         "SKILL.md",
         include_str!("../.claude/skills/pigment/SKILL.md"),
@@ -401,7 +402,8 @@ mod tests {
         assert!(skill.read("scripts/studio.py").contains(RECORD));
         assert_eq!(skill.record().unwrap().studio, skill.studio);
         assert!(skill.edited().is_empty());
-        assert_eq!(fs::read_dir(&skill.folder).unwrap().count(), 3);
+        assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
+        assert_eq!(fs::read_dir(&skill.folder).unwrap().count(), 4);
     }
 
     #[test]

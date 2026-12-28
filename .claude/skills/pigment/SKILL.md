@@ -5,7 +5,7 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
-Studio carries its own painting guide, so this skill covers only how to run it. `S` below means `python <this skill's folder>/scripts/studio.py`.
+Read the [mixing reference](COLOR_MIXING.md) (in a source checkout, [docs](../../../docs/COLOR_MIXING.md)) and Studio's guide. `S` below means `python <this skill's folder>/scripts/studio.py`.
 
 ## Start
 
@@ -31,7 +31,18 @@ S send pass3.jsonl
 
 End each pass with a `capture`, then open the image and look at it before you plan the next one. Sending stops at the first failed request.
 
-Get recipes with `S cli mix "#c89878" "#3a4a60"`. Never guess them.
+Default to painterly mixing. Pick a small family of pigments and name two places where one color should turn into another. Pull a second color through a wet first stroke with pickup enabled. Carry it into the next mark. Leave both parent colors visible around the mixture. Inspect before drying. Keep the best streaks and use a clean brush for isolated accents. Use tested ratios or `S cli mix "#c89878" "#3a4a60"` for anchor colors. Skip any older guide advice to premix every color.
+
+Interpret these optional words after /pigment as painting directions, not CLI flags. Honor the user's subject, palette and constraints first.
+
+| Direction | Practice |
+|---|---|
+| traditional | Mix secondaries, neutralize shadows with complements, glaze over dry passages. |
+| alla-prima | Work wet throughout, with one or two pulls per transition. |
+| impressionist | Place broken warm and cool strokes side by side. Check their optical mix at thumbnail size. |
+| limited-palette | Declare the chosen channels first and stay within them, including tints. |
+| experimental | Try stronger pickup and partial reloads. Keep a checkpoint before each experiment. |
+| precise | Match targets with the solver, clean between colors and isolate edges as needed. |
 
 - Look at the reference yourself with your image tool. Studio cannot see it.
 - Judge the image, not the replies. A pass that ran without errors can still look wrong.
