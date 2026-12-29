@@ -1,5 +1,20 @@
 # Agent tools for looking, painting and remembering
 
+## Session safety in 0.7.5
+
+Use capabilities and session_info on Windows. Before a full clear or dry, render to an unused .pigment path and save the recording. Wait for each reply. Check the brush after a pickup or wipe and inspect wet and dry pigment at the intended point before sampling. A displayed linen color alone cannot fill a jar.
+
+```jsonl
+{"op":"session_info"}
+{"op":"brush_state","brush":"round"}
+{"op":"inspect_pixel","x":64,"y":64}
+{"op":"render","out":"before-dry.pigment"}
+```
+
+Interactive undo can retain fewer steps after broad operations. The browser targets 256 MiB and Windows interactive painting targets 768 MiB for retained GPU undo payloads. Both preserve the latest step even if it exceeds the target. These budgets are separate from film drawing memory and headless journal checkpoints. If history is insufficient, open the saved project in a fresh session.
+
+The browser prototype has no public agent transport. For local development checks, await `window.pigment.painter.pixels(false)` for the canvas or `pixels(true)` for the palette. This submits queued paint. Finish the stroke before checking a tap. A pending sample must resolve positively at the same point and surface before fill_jar can commit once. Avoid interleaving inspection and jar gestures.
+
 Start with [seven runnable lessons](QUICKSTART.md) for Claude Code, Codex and Gemini. Discover the built-in recipes and inspect one before using paint_recipe.
 
 ```jsonl

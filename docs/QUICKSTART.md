@@ -1,6 +1,14 @@
 # First paintings with Claude Code, Codex or Gemini
 
-Use Pigment Studio 0.7.4 with local Windows shell access and DX12. Each assistant can drive the same executable through JSON over standard input. The Studio skill installer targets Claude Code. Codex and Gemini can read this guide directly. No assistant SDK or slash command is required.
+## Browser checks in 0.7.5
+
+Use Fill Jar and tap a painted spot once. Escape cancels the pending selection. Wait for the result before clearing or undoing. Touch painting works after pen use. Enable **Ignore touch while painting with a pen** before resting a hand on the canvas. The setting ignores finger strokes until unchecked.
+
+Export a PNG before leaving. A browser close warning depends on user interaction and cannot restore your artwork. The View menu opens its speed test in a separate tab. Keep the test visible and close that tab when finished. On a GPU error, keep the painting tab open. The app retries presentation failures, but a lost device may require restarting from an earlier export.
+
+## Windows agent lessons
+
+Use Pigment Studio 0.7.4 or later with local Windows shell access and DX12. Each assistant can drive the same executable through JSON over standard input. The Studio skill installer targets Claude Code. Codex and Gemini can read this guide directly. No assistant SDK or slash command is required.
 
 ## Starting prompts
 

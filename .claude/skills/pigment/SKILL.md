@@ -5,6 +5,10 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Protect the painting in 0.7.5
+
+Identify the host before painting. Use Windows `--serve` for agent commands. Read [Session safety](AGENT_TOOLS.md#session-safety-in-075) before clearing, undoing or checking a wet load. Save a new .pigment checkpoint before a destructive pass. Read the available undo depth after large operations. Use brush_state to check pickup and inspect_pixel to verify actual paint. In the browser prototype follow [Browser checks](QUICKSTART.md#browser-checks-in-075). Keep the speed test in its own tab.
+
 ## Starter lessons for Claude Code, Codex and Gemini
 
 Read [Quickstart](QUICKSTART.md) for seven runnable lessons. Use scripts/quickstart.py with a fresh --out directory, or drive --serve directly. Check capabilities for list_recipes, choose an ID and inspect get_recipe before editing its layers. Plan a single 256 by 144 patch with paint_recipe, then apply once and inspect the PNG. Use the assets lesson to preview all ten. Use resume for editable projects and recover for interrupted PNG sequences.

@@ -4,6 +4,11 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Phase A
+
+- Isolate the browser speed test, guard jar sampling, submit pending paint before inspection and restore finger painting after pen use.
+- Reconcile browser brush loads with GPU paint, retry presentation and limit retained interactive undo memory.
+
 - Add a browser prototype in `crates/pigment-web`. It paints with the six oil brushes and pen pressure through WebGPU, using the desktop's stroke code and shaders. It has the mixing palette, custom jars, a light pad and PNG export with an optional transparent background. The page has the layout of the Windows app.
 - Fill Jar no longer makes an empty jar from a spot without paint. It says so and waits for another tap.
 - Fill Jar samples the right spot on the palette when the canvas is narrower than 512 pixels.

@@ -4,6 +4,8 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Adopted | Run the WebGPU speed test in a separate tab. | Benchmark seeding replaces paint and brush state. A separate session leaves live artwork and undo history intact. |
+| Adopted | Trim retained interactive GPU undo data after draining paint commands. | Keep complete operations and the newest step. The initial soft budgets are 256 MiB for WebGPU and 768 MiB for Windows. Peak allocations can exceed these limits. |
 | Accepted | Take bug reports, testing and ideas, but no code contributions. | One owner can offer the code under more than one license. |
 | Prototype | Add a WebGPU build beside the desktop. The DX12 desktop stays the main version. | A page lets people try the paint without installing it. `crates/pigment-web` compiles the desktop's own paint and stroke files, so the two cannot drift apart. The page has plain HTML controls because `main.rs` depends on Windows. The canvas is 1024 × 1024, which fits WebGPU's standard limits except for ten storage buffers where eight are promised. |
 | Accepted | Keep the browser page's own HTML controls and match them to the desktop by hand. | The page stays light and keeps the interface off the paint path. Tool rules that both need, such as whether a spot can fill a jar, belong in the shared source files. The controls should rarely change once they are settled. |

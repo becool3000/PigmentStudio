@@ -225,6 +225,8 @@ The usual `cargo` commands then work unchanged. The libraries take about 650 MB,
 
 ## Browser prototype
 
+With the local server below and Playwright available to Node, run `node scripts/test-web-phase-a.cjs chrome` and repeat with `msedge`. Check synthetic pressure batching, cancellation, touch, fresh captures, undo eviction and isolated benchmarking. Repeat on hardware with a resting palm and a real pen. Check Escape and both Edit menu clears during desktop sampling. Simulate surface acquisition failures and device loss separately.
+
 This needs `rustup target add wasm32-unknown-unknown` and [wasm-pack](https://github.com/rustwasm/wasm-pack). Build and serve the page from the project root:
 
 ```powershell
