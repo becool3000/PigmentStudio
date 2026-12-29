@@ -21,6 +21,7 @@
       Pigment Studio
     </h1>
     <details name="menu"><summary>File</summary><div>
+      <button data-do="compact">New 512 px canvas in another tab</button>
       <button data-do="png">PNG (Canvas)…</button>
       <button data-do="cutout">Transparent PNG (Paint Only)…</button>
     </div></details>
@@ -65,6 +66,7 @@
       <canvas id="canvas" width="1024" height="1024" aria-label="Painting canvas"></canvas>
       <p id="notice" role="status">Preparing the paint…</p>
     </div>
+    <output id="recovery" role="alert" hidden></output>
     <output id="hud" hidden></output>
   </div>
   <div id="rail">

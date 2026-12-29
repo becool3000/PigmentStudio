@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Phase C
+
+- Reduced WebGPU storage requirements to eight bindings. Added a 512 px canvas and recovery of completed edits on same-tab reload when session storage is available.
+
 ### 0.7.5 Phase B
 
 - Shared oil brush, jar and history rules between Windows and the browser. Added automated canvas, palette and paint-state comparison.

@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 
 const SIDE: u32 = 1024;
 /// `paint.wgsl` binds this many storage buffers. WebGPU promises only eight.
-const STORAGE_BUFFERS: u32 = 10;
+const STORAGE_BUFFERS: u32 = 8;
 /// One row beside the palette holds the color of every brush lane, then of every custom jar.
 const SAMPLES_LEFT: u32 = 512;
 const FIRST_JAR: usize = 544 - SAMPLES_LEFT as usize;
@@ -79,11 +79,13 @@ impl Painter {
     pub async fn create(
         canvas: web_sys::HtmlCanvasElement,
         palette: web_sys::HtmlCanvasElement,
+        compact: bool,
     ) -> Result<Painter, JsError> {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&info.to_string().into());
         }));
-        let dims = CanvasDims::new(SIDE, SIDE);
+        let side = if compact { 512 } else { SIDE };
+        let dims = CanvasDims::new(side, side);
         canvas.set_width(dims.width);
         canvas.set_height(dims.height);
         let [_, _, palette_width, palette_height] = dims.palette_bounds();
@@ -103,6 +105,23 @@ impl Painter {
             })
             .await
             .ok_or_else(|| JsError::new("This browser found no graphics card for WebGPU."))?;
+        let sizes = [
+            dims.paint_bytes(),
+            dims.dry_bytes(),
+            dims.substrate_bytes(),
+            dims.ink_bytes(),
+            dims.ref_bytes(),
+            dims.sketch_bytes(),
+        ];
+        let limit = adapter.limits();
+        let budget = if compact { 96 } else { 224 } << 20;
+        if sizes.iter().sum::<u64>() > budget
+            || sizes.iter().any(|&n| {
+                n > limit.max_buffer_size || n > u64::from(limit.max_storage_buffer_binding_size)
+            })
+        {
+            return Err(JsError::new("Canvas exceeds GPU budget. Try 512 px."));
+        }
         let offered = adapter.limits().max_storage_buffers_per_shader_stage;
         if offered < STORAGE_BUFFERS {
             return Err(JsError::new(&format!(
@@ -481,7 +500,11 @@ impl Painter {
                 if let Some(buffer) = mass {
                     self.load_result = Some(PaintGpu::map_bytes_async(buffer));
                 }
-                for _ in 0..self.paint.trim_history(256 << 20) {
+                for _ in 0..self.paint.trim_history(if self.paint.dims.width == SIDE {
+                    256 << 20
+                } else {
+                    64 << 20
+                }) {
                     self.workbench.history.pop_front();
                     self.undo_depth = self.undo_depth.saturating_sub(1);
                 }

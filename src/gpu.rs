@@ -1237,6 +1237,7 @@ impl PaintGpu {
             })
         };
         let copies = BufferUsage::COPY_SRC | BufferUsage::COPY_DST;
+        #[cfg(not(target_arch = "wasm32"))]
         let ink_step = buffer("Ink flow scratch", dims.ink_bytes(), BufferUsage::STORAGE);
         let ink_canvas = buffer(
             "Ink canvas",
@@ -1268,6 +1269,7 @@ impl PaintGpu {
             dims.sketch_bytes(),
             copies | BufferUsage::STORAGE,
         );
+        #[cfg(not(target_arch = "wasm32"))]
         let paint_step = buffer(
             "Paint gravity scratch",
             dims.dry_bytes(),
@@ -1343,12 +1345,14 @@ impl PaintGpu {
                     count: None,
                 },
                 buffer_layout(4, BufferType::Storage { read_only: true }, false, None),
+                #[cfg(not(target_arch = "wasm32"))]
                 buffer_layout(5, BufferType::Storage { read_only: false }, false, None),
                 buffer_layout(6, BufferType::Storage { read_only: false }, false, None),
                 buffer_layout(7, BufferType::Storage { read_only: false }, false, None),
                 buffer_layout(8, BufferType::Storage { read_only: false }, false, None),
                 buffer_layout(9, BufferType::Storage { read_only: false }, false, None),
                 buffer_layout(10, BufferType::Storage { read_only: false }, false, None),
+                #[cfg(not(target_arch = "wasm32"))]
                 buffer_layout(11, BufferType::Storage { read_only: false }, false, None),
             ],
         });
@@ -1382,6 +1386,7 @@ impl PaintGpu {
                     binding: 4,
                     resource: bands.as_entire_binding(),
                 },
+                #[cfg(not(target_arch = "wasm32"))]
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: ink_step.as_entire_binding(),
@@ -1406,6 +1411,7 @@ impl PaintGpu {
                     binding: 10,
                     resource: sketch_canvas.as_entire_binding(),
                 },
+                #[cfg(not(target_arch = "wasm32"))]
                 wgpu::BindGroupEntry {
                     binding: 11,
                     resource: paint_step.as_entire_binding(),
@@ -1414,7 +1420,12 @@ impl PaintGpu {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("paint.wgsl"),
+            #[cfg(not(target_arch = "wasm32"))]
             source: wgpu::ShaderSource::Wgsl(pigment_engine::PAINT_WGSL.into()),
+            // The web host never dispatches gravity or ink flow. Keep the shared
+            // entry points, omitting just their scratch declarations and stores.
+            #[cfg(target_arch = "wasm32")]
+            source: wgpu::ShaderSource::Wgsl(oil_only_shader().into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Pigment compute layout"),
@@ -4832,4 +4843,27 @@ pub(crate) async fn device_with_options(
         .await
         .map_err(|e| format!("Could not start Direct3D 12. Check your GPU driver. {e}"))?;
     Ok((device, queue, adapter))
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn oil_only_shader() -> String {
+    let mut omitted = 0;
+    let source = pigment_engine::PAINT_WGSL
+        .lines()
+        .filter(|line| {
+            let keep = !line.contains("ink_step") && !line.contains("paint_step");
+            if !keep {
+                omitted += 1;
+            }
+            keep
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(omitted, 6, "Review flow scratch accesses in paint.wgsl");
+    source
+}
+
+#[test]
+fn web_oil_shader_uses_eight_storage_buffers() {
+    assert_eq!(oil_only_shader().matches("var<storage,").count(), 8);
 }

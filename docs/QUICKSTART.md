@@ -2,6 +2,8 @@
 
 ## Browser checks in 0.7.5
 
+Use File > New 512 px canvas for a smaller working set in a separate tab. Reload the original tab after GPU loss. Recovery uses session storage and replays completed edits only. Undo depth may change. Closing the tab, blocked storage or a full quota can lose work. Save an export before leaving.
+
 When comparing platforms, start with the same brush, two phthalo blue dips and the same pressure. Match the palette, dry steps and jar order too. Use the automated comparison in a source checkout before judging by eye.
 
 Use Fill Jar and tap a painted spot once. Escape cancels the pending selection. Wait for the result before clearing or undoing. Touch painting works after pen use. Enable **Ignore touch while painting with a pen** before resting a hand on the canvas. The setting ignores finger strokes until unchecked.

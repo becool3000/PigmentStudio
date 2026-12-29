@@ -249,3 +249,5 @@ Expand seeded layers before normal agent validation and recording. The recording
 ## Shared oil tools
 
 Workbench owns oil stroke setup, completion, load estimates, verified load reconciliation and snapshot bookkeeping. Session owns jar and brush service transitions. Keep pointer policy, asynchronous readback and presentation in each host. Compare host behavior with the DX12 fixture in TESTING.md.
+
+Web oil painting omits two flow scratch buffers. The six large buffers use 224 MiB at 1024 px or 84 MiB at 512 px, excluding textures, staging, commands and undo. Keep completed actions in session storage per tab and resolve undo before recovery so replay batching cannot change the result.

@@ -11,7 +11,7 @@ Use capabilities and session_info on Windows. Before a full clear or dry, render
 {"op":"render","out":"before-dry.pigment"}
 ```
 
-Interactive undo can retain fewer steps after broad operations. The browser targets 256 MiB and Windows interactive painting targets 768 MiB for retained GPU undo payloads. Both preserve the latest step even if it exceeds the target. These budgets are separate from film drawing memory and headless journal checkpoints. If history is insufficient, open the saved project in a fresh session.
+Interactive undo can retain fewer steps after broad operations. The browser targets 256 MiB (64 MiB on a 512 px canvas) and Windows interactive painting targets 768 MiB for retained GPU undo payloads. Both preserve the latest step even if it exceeds the target. These budgets are separate from film drawing memory and headless journal checkpoints. If history is insufficient, open the saved project in a fresh session.
 
 The browser prototype has no public agent transport. For local development checks, await `window.pigment.painter.pixels(false)` for the canvas or `pixels(true)` for the palette. This submits queued paint. Finish the stroke before checking a tap. A pending sample must resolve positively at the same point and surface before fill_jar can commit once. Avoid interleaving inspection and jar gestures.
 

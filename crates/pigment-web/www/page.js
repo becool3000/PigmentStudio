@@ -1,4 +1,5 @@
 // Input and controls. The paint itself lives in the Rust crate beside this folder.
+import { journal } from "./journal.js";
 import start, { Painter } from "./pkg/pigment_web.js";
 import { brushDrawing, JAR, paintTip, swatch } from "./brushes.js";
 
@@ -15,7 +16,15 @@ const PEN_ENDS = 8 / 1024;
 
 function fail(message) {
   failed = true;
-  notice.textContent = message;
+  notice.textContent = message + " ";
+  const retry = document.createElement("a");
+  retry.href = "?compact";
+  retry.textContent = "Start a smaller 512 px canvas";
+  notice.append(retry);
+  const reload = document.createElement("button");
+  reload.textContent = "Reload this tab to recover completed strokes";
+  reload.onclick = () => location.reload();
+  notice.append(reload);
   notice.hidden = false;
   for (const part of [document.querySelector("header"), $("rail"), $("dock")]) part.inert = true;
 }
@@ -29,13 +38,20 @@ addEventListener("beforeunload", event => {
     event.returnValue = true;
   }
 });
-let painter;
+let painter, historyLog;
 try {
   if (!navigator.gpu) {
     throw new Error("This browser has no WebGPU. Try a current version of Chrome or Edge.");
   }
   await start();
-  painter = await Painter.create(canvas, palette);
+  painter = await Painter.create(canvas, palette, !speedPage && location.search.includes("compact"));
+  if (!speedPage) {
+    historyLog = journal(painter,canvas.width,message => {
+      $("recovery").textContent = message;
+      $("recovery").hidden = false;
+    });
+    painter = historyLog.painter;
+  }
 } catch (error) {
   fail(error.message ?? String(error));
   throw error;
@@ -226,6 +242,7 @@ async function save(transparent) {
 }
 
 const actions = {
+  compact: () => window.open("?compact", "_blank", "noopener"),
   png: () => save(false),
   cutout: () => save(true),
   undo: () => {
@@ -496,7 +513,7 @@ function frame(now) {
     return;
   }
   const [problem] = painter.take_errors();
-  if (problem) return fail("Graphics error. Keep this tab open. " + problem);
+  if (problem) return fail("Graphics error. " + problem);
   if (lastDepth !== painter.undo_depth()) {
     lastDepth = painter.undo_depth();
     showTool();
@@ -570,6 +587,16 @@ const started = performance.now();
 requestAnimationFrame(frame);
 while (!failed && !painter.is_idle()) await new Promise(requestAnimationFrame);
 if (failed) throw new Error(notice.textContent);
+if (historyLog) {
+  document.body.inert = true;
+  try {
+    brush = await historyLog.restore();
+    dirty = historyLog.log.length > 0;
+  } catch (error) {
+    fail(error.message);
+    throw error;
+  } finally { document.body.inert = false; }
+}
 notice.hidden = true;
 showTool();
 showLight();
