@@ -1,9 +1,12 @@
-//! Shows the painting on an HTML canvas, one canvas pixel per painted pixel.
+//! Shows a part of the paint atlas on an HTML canvas, one canvas pixel per painted pixel.
 
-use crate::gpu::{CanvasDims, PaintGpu};
+use crate::gpu::PaintGpu;
+use std::collections::HashMap;
 
 const SHADER: &str = "
 @group(0) @binding(0) var atlas: texture_2d<f32>;
+override left: i32 = 0;
+override top: i32 = 0;
 
 @vertex
 fn cover(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -13,7 +16,7 @@ fn cover(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn show(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureLoad(atlas, vec2<i32>(at.xy), 0).rgb, 1.0);
+    return vec4<f32>(textureLoad(atlas, vec2<i32>(at.xy) + vec2<i32>(left, top), 0).rgb, 1.0);
 }
 ";
 
@@ -25,13 +28,14 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// `part` is the left, top, width and height of what to show.
     pub fn new(
         surface: wgpu::Surface<'static>,
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
         paint: &mut PaintGpu,
+        [left, top, width, height]: [u32; 4],
     ) -> Self {
-        let CanvasDims { width, height } = paint.dims;
         let capabilities = surface.get_capabilities(adapter);
         let stored = capabilities.formats[0];
         // The atlas decodes sRGB when it is read, so the canvas has to encode it again.
@@ -53,6 +57,10 @@ impl Screen {
             label: Some("Screen"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
+        let corner = HashMap::from([
+            ("left".to_owned(), f64::from(left)),
+            ("top".to_owned(), f64::from(top)),
+        ]);
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Screen"),
             layout: None,
@@ -65,7 +73,10 @@ impl Screen {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("show"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &corner,
+                    ..Default::default()
+                },
                 targets: &[Some(format.into())],
             }),
             primitive: Default::default(),

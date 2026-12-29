@@ -2,7 +2,10 @@
 
 use crate::{
     cabinet::PIGMENTS,
-    gpu::{Brush, BrushService, CanvasDims, Command, PaintGpu, Surface, MAX_COMMANDS},
+    gpu::{
+        encode_png, unpad_rgba, Brush, BrushService, CanvasDims, Command, Dab, ExportKind,
+        Lighting, PaintGpu, Surface, BRUSH_LANES, MAX_COMMANDS,
+    },
     screen::Screen,
     stroke::{Sample, Source, Stroke},
     workbench::Workbench,
@@ -13,6 +16,11 @@ use wasm_bindgen::prelude::*;
 const SIDE: u32 = 1024;
 /// `paint.wgsl` binds this many storage buffers. WebGPU promises only eight.
 const STORAGE_BUFFERS: u32 = 10;
+/// The atlas holds the color of every brush lane in one row beside the palette.
+const LANES: CanvasDims = CanvasDims {
+    width: BRUSH_LANES as u32,
+    height: 1,
+};
 /// Frames that may wait for the graphics card before the next one is held back.
 const MOST_WAITING: usize = 2;
 
@@ -41,13 +49,20 @@ struct Timings {
 pub struct Painter {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    screen: Screen,
+    canvas: Screen,
+    palette: Screen,
     paint: PaintGpu,
     commands: Vec<Command>,
     stroke: Option<Stroke>,
     brush: Brush,
     workbench: Workbench,
     undo_depth: usize,
+    /// The light moved, so the whole canvas needs shading again.
+    relight: bool,
+    /// The paint on the brushes changed, so the page needs their colors again.
+    brushes_changed: bool,
+    /// The color on every brush lane as RGBA. Alpha is zero on an empty lane.
+    lane_colors: Arc<Mutex<Vec<u8>>>,
     /// When the oldest input that is not painted yet arrived.
     input_at: Option<f64>,
     timings: Arc<Mutex<Timings>>,
@@ -56,18 +71,25 @@ pub struct Painter {
 
 #[wasm_bindgen]
 impl Painter {
-    pub async fn create(canvas: web_sys::HtmlCanvasElement) -> Result<Painter, JsError> {
+    pub async fn create(
+        canvas: web_sys::HtmlCanvasElement,
+        palette: web_sys::HtmlCanvasElement,
+    ) -> Result<Painter, JsError> {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&info.to_string().into());
         }));
         let dims = CanvasDims::new(SIDE, SIDE);
         canvas.set_width(dims.width);
         canvas.set_height(dims.height);
+        let [_, _, palette_width, palette_height] = dims.palette_bounds();
+        palette.set_width(palette_width);
+        palette.set_height(palette_height);
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::BROWSER_WEBGPU,
             ..Default::default()
         });
         let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas))?;
+        let palette = instance.create_surface(wgpu::SurfaceTarget::Canvas(palette))?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -107,7 +129,9 @@ impl Painter {
         let workbench = Workbench::default();
         paint.lighting = workbench.lighting;
         paint.neural_gloss = true;
-        let screen = Screen::new(surface, &adapter, &device, &mut paint);
+        let mut screen = |surface, part| Screen::new(surface, &adapter, &device, &mut paint, part);
+        let canvas = screen(surface, dims.canvas_bounds());
+        let palette = screen(palette, dims.palette_bounds());
         let mut commands = vec![Command::Initialize];
         for (slot, pigment) in PIGMENTS.iter().enumerate() {
             commands.push(Command::EquipRack(slot, pigment.recipe));
@@ -115,13 +139,17 @@ impl Painter {
         let mut painter = Self {
             device,
             queue,
-            screen,
+            canvas,
+            palette,
             paint,
             commands,
             stroke: None,
             brush: Brush::Round,
             workbench,
             undo_depth: 0,
+            relight: false,
+            brushes_changed: true,
+            lane_colors: Default::default(),
             input_at: None,
             timings: Default::default(),
             errors,
@@ -141,7 +169,7 @@ impl Painter {
             .enumerate()
             .filter(|(_, pigment)| pigment.group == crate::cabinet::PigmentGroup::Essentials)
             .map(|(slot, pigment)| {
-                serde_json::json!({"slot": slot, "name": pigment.name, "rgb": pigment.rgb})
+                serde_json::json!({"slot": slot, "name": pigment.name, "rgb": crate::pigment::rgb(pigment.recipe)})
             })
             .collect();
         serde_json::Value::from(shown).to_string()
@@ -169,9 +197,13 @@ impl Painter {
         self.workbench.sizes[self.brush.size_index()]
     }
 
-    /// How full the brush is, from 0 to 1.
-    pub fn load(&self) -> f32 {
-        self.workbench.session.loads[self.brush.index()]
+    /// How full each brush is, from 0 to 1.
+    pub fn loads(&self) -> Vec<f32> {
+        self.workbench.session.loads.to_vec()
+    }
+
+    pub fn undo_depth(&self) -> usize {
+        self.undo_depth
     }
 
     pub fn dip(&mut self, slot: usize) {
@@ -191,6 +223,17 @@ impl Painter {
             BrushService::DipRack(slot),
             material,
         ));
+        self.brushes_changed = true;
+    }
+
+    /// The color of the paint on each brush as RGBA. Alpha is zero while a brush is clean.
+    pub fn brush_colors(&self) -> Vec<u8> {
+        let lanes = locked(&self.lane_colors);
+        let color = |brush: &Brush| {
+            let lane = brush.load_start() as usize + usize::from(brush.is_directional());
+            lanes.get(lane * 4..lane * 4 + 4).unwrap_or(&[0; 4])
+        };
+        Brush::ALL.iter().flat_map(color).copied().collect()
     }
 
     pub fn clean_brush(&mut self) {
@@ -199,6 +242,7 @@ impl Painter {
         self.workbench.session.loads[self.brush.index()] = 0.;
         self.commands
             .push(Command::Service(self.brush, BrushService::Wipe(0.)));
+        self.brushes_changed = true;
     }
 
     pub fn dry(&mut self) {
@@ -213,29 +257,60 @@ impl Painter {
         self.commands.push(Command::Clear(Surface::Canvas));
     }
 
+    pub fn clear_palette(&mut self) {
+        self.end();
+        self.snapshot();
+        self.commands.push(Command::Clear(Surface::Palette));
+    }
+
+    /// Where the light comes from, in degrees clockwise from the top, and how high it stands.
+    pub fn light(&self) -> Vec<f32> {
+        let light = self.paint.lighting;
+        vec![light.light_angle_deg, light.light_elevation_deg]
+    }
+
+    pub fn set_light(&mut self, angle: f32, elevation: f32) {
+        self.paint.lighting.light_angle_deg = angle.rem_euclid(360.);
+        self.paint.lighting.light_elevation_deg = elevation.clamp(15., 75.);
+        self.relight = true;
+    }
+
+    pub fn reset_light(&mut self) {
+        let light = Lighting::default();
+        self.set_light(light.light_angle_deg, light.light_elevation_deg);
+    }
+
     pub fn undo(&mut self) {
         self.end();
         if self.undo_depth > 0 && self.workbench.undo() {
             self.undo_depth -= 1;
             self.commands.push(Command::Undo);
+            self.brushes_changed = true;
         }
     }
 
-    /// Starts a stroke. `at` is the time of the input, on the page's clock.
-    pub fn begin(&mut self, pen: bool, x: f32, y: f32, pressure: f32, at: f64) {
+    /// Starts a stroke on the canvas or the palette, in pixels from its corner. `at` is the
+    /// time of the input, on the page's clock.
+    pub fn begin(&mut self, pen: bool, palette: bool, x: f32, y: f32, pressure: f32, at: f64) {
         self.end();
         self.snapshot();
         self.input_at.get_or_insert(at);
-        self.use_paint(1, pressure);
+        let surface = if palette {
+            Surface::Palette
+        } else {
+            Surface::Canvas
+        };
+        self.use_paint(surface, 1, pressure);
         self.stroke = Some(Stroke::start_full_dims(
             if pen { Source::Pen } else { Source::Mouse },
             sample(x, y, pressure, at),
             self.size(),
-            Surface::Canvas,
+            surface,
             self.brush,
             self.workbench.angle.to_radians(),
-            true,
-            self.load(),
+            // As on the desktop, a brush follows its path only on the canvas.
+            surface == Surface::Canvas,
+            self.workbench.session.loads[self.brush.index()],
             self.paint.tile,
             true,
             self.paint.dims,
@@ -249,20 +324,35 @@ impl Painter {
         };
         self.input_at.get_or_insert(at);
         let before = self.commands.len();
+        let surface = stroke.surface;
         stroke.extend(sample(x, y, pressure, at), &mut self.commands);
-        self.use_paint(self.commands.len() - before, pressure);
+        self.use_paint(surface, self.commands.len() - before, pressure);
     }
 
     pub fn end(&mut self) {
         if let Some(stroke) = self.stroke.take() {
             stroke.finish(&mut self.commands);
+            // Setting the flow that is already off samples the brush colors again.
+            self.commands.push(Command::AutoFlow(self.brush, false));
+            self.brushes_changed = true;
         }
     }
 
     /// Paints what arrived since the last frame. Call it once per animation frame. Input
     /// waits here while the graphics card is behind. Returns whether it drew anything.
     pub fn frame(&mut self) -> Result<bool, JsError> {
-        if self.commands.is_empty() || locked(&self.timings).waiting >= MOST_WAITING {
+        if locked(&self.timings).waiting >= MOST_WAITING {
+            return Ok(false);
+        }
+        self.paint_waiting()
+    }
+
+    fn paint_waiting(&mut self) -> Result<bool, JsError> {
+        if std::mem::take(&mut self.relight) {
+            let whole = Dab::operation(self.paint.dims.canvas_bounds(), 1);
+            self.commands.push(Command::Dab(whole));
+        }
+        if self.commands.is_empty() {
             return Ok(false);
         }
         let started = now();
@@ -272,16 +362,29 @@ impl Painter {
             let mut encoder = self.device.create_command_encoder(&Default::default());
             self.paint
                 .encode(&self.device, &self.queue, &mut encoder, step);
-            let mut fence = None;
+            let mut last = None;
             if steps.peek().is_none() {
-                self.screen
-                    .draw(&mut encoder)
-                    .map_err(|error| JsError::new(&error))?;
-                fence = Some(self.copy_fence(&mut encoder));
+                let changes = self.paint.take_changes();
+                for (screen, changed) in [
+                    (&self.canvas, changes.canvas),
+                    (&self.palette, changes.palette),
+                ] {
+                    if changed {
+                        screen
+                            .draw(&mut encoder)
+                            .map_err(|error| JsError::new(&error))?;
+                    }
+                }
+                let colors = std::mem::take(&mut self.brushes_changed)
+                    .then(|| self.copy_brush_colors(&mut encoder));
+                last = Some((self.copy_fence(&mut encoder), colors));
             }
             self.queue.submit([encoder.finish()]);
-            if let Some(fence) = fence {
+            if let Some((fence, colors)) = last {
                 self.watch(fence, started);
+                if let Some(colors) = colors {
+                    self.read_brush_colors(colors);
+                }
             }
         }
         Ok(true)
@@ -298,7 +401,7 @@ impl Painter {
     }
 
     pub fn is_idle(&self) -> bool {
-        self.commands.is_empty() && locked(&self.timings).waiting == 0
+        self.commands.is_empty() && !self.relight && locked(&self.timings).waiting == 0
     }
 
     /// Three numbers for each finished frame, in milliseconds: encoding, submitting until the
@@ -311,31 +414,73 @@ impl Painter {
         std::mem::take(&mut locked(&self.errors))
     }
 
-    /// The painting as RGBA bytes. Checks compare them with the desktop's.
-    pub fn pixels(&self) -> js_sys::Promise {
-        let dims = self.paint.dims;
+    /// The painting as the bytes of a PNG file, written like the desktop's export. Without the
+    /// linen when `transparent` is set.
+    pub fn png(&mut self, transparent: bool) -> Result<js_sys::Promise, JsError> {
+        self.end();
+        self.paint_waiting()?;
+        let kind = if transparent {
+            ExportKind::Transparent
+        } else {
+            ExportKind::Color
+        };
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let buffer = self.paint.readback(&self.device, &mut encoder);
+        let buffer = self
+            .paint
+            .readback_kind(&self.device, &self.queue, &mut encoder, kind);
         self.queue.submit([encoder.finish()]);
-        js_sys::Promise::new(&mut |resolve, reject| {
-            let copy = buffer.clone();
-            buffer
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |result| {
-                    let _ = match result {
-                        Ok(()) => {
-                            let rgba =
-                                crate::gpu::unpad_rgba(&copy.slice(..).get_mapped_range(), dims);
-                            resolve.call1(
-                                &JsValue::NULL,
-                                &js_sys::Uint8Array::from(rgba.as_slice()).into(),
-                            )
-                        }
-                        Err(error) => reject.call1(&JsValue::NULL, &error.to_string().into()),
-                    };
-                });
-        })
+        let dims = self.paint.dims;
+        Ok(read(buffer, dims, move |rgba| {
+            let mut file = Vec::new();
+            encode_png(&mut file, &rgba, dims, kind.is_srgb())?;
+            Ok(file)
+        }))
     }
+
+    /// The painting or the palette as RGBA bytes. Checks compare them with the desktop's.
+    pub fn pixels(&self, palette: bool) -> js_sys::Promise {
+        let [x, y, width, height] = if palette {
+            self.paint.dims.palette_bounds()
+        } else {
+            self.paint.dims.canvas_bounds()
+        };
+        let part = CanvasDims { width, height };
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let buffer = self
+            .paint
+            .readback_region(&self.device, &mut encoder, x, y, part);
+        self.queue.submit([encoder.finish()]);
+        read(buffer, part, Ok)
+    }
+}
+
+/// Hands the page what `finish` makes of the pixels in `buffer`, once they are there.
+fn read(
+    buffer: wgpu::Buffer,
+    dims: CanvasDims,
+    finish: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, String> + Send + 'static,
+) -> js_sys::Promise {
+    let mut finish = Some(finish);
+    js_sys::Promise::new(&mut |resolve, reject| {
+        let Some(finish) = finish.take() else {
+            return;
+        };
+        let copy = buffer.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let bytes = result
+                    .map_err(|error| error.to_string())
+                    .and_then(|()| finish(unpad_rgba(&copy.slice(..).get_mapped_range(), dims)));
+                let _ = match bytes {
+                    Ok(bytes) => resolve.call1(
+                        &JsValue::NULL,
+                        &js_sys::Uint8Array::from(bytes.as_slice()).into(),
+                    ),
+                    Err(error) => reject.call1(&JsValue::NULL, &error.into()),
+                };
+            });
+    })
 }
 
 impl Painter {
@@ -349,12 +494,32 @@ impl Painter {
         self.commands.push(Command::Snapshot);
     }
 
-    /// The load meter runs down with each contact, as on the desktop.
-    fn use_paint(&mut self, contacts: usize, pressure: f32) {
+    /// The load meter runs down with each contact on the canvas, as on the desktop.
+    fn use_paint(&mut self, surface: Surface, contacts: usize, pressure: f32) {
+        if surface == Surface::Palette {
+            return;
+        }
         let size = (self.size() / 64.).clamp(0.4, 2.);
         let used = (0.0008 * size * pressure).min(0.002) * contacts as f32;
         let load = &mut self.workbench.session.loads[self.brush.index()];
         *load = (*load - used).max(0.);
+    }
+
+    fn copy_brush_colors(&self, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {
+        let y = self.paint.dims.height;
+        self.paint
+            .readback_region(&self.device, encoder, 512, y, LANES)
+    }
+
+    fn read_brush_colors(&self, copy: wgpu::Buffer) {
+        let colors = self.lane_colors.clone();
+        let buffer = copy.clone();
+        copy.slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                if result.is_ok() {
+                    *locked(&colors) = unpad_rgba(&buffer.slice(..).get_mapped_range(), LANES);
+                }
+            });
     }
 
     /// wgpu cannot report finished work in a browser yet. Mapping a small buffer that the

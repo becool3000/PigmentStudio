@@ -4633,7 +4633,19 @@ pub fn write_png_sized(
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| std::path::Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
-    let mut png = png::Encoder::new(file.as_file_mut(), dims.width, dims.height);
+    encode_png(file.as_file_mut(), pixels, dims, is_srgb)?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Writes RGBA bytes as an 8-bit PNG.
+pub fn encode_png(
+    target: impl std::io::Write,
+    pixels: &[u8],
+    dims: CanvasDims,
+    is_srgb: bool,
+) -> Result<(), String> {
+    let mut png = png::Encoder::new(target, dims.width, dims.height);
     png.set_color(png::ColorType::Rgba);
     png.set_depth(png::BitDepth::Eight);
     if is_srgb {
@@ -4641,9 +4653,7 @@ pub fn write_png_sized(
     }
     let mut writer = png.write_header().map_err(|e| e.to_string())?;
     writer.write_image_data(pixels).map_err(|e| e.to_string())?;
-    writer.finish().map_err(|e| e.to_string())?;
-    file.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+    writer.finish().map_err(|e| e.to_string())
 }
 
 /// Channels kept when writing a 16-bit PNG from RGBA samples.

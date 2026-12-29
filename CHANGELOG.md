@@ -4,7 +4,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
-- Add a browser prototype in `crates/pigment-web`. It paints with the six oil brushes and pen pressure through WebGPU, using the desktop's stroke code and shaders.
+- Add a browser prototype in `crates/pigment-web`. It paints with the six oil brushes and pen pressure through WebGPU, using the desktop's stroke code and shaders. It has the mixing palette, a light pad and PNG export with an optional transparent background. The page has the layout of the Windows app.
 - Contributions are now bug reports, testing and ideas. The project no longer accepts pull requests.
 
 ## [0.7.4]

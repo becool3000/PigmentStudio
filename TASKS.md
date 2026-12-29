@@ -1,7 +1,9 @@
 # Current tasks
 
 - [x] Browser prototype. Six oil brushes, eight pigments, pen pressure, undo, dry and clear on a 1024 × 1024 canvas. A 32-event painting with all brushes, wet mixing and a glaze matched the DX12 render within 1/255 on every pixel (99.97% identical). The 120 Hz stroke ran at 60 frames per second on the RX 5700 XT in Chromium 156, 13.2 ms median and 20.9 ms p95 from input to finished paint. Desktop renders kept their bytes, all 211 enabled tests passed (three needed a rerun alone after running out of graphics memory) and the release 120 Hz benchmark measured 2.79 ms p95.
-- [ ] Paint in the browser prototype with a real tablet. Compare pen feel, light pressure and latency with the desktop.
+- [x] Browser prototype: mixing palette, light pad, PNG export and the desktop's layout. A 22-event painting with palette mixing, clean-brush pickup and a moved light matched the DX12 render within 1/255 on every pixel, as color and as transparent PNG. The 120 Hz stroke stayed at 60 frames per second, 13.2 ms median and 20.7 ms p95 from input to finished paint, also while the light moved. All 211 enabled desktop tests passed.
+- [x] Pen feel of the first browser prototype, tried by the owner.
+- [ ] Mix on the browser palette with a real pen and check the light pad on a touch screen.
 - [ ] Try the browser prototype in Edge, Firefox and Safari, and on a laptop with integrated graphics.
 
 - [x] 0.7.4 Phase C. Ten embedded starter recipes and seven runnable lessons for Claude Code, Codex and Gemini. Verified nine targeted tests, four DX12 scripts, all lessons and a staged package recipe run. Release 120 Hz benchmark measured 4.19 ms p95 with 1,184 presented frames from 1,200 samples. Manual tablet, scaling and assistant client checks remain.

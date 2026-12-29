@@ -51,8 +51,8 @@ The repository is a Cargo workspace with five crates:
 | `src/updates.rs` | Background update check, toolbar button, update dialog and restart. |
 | `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |
 | `crates/pigment-web/src/lib.rs` | Compiles the desktop's paint, stroke and pigment modules for the browser, and stands in for the two types of its film modules. |
-| `crates/pigment-web/src/painter.rs`, `screen.rs` | The browser's painting session, undo, frames, timings and the canvas it draws on. |
-| `crates/pigment-web/www/` | The page: pointer input, controls and the 120 Hz test. `pkg/` is built and not committed. |
+| `crates/pigment-web/src/painter.rs`, `screen.rs` | The browser's painting session, undo, light, PNG export, frames and timings, and the two HTML canvases it draws on. |
+| `crates/pigment-web/www/` | The page: pointer input, controls and the 120 Hz test. `style.css` repeats the colors and dock widths of `studio_style.rs` and `main.rs`, and `brushes.js` the drawings of `workbench_art.rs`. Change them together. `pkg/` is built and not committed. |
 | `src/tests.rs` | Unit and DX12 hardware integration tests. |
 
 ## Coordinate spaces and surfaces

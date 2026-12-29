@@ -8,42 +8,121 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <nav id="menus" aria-label="Menus">
+    <h1>
+      <svg viewBox="0 0 27 23" width="27" height="23" aria-hidden="true">
+        <defs>
+          <linearGradient id="warm" x1="0" y1="1" x2=".6" y2="0"><stop stop-color="#9b3e95"/><stop offset="1" stop-color="#fba341"/></linearGradient>
+          <linearGradient id="cool" x1="0" y1="1" x2=".6" y2="0"><stop stop-color="#275dae"/><stop offset="1" stop-color="#47c0ae"/></linearGradient>
+        </defs>
+        <path fill="url(#warm)" d="M1 21 5 11 19 2 14 11Z"/><path fill="url(#cool)" d="M8 21 12 11 26 2 21 11Z"/>
+      </svg>
+      Pigment Studio
+    </h1>
+    <details name="menu"><summary>File</summary><div>
+      <button data-do="png">PNG (Canvas)…</button>
+      <button data-do="cutout">Transparent PNG (Paint Only)…</button>
+    </div></details>
+    <details name="menu"><summary>Edit</summary><div>
+      <button data-do="undo">Undo<kbd>Ctrl+Z</kbd></button>
+      <hr>
+      <button data-do="clear">Clear Paint Canvas</button>
+      <button data-do="clear-palette">Clear Mixing Palette</button>
+    </div></details>
+    <details name="menu"><summary>Canvas</summary><div>
+      <button data-do="dry">Dry Canvas<kbd>Ctrl+D</kbd></button>
+      <hr>
+      <button data-do="reset-light">Reset to North Light</button>
+    </div></details>
+    <details name="menu"><summary>Tools</summary><div id="tools">
+      <hr>
+      <button data-do="clean">Clean Brush</button>
+    </div></details>
+    <details name="menu"><summary>View</summary><div>
+      <button data-do="fps">Show FPS</button>
+      <button data-do="dock">Show or Hide Workbench<kbd>Space</kbd></button>
+      <hr>
+      <button data-do="benchmark">Run 10-Second Speed Test</button>
+    </div></details>
+    <details name="menu"><summary>Help</summary><div>
+      <button data-do="shortcuts">Keyboard Shortcuts…</button>
+      <button data-do="about">About Pigment Studio</button>
+    </div></details>
+  </nav>
+  <div id="toolbar" role="toolbar" aria-label="Canvas">
+    <button data-do="undo" id="undo" title="Undo (Ctrl+Z)">Undo (0)</button>
+    <button data-do="dry" title="Set the wet paint as a dry underlayer (Ctrl+D)">Dry</button>
+    <button data-do="fps" id="fps" class="plain" aria-pressed="false" title="Show the frame rate and paint time">⚡&#xFE0E; FPS</button>
+    <span id="status" role="status"></span>
+  </div>
+</header>
+
 <main>
-  <div id="easel">
-    <canvas id="canvas" width="1024" height="1024" aria-label="Painting canvas"></canvas>
-    <div id="ring" hidden></div>
-    <p id="notice" role="status">Preparing the paint…</p>
+  <div id="viewport">
+    <div id="easel">
+      <canvas id="canvas" width="1024" height="1024" aria-label="Painting canvas"></canvas>
+      <p id="notice" role="status">Preparing the paint…</p>
+    </div>
+    <output id="hud" hidden></output>
+  </div>
+  <div id="rail">
+    <span id="light-title">Light</span>
+    <div id="light" tabindex="0" role="slider" aria-labelledby="light-title" aria-valuemin="0" aria-valuemax="360" title="Drag around to aim the light. Center raises it, rim lowers it.">
+      <svg viewBox="-31 -31 62 62" aria-hidden="true"><circle r="30"/><circle r="15"/><line id="ray"/><circle id="lamp" r="5"/></svg>
+    </div>
+    <button data-do="reset-light">Reset light</button>
+    <span id="light-text"></span>
   </div>
 </main>
-<aside>
-  <h1>Pigment Studio</h1>
-  <p class="lead">Oil paint in your browser. Dip the brush in a pigment, then paint. A pen changes the stroke with pressure.</p>
 
-  <section>
-    <h2>Pigments</h2>
-    <div id="pigments"></div>
-    <div class="meter"><span>Paint on brush</span><meter id="load" min="0" max="1" value="0"></meter></div>
-  </section>
-
-  <section>
-    <h2>Brush</h2>
-    <div id="brushes"></div>
-    <label class="size">Size <input id="size" type="range" min="4" max="200" step="1"><output id="size-text"></output></label>
-  </section>
-
-  <section class="actions">
-    <button id="clean">Clean brush</button>
-    <button id="undo">Undo</button>
-    <button id="dry">Dry canvas</button>
-    <button id="clear">Clear</button>
-  </section>
-
-  <section>
-    <h2>Speed</h2>
-    <p id="timing">Paint a stroke to see how long it takes.</p>
-    <button id="benchmark">Run 10-second test</button>
-  </section>
+<aside id="dock" data-tab="paint">
+  <div id="tabs">
+    <button data-tab="paint">Paint</button>
+    <button data-tab="pigments">Pigments</button>
+  </div>
+  <div id="pigment-dock" class="column">
+    <section>
+      <h2>Atelier Rack</h2>
+      <h3>Studio Essentials</h3>
+      <div id="pigments"></div>
+    </section>
+  </div>
+  <div id="paint-dock" class="column">
+    <section id="mixing">
+      <h2>Mixing palette</h2>
+      <div id="slab"><canvas id="palette" width="512" height="256" aria-label="Mixing palette"></canvas></div>
+      <button data-do="clear-palette">Clear palette</button>
+    </section>
+    <section id="care">
+      <label>Size <input id="size" type="range" min="4" max="300" step="1"><output id="size-text"></output></label>
+      <button data-do="clean" title="Completely remove all paint from the brush">Clean brush</button>
+    </section>
+    <section id="rack">
+      <h2>Brush rack</h2>
+      <div id="brushes"></div>
+    </section>
+  </div>
 </aside>
+
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
+  <dl>
+    <dt>Ctrl+Z</dt><dd>Undo</dd>
+    <dt>Ctrl+D</dt><dd>Dry wet paint onto the canvas</dd>
+    <dt>[ / ]</dt><dd>Decrease / increase brush size</dd>
+    <dt>Arrow keys on the light</dt><dd>Turn, raise and lower it</dd>
+    <dt>Space</dt><dd>Show or hide the workbench</dd>
+  </dl>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="about" aria-labelledby="about-title">
+  <h2 id="about-title">Pigment Studio in the browser</h2>
+  <p>A small version of the Windows app. It paints with the same brushes, pigments and shaders.</p>
+  <p>License: GPL-3.0-only<br><a href="https://github.com/becool3000/PigmentStudio" target="_blank" rel="noopener">github.com/becool3000/PigmentStudio</a></p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<div id="ring" hidden></div>
 <script type="module" src="page.js"></script>
 </body>
 </html>

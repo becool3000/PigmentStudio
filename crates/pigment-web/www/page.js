@@ -1,11 +1,12 @@
 // Input and controls. The paint itself lives in the Rust crate beside this folder.
 import start, { Painter } from "./pkg/pigment_web.js";
+import { brushDrawing, paintTip, swatch } from "./brushes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
+const palette = $("palette");
 const ring = $("ring");
 const notice = $("notice");
-const SIDE = 1024;
 // The desktop's mouse pressure and its pen thresholds. Some tablets report a little
 // pressure while the pen only hovers.
 const MOUSE_PRESSURE = 0.65;
@@ -15,7 +16,7 @@ const PEN_ENDS = 8 / 1024;
 function fail(message) {
   notice.textContent = message;
   notice.hidden = false;
-  document.querySelectorAll("aside button, aside input").forEach((e) => (e.disabled = true));
+  for (const part of [document.querySelector("header"), $("rail"), $("dock")]) part.inert = true;
 }
 
 let painter;
@@ -24,34 +25,19 @@ try {
     throw new Error("This browser has no WebGPU. Try a current version of Chrome or Edge.");
   }
   await start();
-  painter = await Painter.create(canvas);
+  painter = await Painter.create(canvas, palette);
 } catch (error) {
   fail(error.message ?? String(error));
   throw error;
 }
 
-// Controls
-
-const names = { PaletteKnife: "Palette knife", SoftMop: "Soft mop" };
-let brush = 0;
-const brushes = Painter.brushes().map((name, index) => {
-  const button = document.createElement("button");
-  button.textContent = names[name] ?? name;
-  button.onclick = () => {
-    painter.pick_brush(index);
-    brush = index;
-    showTool();
-  };
-  $("brushes").append(button);
-  return button;
-});
+// Pigments and brushes
 
 for (const { slot, name, rgb } of JSON.parse(Painter.pigments())) {
   const button = document.createElement("button");
-  const chip = document.createElement("i");
-  chip.style.background = `rgb(${rgb})`;
-  button.append(chip, name);
-  button.title = `Dip the brush in ${name}`;
+  button.innerHTML = swatch(rgb);
+  button.append(name);
+  button.title = "Dip the brush";
   button.onclick = () => {
     painter.dip(slot);
     showTool();
@@ -59,44 +45,210 @@ for (const { slot, name, rgb } of JSON.parse(Painter.pigments())) {
   $("pigments").append(button);
 }
 
+const names = { PaletteKnife: "Knife", SoftMop: "Soft Mop" };
+let brush = 0;
+const rack = Painter.brushes().map((id, index) => {
+  const name = names[id] ?? id;
+  const pick = () => {
+    painter.pick_brush(index);
+    brush = index;
+    showTool();
+  };
+  const card = document.createElement("button");
+  card.innerHTML = `${brushDrawing(id)}<span>${name}</span><small></small><span class="track"><i></i></span>`;
+  card.onclick = pick;
+  $("brushes").append(card);
+  const entry = document.createElement("button");
+  entry.textContent = name;
+  entry.addEventListener("click", pick);
+  $("tools").querySelector("hr").before(entry);
+  return { name, card, entry, shown: "" };
+});
+
 function showTool() {
-  brushes.forEach((button, index) => button.setAttribute("aria-pressed", index === brush));
+  for (const [index, { card, entry }] of rack.entries()) {
+    card.setAttribute("aria-pressed", index === brush);
+    entry.setAttribute("aria-pressed", index === brush);
+  }
   const size = Math.round(painter.size());
   $("size").value = size;
   $("size-text").textContent = `${size} px`;
-  $("load").value = painter.load();
-  const shown = (painter.size() * canvas.clientWidth) / SIDE;
-  ring.style.width = ring.style.height = `${shown}px`;
+  $("undo").textContent = `Undo (${painter.undo_depth()})`;
+  document.querySelectorAll('[data-do="undo"]').forEach((e) => (e.disabled = !painter.undo_depth()));
+  showLoads();
+  sizeRing();
 }
 
-const act = (id, action) => ($(id).onclick = () => { action(); showTool(); });
-act("clean", () => painter.clean_brush());
-act("undo", () => painter.undo());
-act("dry", () => painter.dry());
-act("clear", () => painter.clear());
-$("size").oninput = () => { painter.set_size(Number($("size").value)); showTool(); };
-addEventListener("resize", showTool);
-addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-    event.preventDefault();
-    painter.undo();
-    showTool();
-  } else if (event.key === "[" || event.key === "]") {
-    painter.set_size(painter.size() * (event.key === "]" ? 1.1 : 1 / 1.1));
-    showTool();
+// The ring is as large as the brush on the surface below it.
+let ringOver = canvas;
+function sizeRing() {
+  const size = (painter.size() * ringOver.clientWidth) / ringOver.width;
+  ring.style.width = ring.style.height = `${size}px`;
+}
+
+function showLoads() {
+  const loads = painter.loads();
+  const colors = painter.brush_colors();
+  for (const [index, tool] of rack.entries()) {
+    const percent = Math.round(loads[index] * 100);
+    const [r, g, b, a] = colors.slice(index * 4);
+    const color = a ? `rgb(${r} ${g} ${b})` : null;
+    if (tool.shown === `${percent} ${color}`) continue;
+    tool.shown = `${percent} ${color}`;
+    // A clean brush can also pick up paint from the palette, without a dip.
+    tool.card.querySelector("small").textContent = percent ? `${percent}%` : color ? "Picked up" : "Empty";
+    const bar = tool.card.querySelector("i");
+    bar.style.width = `${percent}%`;
+    bar.style.background = color ?? "none";
+    paintTip(tool.card, color, Math.max(loads[index], 0.12));
   }
+}
+
+// Actions. Buttons and menu entries name theirs in data-do.
+
+async function save(transparent) {
+  try {
+    const file = new Blob([await painter.png(transparent)], { type: "image/png" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "painting.png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    $("status").textContent = "";
+  } catch (error) {
+    $("status").textContent = `The picture could not be saved. ${error.message ?? error}`;
+  }
+}
+
+const actions = {
+  png: () => save(false),
+  cutout: () => save(true),
+  undo: () => painter.undo(),
+  clear: () => painter.clear(),
+  "clear-palette": () => painter.clear_palette(),
+  dry: () => painter.dry(),
+  clean: () => painter.clean_brush(),
+  "reset-light": () => {
+    painter.reset_light();
+    showLight();
+  },
+  fps: () => showHud($("hud").hidden),
+  dock: () => ($("dock").hidden = !$("dock").hidden),
+  benchmark: () => benchmark(),
+  shortcuts: () => $("shortcuts").showModal(),
+  about: () => $("about").showModal(),
+};
+function run(action) {
+  if (testing) return;
+  actions[action]();
+  showTool();
+}
+
+const menus = [...document.querySelectorAll("#menus details")];
+const closeMenus = (except) => menus.forEach((menu) => menu !== except && (menu.open = false));
+document.querySelectorAll("[data-do]").forEach((button) => (button.onclick = () => run(button.dataset.do)));
+menus.forEach((menu) => {
+  menu.addEventListener("click", (event) => event.target.closest("button") && closeMenus());
+  // With one menu open, the others open below the pointer.
+  menu.addEventListener("pointerenter", () => {
+    if (menus.some((other) => other.open && other !== menu)) {
+      closeMenus(menu);
+      menu.open = true;
+    }
+  });
+});
+addEventListener("pointerdown", (event) => closeMenus(event.target.closest?.("details")), true);
+// A clicked button would keep the focus, and Space would press it again.
+addEventListener("click", (event) => {
+  if (event.detail > 0) event.target.closest?.("button, summary")?.blur();
+});
+document.querySelectorAll("#tabs button").forEach((tab) => {
+  tab.onclick = () => ($("dock").dataset.tab = tab.dataset.tab);
+});
+// The narrow dock keeps the brush care above the pigments too, as on the desktop.
+const wide = matchMedia("(min-width: 1180px)");
+function placeCare() {
+  if (!wide.matches && $("dock").dataset.tab === "pigments") $("pigment-dock").prepend($("care"));
+  else $("mixing").after($("care"));
+}
+wide.addEventListener("change", placeCare);
+$("tabs").addEventListener("click", placeCare);
+
+$("size").oninput = () => { painter.set_size(Number($("size").value)); showTool(); };
+addEventListener("keydown", (event) => {
+  if (document.querySelector("dialog[open]")) return;
+  const key = event.key.toLowerCase();
+  const command = event.ctrlKey || event.metaKey;
+  if (key === "escape") closeMenus();
+  else if (command && key === "z") run("undo");
+  else if (command && key === "d") run("dry");
+  else if (key === " " && !event.target.closest("button, summary, input")) run("dock");
+  else if (key === "[" || key === "]") {
+    painter.set_size(painter.size() * (key === "]" ? 1.1 : 1 / 1.1));
+    showTool();
+  } else return;
+  event.preventDefault();
 });
 
+// Light. The pad works like the desktop's: the angle is the direction, and the height falls
+// from 75 degrees in the center to 15 at the rim.
+
+const pad = $("light");
+
+function showLight() {
+  const [angle, height] = painter.light();
+  const turn = (angle * Math.PI) / 180;
+  const reach = ((75 - height) / 60) * 30;
+  const [x, y] = [Math.sin(turn) * reach, -Math.cos(turn) * reach];
+  $("lamp").setAttribute("cx", x);
+  $("lamp").setAttribute("cy", y);
+  $("ray").setAttribute("x2", x);
+  $("ray").setAttribute("y2", y);
+  $("light-text").textContent = `${Math.round(angle)}° / ${Math.round(height)}°`;
+  pad.setAttribute("aria-valuenow", Math.round(angle));
+  pad.setAttribute("aria-valuetext", `From ${Math.round(angle)}°, ${Math.round(height)}° high`);
+}
+
+function aim(angle, height) {
+  painter.set_light(angle, height);
+  showLight();
+}
+
+function aimAt(event) {
+  const box = pad.getBoundingClientRect();
+  const x = event.clientX - box.left - box.width / 2;
+  const y = event.clientY - box.top - box.height / 2;
+  const reach = Math.hypot(x, y);
+  const angle = reach > 0.5 ? (Math.atan2(x, -y) * 180) / Math.PI : painter.light()[0];
+  aim(angle, 75 - 60 * Math.min(reach / 30, 1));
+}
+
+pad.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  pad.setPointerCapture(event.pointerId);
+  aimAt(event);
+});
+pad.addEventListener("pointermove", (event) => {
+  if (pad.hasPointerCapture(event.pointerId)) aimAt(event);
+});
+pad.addEventListener("keydown", (event) => {
+  const step = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const [angle, height] = painter.light();
+  aim(angle + step[0], height + step[1]);
+});
 // Strokes
 
 let active = null; // the pointer that holds the brush
+let surface = canvas; // what it paints on
 let painting = false; // false while a pen touches without enough pressure
 let penSeen = false;
 let testing = false;
 
 function place(event) {
-  const box = canvas.getBoundingClientRect();
-  const scale = SIDE / box.width;
+  const box = surface.getBoundingClientRect();
+  const scale = surface.width / box.width;
   return [(event.clientX - box.left) * scale, (event.clientY - box.top) * scale];
 }
 
@@ -110,7 +262,7 @@ function paint(event) {
   } else if (painting) {
     painter.extend(x, y, pressure, event.timeStamp);
   } else {
-    painter.begin(pen, x, y, pressure, event.timeStamp);
+    painter.begin(pen, surface === palette, x, y, pressure, event.timeStamp);
     painting = true;
   }
 }
@@ -123,35 +275,44 @@ function lift(event) {
   showTool();
 }
 
-canvas.addEventListener("pointerdown", (event) => {
+function press(event) {
   penSeen ||= event.pointerType === "pen";
   // A hand that rests on the screen beside the pen does not paint.
   if (testing || active !== null || event.button !== 0) return;
   if (event.pointerType === "touch" && penSeen) return;
   event.preventDefault();
   active = event.pointerId;
-  canvas.setPointerCapture(active);
+  surface = event.currentTarget;
+  resultShown = false;
+  surface.setPointerCapture(active);
   paint(event);
-});
-// Raw updates arrive between frames. Without them the browser holds samples back.
-const move = "onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove";
-canvas.addEventListener(move, (event) => {
+}
+
+function drag(event) {
   if (event.pointerId !== active) return;
   const samples = event.getCoalescedEvents?.() ?? [];
   (samples.length ? samples : [event]).forEach(paint);
-});
-canvas.addEventListener("pointerup", lift);
-canvas.addEventListener("pointercancel", lift);
-canvas.addEventListener("lostpointercapture", lift);
-canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+}
 
-canvas.addEventListener("pointermove", (event) => {
-  const [x, y] = place(event);
-  const scale = canvas.clientWidth / SIDE;
+function showRing(event) {
+  ringOver = event.currentTarget;
+  sizeRing();
   ring.hidden = event.pointerType === "touch";
-  ring.style.transform = `translate(${x * scale}px, ${y * scale}px) translate(-50%, -50%)`;
-});
-canvas.addEventListener("pointerleave", () => (ring.hidden = true));
+  ring.style.transform = `translate(${event.clientX}px, ${event.clientY}px) translate(-50%, -50%)`;
+}
+
+// Raw updates arrive between frames. Without them the browser holds samples back.
+const move = "onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove";
+for (const target of [canvas, palette]) {
+  target.addEventListener("pointerdown", press);
+  target.addEventListener(move, drag);
+  target.addEventListener("pointerup", lift);
+  target.addEventListener("pointercancel", lift);
+  target.addEventListener("lostpointercapture", lift);
+  target.addEventListener("contextmenu", (event) => event.preventDefault());
+  target.addEventListener("pointermove", showRing);
+  target.addEventListener("pointerleave", () => (ring.hidden = true));
+}
 
 // Frames and timing
 
@@ -159,6 +320,7 @@ const percentile = (values, share) =>
   [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * share) - 1)];
 let recent = [];
 let test = null;
+let resultShown = false; // the result of a speed test stays until the next stroke
 
 function readTimings() {
   const numbers = painter.take_timings();
@@ -181,9 +343,23 @@ function report(frames) {
   };
 }
 
+function showHud(on) {
+  $("hud").hidden = !on;
+  $("fps").setAttribute("aria-pressed", on);
+}
+
+function writeHud(text, ms) {
+  $("hud").dataset.pace = ms <= 16.7 ? "good" : ms <= 33.4 ? "fair" : "slow";
+  $("hud").textContent = text;
+}
+
 let shownAt = 0;
+let lastFrame = 0;
+let gap = 1000 / 60; // smoothed milliseconds between frames
 function frame(now) {
   requestAnimationFrame(frame);
+  if (lastFrame) gap += (now - lastFrame - gap) * 0.05;
+  lastFrame = now;
   if (test) feedTest(now);
   painter.frame();
   const frames = readTimings();
@@ -191,15 +367,15 @@ function frame(now) {
     test.frames.push(...frames);
     return;
   }
+  showLoads();
   recent = recent.concat(frames).slice(-240);
-  if (active !== null && now - shownAt > 250) {
+  if (now - shownAt > 250 && !$("hud").hidden && !resultShown) {
     shownAt = now;
-    $("load").value = painter.load();
-    if (recent.length) {
-      const r = report(recent);
-      $("timing").textContent =
-        `From input to finished paint: ${r.inputMedian.toFixed(1)} ms.\n95 of 100 frames under ${r.inputP95.toFixed(1)} ms.`;
-    }
+    const paint = recent.length ? report(recent).inputMedian : 0;
+    writeHud(
+      `⚡\uFE0E ${(1000 / gap).toFixed(0)} FPS  ·  ${recent.length ? `${paint.toFixed(1)} ms from input to paint` : "paint to time a stroke"}  ·  ${canvas.width}×${canvas.height}  ·  ${rack[brush].name}`,
+      Math.max(gap - 1, paint),
+    );
   }
   const [problem] = painter.take_errors();
   if (problem) fail(`The graphics card reported a problem. ${problem}`);
@@ -212,11 +388,11 @@ function feedTest(now) {
   const ready = Math.min(Math.floor(((now - test.start) / 1000) * RATE) + 1, test.samples);
   for (; test.sent < ready; test.sent++) {
     const t = test.sent / RATE;
-    const x = (0.5 + 0.38 * Math.sin(2.1 * t)) * SIDE;
-    const y = (0.5 + 0.36 * Math.cos(2.9 * t)) * SIDE;
+    const x = (0.5 + 0.38 * Math.sin(2.1 * t)) * canvas.width;
+    const y = (0.5 + 0.36 * Math.cos(2.9 * t)) * canvas.height;
     const pressure = 0.7 + 0.25 * Math.sin(3.7 * t);
     const at = test.start + t * 1000;
-    if (test.sent === 0) painter.begin(true, x, y, pressure, at);
+    if (test.sent === 0) painter.begin(true, false, x, y, pressure, at);
     else painter.extend(x, y, pressure, at);
   }
   if (test.sent === test.samples) {
@@ -228,8 +404,8 @@ function feedTest(now) {
 export async function benchmark(seconds = 10) {
   if (test || active !== null) return null;
   testing = true;
-  $("benchmark").disabled = true;
-  $("timing").textContent = "Painting the test stroke…";
+  showHud(true);
+  writeHud("Painting the test stroke…", 0);
   painter.seed_benchmark();
   while (!painter.is_idle()) await new Promise(requestAnimationFrame);
   painter.take_timings();
@@ -240,13 +416,14 @@ export async function benchmark(seconds = 10) {
   test = null;
   testing = false;
   recent = [];
-  $("benchmark").disabled = false;
-  $("timing").textContent =
-    `${result.frames} frames. From input to finished paint: ${result.inputMedian.toFixed(1)} ms.\n95 of 100 frames under ${result.inputP95.toFixed(1)} ms.`;
+  resultShown = true;
+  writeHud(
+    `${result.frames} frames in ${seconds} s  ·  input to paint ${result.inputMedian.toFixed(1)} ms, 95 of 100 under ${result.inputP95.toFixed(1)} ms`,
+    result.inputMedian,
+  );
   showTool();
   return result;
 }
-$("benchmark").onclick = () => benchmark();
 
 // The first frame waits until the browser has compiled the shaders.
 const started = performance.now();
@@ -254,5 +431,6 @@ requestAnimationFrame(frame);
 while (!painter.is_idle()) await new Promise(requestAnimationFrame);
 notice.hidden = true;
 showTool();
+showLight();
 // For checks from the console.
 window.pigment = { painter, benchmark, readyAfter: performance.now() - started };
