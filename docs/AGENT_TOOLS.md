@@ -1,5 +1,7 @@
 # Agent tools for looking, painting and remembering
 
+See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 See [Batch production](BATCH_PRODUCTION.md) for bulk_apply, its profile, and --production with status, pause and resume. These tools are for headless work.
 
 For observation see [subject studies](SUBJECT_STUDIES.md). Study a subject at both silhouette and detail scale.

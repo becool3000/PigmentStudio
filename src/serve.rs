@@ -16,6 +16,7 @@ mod checkpoints;
 mod gestures;
 mod plate_requests;
 mod portrait;
+mod procedural;
 mod production;
 pub(crate) mod stroke_changes;
 mod stroke_report;
@@ -83,6 +84,13 @@ pub enum ServeRequest {
         index: usize,
         recipe: [f32; 8],
         expected_revision: Option<u64>,
+    },
+    SaveRecipe {
+        path: PathBuf,
+        recipe: procedural::Recipe,
+    },
+    LoadRecipe {
+        path: PathBuf,
     },
     MaterialPresets,
     PlanTarget(production::TargetPlan),
@@ -1481,6 +1489,8 @@ impl ServeSession {
                     "max_height": max_h,
                 }))
             }
+            ServeRequest::SaveRecipe { path, recipe } => procedural::file(&path, Some(recipe)),
+            ServeRequest::LoadRecipe { path } => procedural::file(&path, None),
             ServeRequest::PlanMarks { events } => {
                 let mut tile = self.tile_state;
                 let mut scratch = Vec::new();

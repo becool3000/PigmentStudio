@@ -1,5 +1,7 @@
 # Production animation
 
+See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 Use [Batch production](BATCH_PRODUCTION.md) for self-contained frame recordings. Keep shared wet state, cameras and glass plates in render_film. Check the ordered output with inspect_flicker.
 
 Lock the scene dimensions, palette, light, thresholds and seed. Generate jitter, angle and size for the full scene grid before cropping. Subtract each crop origin from scene points and discard outside points last. Restarting a random sequence inside each crop changes which marks land on stationary features.

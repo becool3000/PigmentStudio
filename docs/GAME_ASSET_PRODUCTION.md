@@ -1,5 +1,7 @@
 # Game asset production
 
+See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 Use [Batch production](BATCH_PRODUCTION.md) for independent PNGs and maps. Group jobs of similar complexity so automatic worker selection has comparable timings.
 
 Establish the display size, projection, background and lighting from the game. Sketch the set together and finish one representative sample. If a review is planned, show silhouettes before committing the full set.

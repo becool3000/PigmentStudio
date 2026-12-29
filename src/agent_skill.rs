@@ -19,6 +19,10 @@ use winit::window::Window;
 
 const FILES: &[(&str, &str)] = &[
     (
+        "PROCEDURAL_PAINTING.md",
+        include_str!("../docs/PROCEDURAL_PAINTING.md"),
+    ),
+    (
         "REFERENCE_RESEARCH.md",
         include_str!("../docs/REFERENCE_RESEARCH.md"),
     ),
@@ -500,7 +504,7 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(guides().count(), 26);
+        assert_eq!(guides().count(), 27);
         for (name, text) in guides() {
             assert!(skill.read("SKILL.md").contains(name), "{name}");
             assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));

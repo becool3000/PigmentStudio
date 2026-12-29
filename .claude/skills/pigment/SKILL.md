@@ -5,6 +5,10 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Procedural oil and reusable recipes
+
+Read [Procedural painting](PROCEDURAL_PAINTING.md) for paint_grass, paint_foliage, paint_fur, paint_water, paint_clouds, paint_texture and paint_scumble. Check capabilities for 0.7.2 support. Start with a small seeded patch and plan_marks. Review its silhouette and wet pickup before bulk_apply. Vary density by depth, preserve rest areas and finish focal edges by hand. Save approved layers with save_recipe. Reuse load_recipe’s event with a new offset, scale or seed through paint_recipe. Keep the same seed across animation frames. Save the expanded recording too.
+
 ## Choosing a production path
 
 Read [Batch production](BATCH_PRODUCTION.md) for the 0.7.1 commands. Check `capabilities --json` first, especially with an older install. In a headless session test the brush with `apply`, then use `bulk_apply` for ordered passes (summary by default, optional profile). Review the painting after each pass. Use regular `apply_batch` for live, undoable work.

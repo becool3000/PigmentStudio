@@ -9684,3 +9684,68 @@ fn dx12_serve_bulk_apply_preserves_paint_and_history() {
     assert!(s.checkpoint_events().len() > 1);
     assert!(s.painting() == expected);
 }
+
+#[test]
+fn dx12_procedural_recipes_round_trip() {
+    use serde_json::json;
+    let mut session = serve::ServeSession::new().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("study.json");
+    let dims = gpu::CanvasDims::new(512, 256);
+    ask(&mut session, recording_of(dims, &[]));
+    let mut layers = vec![];
+    for (i, tool) in [
+        "paint_grass",
+        "paint_foliage",
+        "paint_water",
+        "paint_clouds",
+        "paint_fur",
+        "paint_texture",
+        "paint_scumble",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let layer = json!({"type":tool,"count":6,"seed":3,"area":[10+i*65,20,60,130],"clip":true,"recipe":[0,0,0,4,0,2,1,0]});
+        ask(&mut session, json!({"op":"plan_marks","events":[layer]}));
+        layers.push(layer);
+    }
+    let saved = ask(
+        &mut session,
+        json!({"op":"save_recipe","path":file,"recipe":{"name":"Study","layers":layers}}),
+    );
+    let loaded = ask(&mut session, json!({"op":"load_recipe","path":file}));
+    assert_eq!(loaded, saved);
+    let mut event = loaded["event"].clone();
+    event["offset"] = json!([10, 20]);
+    event["scale"] = json!(0.95);
+    let paint = |s: &mut serve::ServeSession, e: &serde_json::Value| {
+        ask(s, recording_of(dims, &[]));
+        let data = ask(s, json!({"op":"bulk_apply","events":[e]}));
+        assert_eq!(data["summary"]["strokes"], 42);
+        s.painting()
+    };
+    let original = paint(&mut session, &event);
+    let rec = serde_json::to_value(&session.recording).unwrap();
+    assert!(original == paint(&mut session, &event));
+    event["seed"] = json!(99);
+    assert!(original != paint(&mut session, &event));
+    ask(&mut session, json!({"op":"load_recording","recording":rec}));
+    assert!(original == session.painting());
+    for bad in [
+        json!({"count":0}),
+        json!({"count":961}),
+        json!({"variation":1.5}),
+        json!({"recipe":[0,0,0,0,0,0,0,0]}),
+    ] {
+        let mut invalid = event.clone();
+        invalid["recipe"]["layers"][0]
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        assert!(serde_json::from_value::<serve::ServeRequest>(
+            json!({"op":"apply","events":[invalid]})
+        )
+        .is_err());
+    }
+}

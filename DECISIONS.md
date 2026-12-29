@@ -228,3 +228,7 @@ The standalone --production command owns a manifest lock. Each persistent below-
 ## Shading headless passes
 
 Wet transfer reads the paint buffers. Only the viewer needs the shaded canvas texture. Keep the 64-command DX12 steps, the two-submission memory bound and the same physical stroke order. In bulk summary/minimal mode and offline recording replay, merge canvas dirt across steps, light once and update the display atlas before exposing the result. Continue updating palette and brush previews. Keep the normal desktop draw path immediate. A display regression test checks capture as well as project bytes.
+
+## Procedural oil recipes
+
+Expand seeded layers before normal agent validation and recording. The recording stays self-contained. File access is explicit through headless save_recipe and load_recipe. Only inline data enters paint requests. Lighting stays an optional suggestion so applying a patch does not relight the whole scene.

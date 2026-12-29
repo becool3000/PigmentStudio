@@ -1,5 +1,7 @@
 # Batch production
 
+See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 Dry-run the script against a stand-in first. Count events and validate filenames. Keep one owner per output and a reproducible seed. Store scripts, input versions and approved captures.
 
 Use apply_batch for undoable edits within its 64-event limit. For reproducible long passes try apply in chunks up to 4,000 events, measuring on your hardware. This is a trial size. Save a checkpoint before a large pass. Cache mix results. Group loads by color only where wet stroke order permits.

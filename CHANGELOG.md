@@ -4,6 +4,12 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.2]
+
+- Paint grass, foliage, fur, water, clouds, texture and scumble with seeded oil strokes.
+- Save layered recipes with brush, pigment and lighting settings. Reuse them at different scales and positions.
+- Find the new examples in /pigment and guide PROCEDURAL_PAINTING.md.
+
 ## [0.7.1]
 
 - Prepare ordered painting passes in the background with optional stroke reporting, checkpoints and CPU/GPU timing.

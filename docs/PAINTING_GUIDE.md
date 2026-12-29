@@ -1,5 +1,7 @@
 # Painting with Pigment Studio
 
+See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 For long headless passes use bulk_apply. For independent recordings use the resumable --production queue. Read [Batch production](BATCH_PRODUCTION.md) before choosing diagnostics, memory limits and job ownership.
 
 ## Production painting

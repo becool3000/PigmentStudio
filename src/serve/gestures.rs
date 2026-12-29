@@ -298,6 +298,9 @@ impl Mark {
 
 pub(super) fn expand(mut event: Value) -> Result<Vec<Value>, String> {
     let ty = event["type"].as_str().unwrap_or("").to_owned();
+    if ty.starts_with("paint_") && ty != "paint_region" {
+        return super::procedural::expand(event);
+    }
     if !matches!(
         ty.as_str(),
         "gesture"

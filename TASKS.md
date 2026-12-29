@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] 0.7.2 procedural oil and reusable recipes. Seven seeded tools expand into editable strokes. DX12 verified deterministic replay, seed changes, transformed layered recipes, clipping and invalid input rejection.
+
 - [x] Defer headless canvas shading until the pass ends. Verified 26 targeted tests, exact VII output, queue worker recovery and 2.76 ms p95 on the release 120 Hz desktop benchmark. See [measurements](docs/PERFORMANCE_071.md).
 - [ ] Check the foreground queue handoff while painting with a tablet at 100% and 150% scaling.
 

@@ -1,5 +1,7 @@
 # Pigment Studio
 
+See [Procedural painting](docs/PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
+
 Pigment Studio is a native Windows workbench for GPU-simulated wet oil painting. Powered by 31-band spectral Kubelka-Munk mixing and 3D impasto relief lighting in Direct3D 12 WGSL compute shaders, it models how pigments absorb and scatter light, how brushes pick up and lay down paint, and how wet brushwork glazes over dried layers.
 
 ## Download and paint
