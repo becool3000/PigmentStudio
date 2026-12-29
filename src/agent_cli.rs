@@ -337,6 +337,10 @@ const LIVE_OPERATIONS: &[&str] = &[
 /// What `--serve` can do.
 pub(crate) const SERVE_OPERATIONS: &[&str] = &[
     "ping",
+    "set_autosave",
+    "autosave_now",
+    "list_recovery",
+    "run_job",
     "session_info",
     "estimate_film",
     "preflight_film",
@@ -415,6 +419,15 @@ fn serve_capabilities(example: &Value) -> Value {
         "arguments": ["--serve"],
         "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
         "operations": SERVE_OPERATIONS,
+        "reliability": {
+            "guide":"AGENT_TOOLS.md",
+            "autosave":{"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3},
+            "discovery":{"op":"list_recovery","directory":"recovery"},
+            "snapshot":{"op":"autosave_now"},
+            "monitor":{"op":"run_job","directory":"job-01","request":{"op":"stream_film","out":"frames","count":4}},
+            "supported_jobs":["apply","bulk_apply","load_recording","render_film","stream_film"],
+            "controls":"Read progress.json in the new job directory. Create cancel there to request a stop. Inspect details.code on errors."
+        },
         "safeguards": {
             "guide": "PRODUCTION_ANIMATION.md",
             "examples": [{"op":"session_info"},{"op":"estimate_film","additional_drawings":24},{"op":"preflight_film","out":"shot.gif","count":3,"looped":true}],

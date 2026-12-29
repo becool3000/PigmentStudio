@@ -155,6 +155,13 @@ impl ServeSession {
         let (fps, frames) = (self.plates.fps(), self.plates.frames());
         let mut filming = Filming::start(Plan::new(request, self.paint.dims, fps, frames)?);
         let result = loop {
+            if let Some(job) = &mut self.job {
+                let (done, total) = filming.progress();
+                if let Err(err) = job.check(done as usize, total as usize) {
+                    self.plates.look_through(false);
+                    break Err(err);
+                }
+            }
             let step = filming.step(&mut self.plates, &self.device, &self.queue, &mut self.paint);
             if let Some(result) = step {
                 break result;

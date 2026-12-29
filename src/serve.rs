@@ -13,11 +13,14 @@ use std::path::{Path, PathBuf};
 mod agent_events;
 mod bulk;
 mod checkpoints;
+mod diagnostics;
 mod gestures;
+mod jobs;
 mod plate_requests;
 mod portrait;
 mod procedural;
 mod production;
+mod recovery;
 mod safeguards;
 mod streaming;
 pub(crate) mod stroke_changes;
@@ -456,6 +459,15 @@ pub enum ServeRequest {
         #[serde(default)]
         expected_revision: Option<u64>,
     },
+    SetAutosave(recovery::Settings),
+    AutosaveNow,
+    ListRecovery {
+        directory: Option<PathBuf>,
+    },
+    RunJob {
+        directory: PathBuf,
+        request: serde_json::Value,
+    },
     SessionInfo,
     EstimateFilm {
         additional_drawings: u32,
@@ -615,6 +627,8 @@ pub struct ServeResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<serde_json::Value>,
 }
 
@@ -623,6 +637,7 @@ impl ServeResponse {
         Self {
             ok: true,
             error: None,
+            details: None,
             data: Some(data),
         }
     }
@@ -631,12 +646,15 @@ impl ServeResponse {
         Self {
             ok: false,
             error: Some(msg.into()),
+            details: None,
             data: None,
         }
     }
 }
 
 pub struct ServeSession {
+    recovery: Option<recovery::Recovery>,
+    job: Option<jobs::Job>,
     adapter: Option<String>,
     stroke_ids: Option<HashSet<String>>,
     book: Option<workspace::Book>,
@@ -702,7 +720,21 @@ impl ServeSession {
         recording: Recording,
         base_dir: Option<PathBuf>,
     ) -> Result<Self, String> {
+        let mut session = Self::prepare_recording(device, queue, paint, recording, base_dir)?;
+        session.advance_to_end()?;
+        Ok(session)
+    }
+
+    fn prepare_recording(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        paint: PaintGpu,
+        recording: Recording,
+        base_dir: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let mut session = Self {
+            recovery: None,
+            job: None,
             adapter: None,
             stroke_ids: None,
             book: None,
@@ -723,7 +755,6 @@ impl ServeSession {
             plates: Plates::default(),
         };
         session.reset_gpu_to_start()?;
-        session.advance_to_end()?;
         Ok(session)
     }
 
@@ -794,6 +825,15 @@ impl ServeSession {
         let begin = self.applied_len;
         let mut last_progress = std::time::Instant::now();
         while self.applied_len < total {
+            if let Some(job) = &mut self.job {
+                if let Err(err) = job.check(self.applied_len - begin, total - begin) {
+                    self.recording.events.truncate(self.applied_len);
+                    self.stroke_ids = None;
+                    self.ink = self.paint.keep_ink(&self.queue);
+                    self.settle_ink();
+                    return Err(err);
+                }
+            }
             let end = (self.applied_len + STRIDE).min(total);
             let mut cmds = Vec::new();
             let mut marks = Vec::new();
@@ -921,8 +961,16 @@ impl ServeSession {
         let (marks, compile_ms) = if full {
             (self.advance_and_report(start, checkpoints)?, None)
         } else {
-            let time = self.prepare_pass(checkpoints)?;
-            (Vec::new(), (!checkpoints).then_some(time))
+            let time = if self.job.is_some() {
+                self.advance_and_report(usize::MAX, checkpoints)?;
+                0.0
+            } else {
+                self.prepare_pass(checkpoints)?
+            };
+            (
+                Vec::new(),
+                (!checkpoints && self.job.is_none()).then_some(time),
+            )
         };
         let mut response = serde_json::json!({
             "applied_from": start,
@@ -965,7 +1013,13 @@ impl ServeSession {
     }
 
     pub fn handle_request(&mut self, req: ServeRequest) -> ServeResponse {
-        match self.handle_inner(req) {
+        let lighting = matches!(req, ServeRequest::SetLighting { .. });
+        let before = self.revision;
+        let result = self.handle_inner(req);
+        if self.revision != before || (lighting && result.is_ok()) {
+            self.mark_dirty();
+        }
+        match result {
             Ok(data) => ServeResponse::ok(data),
             Err(err) => ServeResponse::err(err),
         }
@@ -1346,13 +1400,21 @@ impl ServeSession {
                 // Keep the old easel and every parked drawing until replay succeeds.
                 let mut paint = self.paint.sibling_at(recording.dims());
                 paint.drop_coats();
-                let mut next = Self::from_recording(
+                let mut next = Self::prepare_recording(
                     self.device.clone(),
                     self.queue.clone(),
                     paint,
                     recording,
                     base_dir,
                 )?;
+                // A cancelled replay discards the temporary canvas, retaining the old film.
+                next.job = self.job.take();
+                let replay = next.advance_to_end();
+                if let Err(error) = replay {
+                    self.job = next.job.take();
+                    return Err(error);
+                }
+                next.recovery = self.recovery.take();
                 next.adapter = self.adapter.take();
                 next.revision = self.revision;
                 next.batch_receipts = std::mem::take(&mut self.batch_receipts);
@@ -1777,6 +1839,10 @@ impl ServeSession {
                 }
                 Ok(serde_json::json!({ "files": files }))
             }
+            ServeRequest::SetAutosave(settings) => self.configure_recovery(settings),
+            ServeRequest::AutosaveNow => self.snapshot(),
+            ServeRequest::ListRecovery { directory } => self.list_recovery(directory),
+            ServeRequest::RunJob { directory, request } => self.run_job(directory, request),
             ServeRequest::SessionInfo => self.session_info(),
             ServeRequest::EstimateFilm {
                 additional_drawings,
@@ -2103,22 +2169,54 @@ pub(crate) fn write_capture(
 
 pub fn run_stdio() -> Result<(), String> {
     let mut session = ServeSession::new()?;
-    let stdin = std::io::stdin();
+    // Keep the single GPU owner responsive to the recovery timer while stdin is idle.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|e| e.to_string())?;
+    loop {
+        let line = if let Some(wait) = session.recovery_wait() {
+            if wait.is_zero() {
+                if let Err(e) = session.snapshot() {
+                    eprintln!("Autosave failed: {e}");
+                }
+                continue;
+            }
+            match rx.recv_timeout(wait) {
+                Ok(line) => line,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break,
+            }
+        } else {
+            match rx.recv() {
+                Ok(line) => line,
+                Err(_) => break,
+            }
+        }
+        .map_err(|e| e.to_string())?;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let resp = match serde_json::from_str::<ServeRequest>(trimmed) {
+        let mut resp = match serde_json::from_str::<ServeRequest>(trimmed) {
             Ok(req) => session.handle_request(req),
             Err(err) => ServeResponse::err(format!("Invalid request JSON: {err}")),
         };
+        if let Some(e) = &resp.error {
+            resp.details = Some(diagnostics::details(trimmed, e));
+        }
         let json = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
         writeln!(out, "{json}").map_err(|e| e.to_string())?;
         out.flush().map_err(|e| e.to_string())?;
+    }
+    if session.recovery_wait().is_some() {
+        session.snapshot()?;
     }
     let _ = writeln!(
         std::io::stderr(),

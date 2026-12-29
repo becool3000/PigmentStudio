@@ -620,6 +620,7 @@ impl ServeSession {
         }
         book.save()?;
         if let Some(mut next) = replacement {
+            next.recovery = self.recovery.take();
             next.revision = self.revision + 1;
             next.batch_receipts = std::mem::take(&mut self.batch_receipts);
             *self = next;

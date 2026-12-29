@@ -78,6 +78,14 @@ def serve(folder):
             """Return False when the client asks to close the session."""
             while (line := client.recv_bytes().decode()) != "bye":
                 if line == "stop":
+                    # Finish an enabled native autosave before starting the shutdown timeout.
+                    info_reply = json.loads(ask(json.dumps({"op": "session_info"})))
+                    recovery = info_reply.get("data", {}).get("autosave")
+                    if isinstance(recovery, dict) and recovery.get("enabled") and recovery.get("dirty"):
+                        native = json.loads(ask(json.dumps({"op": "autosave_now"})))
+                        if not native.get("ok"):
+                            client.send_bytes(f"Native backup failed. Session remains open. {native.get('error')}".encode())
+                            return True
                     saved = json.loads(ask(json.dumps({"op": "save_recording", "path": str(folder / "backup.json")})))
                     if not saved.get("ok"):
                         message = f"Backup failed. Session remains open. {saved.get('error')}"

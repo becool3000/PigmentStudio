@@ -85,6 +85,9 @@ impl ServeSession {
                 for _ in 0..*hold {
                     n += 1;
                     if n >= first {
+                        if let Some(job) = &mut self.job {
+                            job.check((n - first) as usize, (frames - first + 1) as usize)?;
+                        }
                         self.write_pose(&mut writer, n, key_frame)?;
                     }
                 }
@@ -103,6 +106,9 @@ impl ServeSession {
                     n += 1;
                     if n < first {
                         continue;
+                    }
+                    if let Some(job) = &mut self.job {
+                        job.check((n - first) as usize, (frames - first + 1) as usize)?;
                     }
                     let plan = self.plates.plan_sample(&req, &self.recording, Some(step))?;
                     let mut painter = Painter::new(

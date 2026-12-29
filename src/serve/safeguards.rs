@@ -40,7 +40,13 @@ impl ServeSession {
             "operations":crate::agent_cli::SERVE_OPERATIONS,
             "film_formats":["png","gif","mp4"],"limits":{"apply_batch_events":super::MAX_BATCH_EVENTS,
             "apply_batch_samples":super::MAX_BATCH_SAMPLES,"max_fps":crate::plates::FASTEST,
-            "brush_diameter_px":[1,512],"in_betweens":in_betweens::MOST},"journal_active":self.book.is_some(),"autosave":false});
+            "brush_diameter_px":[1,512],"in_betweens":in_betweens::MOST},"journal_active":self.book.is_some(),"autosave":self.recovery_status()});
+        if self.recovery.is_none() {
+            match self.list_recovery(None) {
+                Ok(files) => info["latest_recovery"] = files["snapshots"][0].clone(),
+                Err(message) => info["recovery_error"] = json!(message),
+            }
+        }
         if let Some(w) = film.get("warnings") {
             info["warnings"] = w.clone();
         }
