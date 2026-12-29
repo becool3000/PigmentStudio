@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Community film feedback. Report retained drawing memory, name invalid offset coordinates and reopen native projects in --serve. Two-session DX12 resume and streaming checks passed. After the Rain VIII matched its original PNG byte for byte. Release 120 Hz p95 2.14 ms, 1,199 frames from 1,200 samples.
+
 - [x] 0.7.4 optimize relighting and check neural gloss against CPU math. Six matching images, 11 DX12 checks and four engine tests passed. Release 120 Hz p95 2.16 ms. See [measurements](docs/PERFORMANCE_074.md).
 
 - [x] 0.7.3 stream interpolated animation on one glass plate. DX12 matched all eight editable frames and resumed PNG output. Watcher completed 20 frames from 1600x900 artwork at 720x405, peak process working set 5.48 GiB (not a VRAM measurement). Release 120 Hz benchmark p95 3.35 ms over 1,200 samples.

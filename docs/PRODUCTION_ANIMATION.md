@@ -1,5 +1,24 @@
 # Production animation
 
+## Resume an editable film
+
+Save a native project before closing Studio. In a later `--serve` session, open that file to continue with the glass plates, drawings, wet paint, holds, camera and frame rate. Save a new version after editing.
+
+```json
+{"op":"render","out":"shot-01.pigment"}
+```
+
+In the new session use the plate and drawing IDs in the reply. The example assumes the first glass plate.
+
+```json
+{"op":"open_project","path":"shot-01.pigment"}
+{"op":"select_frame","plate":"plate-1","frame":1}
+{"op":"plates"}
+{"op":"render","out":"shot-02.pigment"}
+```
+
+Check `plates.drawing_memory` before expanding a shot. The fields `used_bytes`, `remaining_bytes` and `limit_bytes` track the retained drawing budget with shared buffers counted once. Space varies with the painted area and shared copies. Check again after edits. Use holds, cycles or streamed interpolation to reduce retained drawings. Plate and drawing offsets are signed whole pixels `[x, y]`. Round absolute positions once per frame to avoid accumulating drift.
+
 See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
 
 Use [Batch production](BATCH_PRODUCTION.md) for self-contained frame recordings. Keep shared wet state, cameras and glass plates in render_film. Check the ordered output with inspect_flicker.

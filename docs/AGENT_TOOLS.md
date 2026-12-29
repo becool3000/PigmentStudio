@@ -1,5 +1,7 @@
 # Agent tools for looking, painting and remembering
 
+For native films use `{"op":"open_project","path":"shot.pigment"}` in a new `--serve` session. See [Resume an editable film](PRODUCTION_ANIMATION.md#resume-an-editable-film) for drawing memory and whole-pixel offsets.
+
 For headless stream_film with one animated plate see [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073).
 
 See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.

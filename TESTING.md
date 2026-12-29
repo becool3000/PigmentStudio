@@ -242,3 +242,7 @@ Run `python scripts/test-streaming.py target/release/pigment-studio-ink.exe` on 
 ## DX12 relighting (0.7.4)
 
 Run `cargo test --locked dx12_neural_gloss_reference -- --nocapture` for a 64 by 64 sweep of film mass and normal Z. The production shader must give finite results within 0.000001 of the independent CPU calculation. For performance and visual comparisons follow the [relighting protocol](docs/PERFORMANCE_074.md).
+
+## Headless film recovery
+
+Run `python scripts/test-film-resume.py target/release/pigment-studio-ink.exe` on Windows with DX12. It starts two independent processes, checks the retained drawing counter and invalid offsets on both axes, then saves and reopens a film with camera keys, holds and offsets. It verifies the three PNG frames byte for byte, rejects a damaged project without changing the current film, edits an earlier drawing, saves a second version and checks the other drawing is unchanged. Finally it restores a board-only painting in the same session.

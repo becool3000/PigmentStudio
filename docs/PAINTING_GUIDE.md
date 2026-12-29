@@ -237,11 +237,13 @@ Plates are sheets of clear glass over your painting. Put the background on the b
 - A new plate starts with clean brushes and a copy of the palette. After that each plate has its own palette, brushes, recording and undo. Mix again after you add or select a plate.
 - Wet paint mixes only on its own plate, and changing a stroke repaints only its own plate. That also stops [carried paint](#carried-paint).
 - Thin paint tints what lies behind it, like a real glaze. A character that has to look solid needs a coat of titanium white below its colors: paint the white shape, `dry_canvas`, then paint over it.
+- For both `change_plate` and `change_drawing`, send `offset` as two signed whole pixels `[x, y]`. Positive x moves right and positive y moves down. Round each coordinate before sending it. Write `[12, -3]`, never `[12.0, -3.5]`.
 - `offset` places the plate, counted from where it was painted. It doesn't add up: send `[0, 0]` to bring it home. Strokes always use the plate's own coordinates. On a plate at `[40, -6]`, paint at x 100 to see it at x 140.
 - Paint past the edge of the glass is lost, so a slide can show where a shape was cut off. Leave a margin around things that slide.
 - `capture` and `render` show all visible plates. To check one plate, hide the others. `inspect_pixel` and `brush_state` look at the active plate.
 - The board stays at the back and can't slide. Paint a background that moves on a plate.
 - Charcoal, underlayers and ink go on the board. Ink is a fixed foreground overlay across drawings and camera moves. Use dark oil on glass for moving lines. Newly painted metallic strokes carry their direction with the glass. Canvases can have at most 4,194,304 pixels.
+- Ask for `{"op":"plates"}` before adding many drawings. Its `drawing_memory` reports `used_bytes`, `limit_bytes` and `remaining_bytes` for the drawing budget (3 GiB by default). Shared buffers count once. This is a snapshot of the drawing limit, not total GPU usage or a guarantee that another drawing fits. Near the limit use holds, cycles or `stream_film` for temporary poses.
 - `render` to a `.pigment` file keeps the plates and their frames. `save_recording` saves only the recording on the easel, and `load_recording` starts over without plates.
 
 ### Frames
@@ -368,5 +370,15 @@ Check with two captures, before and after, and look away from the stroke you cha
 {"op":"render","out":"painting.png"}
 {"op":"save_recording","path":"painting.json"}
 ```
+
+To continue a painting or film later, start a fresh `--serve` session and send the first request below. The reply has the same fields as `plates`. Check the active drawing before editing. For a film, for example, select the first frame on the returned plate ID and save to a new filename.
+
+```json
+{"op":"open_project","path":"painting.pigment"}
+{"op":"select_frame","plate":"plate-1","frame":1}
+{"op":"render","out":"continued.pigment"}
+```
+
+`load_project` is an alias. Opening replaces the current canvas, film and session undo history, so save any work first. If the file cannot be read or decoded, the current film stays open. Use `load_recording` for JSON stroke replay only.
 
 The `.pigment` file opens in the Studio workbench with `open painting.pigment`. The recording replays the painting stroke by stroke. Paint is lost when the session closes, so save after each stage.

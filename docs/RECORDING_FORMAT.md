@@ -94,6 +94,7 @@ pigment-studio-ink.exe --serve
 ```
 Send one JSON object per line on `stdin` and read one JSON response per line on `stdout`:
 * `{"op": "ping"}`
+* `{"op":"open_project","path":"shot.pigment"}` (alias `load_project`) replaces the session painting with a native project and returns the `plates` summary. Save current work first. JSON recordings contain only the active recording.
 * `{"op": "load_recording", "path": "strokes.json"}` (or `"recording": { ... }`)
 * `{"op": "save_recording", "path": "strokes.json"}`
 * `{"op": "apply", "events": [ ... ]}` (appends events incrementally and assigns missing stroke `id`s)

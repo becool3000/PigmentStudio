@@ -17,6 +17,8 @@ For several independent recorded assets, prepare one job per PNG and run `python
 
 ## Animation
 
+For a saved painting or film, check capabilities for `open_project`. In a fresh headless session send `{"op":"open_project","path":"shot.pigment"}`. Inspect the returned active plate and frame before editing. Save a new .pigment version with render. JSON recording replay loses other drawings. Before expanding a film, call plates and check drawing_memory.remaining_bytes against limit_bytes. Use holds, cycles or stream_film when space is tight. Send change_plate and change_drawing offsets as signed integer pixels [x,y], rounded from absolute positions.
+
 For a single moving glass plate read [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073). Use stream_film with count and optional looped for temporary in-betweens. Resume PNGs with start_frame only when the keys and settings match. Keep cameras and multiple moving plates on render_film.
 
 Read [Production animation](PRODUCTION_ANIMATION.md) and the [animation requests](AGENT_TOOLS.md#animation-production-tools). Use plan_scene once per shot and reuse scene with each plan_target crop origin. Measure stationary regions with inspect_flicker on eight frames first. For pigment transitions change_mix on a copied pose before add_in_betweens. Board ink stays in front. Paint moving lines in oil. Supply light_keys to render_film for a light and tilt sweep. For transparent delivery use transparent true with a new PNG folder. Save the project, scene object and export settings.

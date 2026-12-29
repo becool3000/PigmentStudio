@@ -4,6 +4,9 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Reopen editable .pigment projects in --serve with open_project (also load_project).
+- See used, remaining and maximum drawing bytes in plates. Invalid plate and drawing offsets identify the offending coordinate and require whole pixels.
+
 ## [0.7.4]
 
 - Skip oil reflections on bare linen while preserving the canvas texture under raking light.
