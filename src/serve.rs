@@ -11,6 +11,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 mod agent_events;
+mod bulk;
 mod checkpoints;
 mod gestures;
 mod plate_requests;
@@ -167,6 +168,16 @@ pub enum ServeRequest {
     Apply {
         #[serde(deserialize_with = "agent_events::deserialize")]
         events: Vec<RecordedEvent>,
+    },
+    BulkApply {
+        #[serde(deserialize_with = "agent_events::deserialize")]
+        events: Vec<RecordedEvent>,
+        #[serde(default)]
+        diagnostics: bulk::Diagnostics,
+        #[serde(default)]
+        profile: bool,
+        #[serde(default)]
+        checkpoints: bool,
     },
     ApplyBatch {
         id: String,
@@ -606,6 +617,7 @@ impl ServeResponse {
 }
 
 pub struct ServeSession {
+    stroke_ids: Option<HashSet<String>>,
     book: Option<workspace::Book>,
     portrait: Option<portrait::Run>,
     device: wgpu::Device,
@@ -630,7 +642,7 @@ impl ServeSession {
             backends: wgpu::Backends::DX12,
             ..Default::default()
         });
-        let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
+        let (device, queue, _) = pollster::block_on(gpu::device_with_options(&inst, None, true))?;
         let paint = PaintGpu::new(&device);
         Self::from_recording(device, queue, paint, Recording::default(), None)
     }
@@ -643,6 +655,7 @@ impl ServeSession {
         base_dir: Option<PathBuf>,
     ) -> Result<Self, String> {
         let mut session = Self {
+            stroke_ids: None,
             book: None,
             portrait: None,
             device,
@@ -718,11 +731,15 @@ impl ServeSession {
     }
 
     fn advance_to_end(&mut self) -> Result<(), String> {
-        self.advance_and_report(usize::MAX).map(|_| ())
+        self.advance_and_report(usize::MAX, true).map(|_| ())
     }
 
     /// Paints pending events and reports on each stroke at or after `report_from`.
-    fn advance_and_report(&mut self, report_from: usize) -> Result<Vec<StrokeMark>, String> {
+    fn advance_and_report(
+        &mut self,
+        report_from: usize,
+        checkpoints: bool,
+    ) -> Result<Vec<StrokeMark>, String> {
         let mut report = Vec::new();
         let total = self.recording.events.len();
         let begin = self.applied_len;
@@ -781,7 +798,9 @@ impl ServeSession {
                 );
                 last_progress = std::time::Instant::now();
             }
-            self.pass_checkpoint();
+            if checkpoints {
+                self.pass_checkpoint();
+            }
         }
         // Match --render. Events and checkpoints describe the wet ink. Only
         // the final picture includes the hundred steps of runoff.
@@ -793,6 +812,17 @@ impl ServeSession {
     /// Appends events only after every one of them compiles, so a rejected request
     /// leaves the recording, paint and revision unchanged.
     fn apply_events(&mut self, events: Vec<RecordedEvent>) -> Result<serde_json::Value, String> {
+        self.append_pass(events, bulk::Diagnostics::Full, false, true)
+    }
+
+    fn append_pass(
+        &mut self,
+        events: Vec<RecordedEvent>,
+        diagnostics: bulk::Diagnostics,
+        profile: bool,
+        checkpoints: bool,
+    ) -> Result<serde_json::Value, String> {
+        let begin = std::time::Instant::now();
         let mut tile = self.tile_state;
         let base_dir = self.base_dir.as_deref();
         let mut scratch = Vec::new();
@@ -814,21 +844,61 @@ impl ServeSession {
         }
         drop(scratch);
 
+        let validated = begin.elapsed();
         self.start_undo_boundary();
         let start = self.recording.events.len();
+        let mut ids = self.stroke_ids.take();
+        let prior = if ids.is_some() { start } else { 0 };
         self.recording.events.extend(events);
-        let assigned = self.recording.ensure_stroke_ids();
+        let used = ids.get_or_insert_with(HashSet::new);
+        used.extend(
+            self.recording.events[prior..]
+                .iter()
+                .filter_map(|e| match e {
+                    RecordedEvent::Stroke { id, .. } => id.clone(),
+                    _ => None,
+                }),
+        );
+        let assigned = self.recording.assign_new_ids(prior, used);
+        self.stroke_ids = ids;
+        let indexed = begin.elapsed();
+        let timer = profile
+            .then(|| bulk::Timer::start(&self.device, &self.queue))
+            .flatten();
         if let Some(ink) = self.ink.take() {
             self.paint.resume_ink(&self.queue, ink);
         }
-        let marks = self.advance_and_report(start)?;
+        let full = matches!(diagnostics, bulk::Diagnostics::Full);
+        let (marks, compile_ms) = if full {
+            (self.advance_and_report(start, checkpoints)?, None)
+        } else {
+            (Vec::new(), Some(self.prepare_pass(checkpoints)?))
+        };
         let mut response = serde_json::json!({
             "applied_from": start,
             "events": self.recording.events.len(),
             "assigned_ids": assigned,
             "revision": self.revision,
         });
-        self.add_stroke_report(&mut response, start, &marks);
+        if full {
+            self.add_stroke_report(&mut response, start, &marks);
+        } else {
+            response.as_object_mut().unwrap().remove("assigned_ids");
+            if matches!(diagnostics, bulk::Diagnostics::Summary) {
+                response["summary"] = bulk::summary(&self.recording.events[start..]);
+            }
+        }
+        if profile {
+            let gpu = timer.and_then(|t| t.finish(&self.device, &self.queue));
+            if gpu.is_none() {
+                let _ = self.device.poll(wgpu::Maintain::Wait);
+            }
+            response["profile"] = serde_json::json!({
+                "validation_ms":bulk::ms(validated),"index_ms":bulk::ms(indexed-validated),
+                "preparation_ms":compile_ms,"gpu_span_ms":gpu,"elapsed_ms":bulk::ms(begin.elapsed()),
+                "events":self.recording.events.len()-start,"checkpoints":checkpoints
+            });
+        }
         Ok(response)
     }
 
@@ -1090,11 +1160,19 @@ impl ServeSession {
     }
 
     fn handle_inner(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
+        // An edit, restore or switch to a different drawing may replace ids.
+        if !matches!(
+            req,
+            ServeRequest::Apply { .. } | ServeRequest::BulkApply { .. }
+        ) {
+            self.stroke_ids = None;
+        }
         let hits = match &req {
             ServeRequest::ApplyBatch { id, .. } if self.batch_receipts.contains_key(id) => {
                 Vec::new()
             }
             ServeRequest::Apply { events }
+            | ServeRequest::BulkApply { events, .. }
             | ServeRequest::ApplyBatch { events, .. }
             | ServeRequest::PlanMarks { events } => self.guard_regions(events)?,
             _ => Vec::new(),
@@ -1136,7 +1214,9 @@ impl ServeSession {
             _ => {}
         }
         let events = match &req {
-            ServeRequest::Apply { events } | ServeRequest::ApplyBatch { events, .. } => &events[..],
+            ServeRequest::Apply { events }
+            | ServeRequest::BulkApply { events, .. }
+            | ServeRequest::ApplyBatch { events, .. } => &events[..],
             _ => &[],
         };
         for event in events {
@@ -1233,6 +1313,23 @@ impl ServeSession {
             ServeRequest::SaveRecording { path } => {
                 crate::recording::save(Path::new(&path), &self.recording)?;
                 Ok(serde_json::json!({ "saved": path, "events": self.recording.events.len() }))
+            }
+            ServeRequest::BulkApply {
+                events,
+                diagnostics,
+                profile,
+                checkpoints,
+            } => {
+                if events.iter().any(|e| {
+                    matches!(
+                        e,
+                        RecordedEvent::ImportReference { .. }
+                            | RecordedEvent::ImportUnderlayer { .. }
+                    )
+                }) {
+                    return Err("Send image imports separately through apply.".into());
+                }
+                self.append_pass(events, diagnostics, profile, checkpoints)
             }
             ServeRequest::Apply { events } => self.apply_events(events),
             ServeRequest::ChangeMix {

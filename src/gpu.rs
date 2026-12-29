@@ -3718,7 +3718,7 @@ impl PaintGpu {
         Ok(pixels)
     }
 
-    fn map_readback<T>(
+    pub(crate) fn map_readback<T>(
         device: &wgpu::Device,
         buffer: &wgpu::Buffer,
         read: impl FnOnce(&[u8]) -> T,
@@ -4621,6 +4621,14 @@ pub async fn device(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'_>>,
 ) -> Result<(wgpu::Device, wgpu::Queue, wgpu::Adapter), String> {
+    device_with_options(instance, surface, false).await
+}
+
+pub(crate) async fn device_with_options(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+    profiling: bool,
+) -> Result<(wgpu::Device, wgpu::Queue, wgpu::Adapter), String> {
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -4634,6 +4642,13 @@ pub async fn device(
         .request_device(
             &wgpu::DeviceDescriptor {
                 label: Some("Pigment GPU"),
+                required_features: if profiling {
+                    adapter.features()
+                        & (wgpu::Features::TIMESTAMP_QUERY
+                            | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
+                } else {
+                    wgpu::Features::empty()
+                },
                 required_limits: wgpu::Limits {
                     max_storage_buffers_per_shader_stage: 12
                         .min(adapter_limits.max_storage_buffers_per_shader_stage),

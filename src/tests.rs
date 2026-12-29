@@ -9635,3 +9635,43 @@ fn dx12_a_long_recording_is_loaded_in_bounded_memory() {
     });
     assert!(session.checkpoint_events().len() > 6);
 }
+
+#[test]
+fn dx12_serve_bulk_apply_preserves_paint_and_history() {
+    use serde_json::json;
+    let dims = gpu::CanvasDims::new(256, 192);
+    let mut s = serve::ServeSession::new().unwrap();
+    let events = many_events(dims, 185, true);
+    ask(&mut s, recording_of(dims, &[]));
+    ask(&mut s, json!({"op":"apply","events":events}));
+    let expected = s.painting();
+    let ids = serde_json::to_value(&s.recording.events).unwrap();
+    for level in ["minimal", "summary", "full"] {
+        ask(&mut s, recording_of(dims, &[]));
+        for batch in events.chunks(137) {
+            let result = ask(
+                &mut s,
+                json!({"op":"bulk_apply","events":batch,"diagnostics":level,"profile":true}),
+            );
+            assert_eq!(result.get("summary").is_some(), level == "summary");
+            assert_eq!(result.get("assigned_ids").is_some(), level == "full");
+            assert!(result["profile"]["elapsed_ms"].as_f64().unwrap() > 0.0);
+        }
+        assert_eq!(s.checkpoint_events(), [0]);
+        assert!(s.painting() == expected, "{level}");
+        assert_eq!(serde_json::to_value(&s.recording.events).unwrap(), ids);
+    }
+    let mut bad = events.clone();
+    bad.push(json!({"type":"service","brush":"round","action":{"kind":"dip_rack","slot":0,"lane":"left"}}));
+    let r =
+        s.handle_request(serde_json::from_value(json!({"op":"bulk_apply","events":bad})).unwrap());
+    assert!(!r.ok);
+    assert!(s.painting() == expected);
+    ask(&mut s, recording_of(dims, &[]));
+    ask(
+        &mut s,
+        json!({"op":"bulk_apply","events":events,"checkpoints":true}),
+    );
+    assert!(s.checkpoint_events().len() > 1);
+    assert!(s.painting() == expected);
+}

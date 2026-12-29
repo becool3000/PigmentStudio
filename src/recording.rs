@@ -1372,9 +1372,7 @@ pub struct StrokeHit {
 
 impl Recording {
     pub fn ensure_stroke_ids(&mut self) -> Vec<String> {
-        let mut assigned = Vec::new();
-        let mut next_num = self.events.len();
-        let mut used: std::collections::HashSet<String> = self
+        let mut used = self
             .events
             .iter()
             .filter_map(|e| match e {
@@ -1382,7 +1380,17 @@ impl Recording {
                 _ => None,
             })
             .collect();
-        for (idx, ev) in self.events.iter_mut().enumerate() {
+        self.assign_new_ids(0, &mut used)
+    }
+
+    pub(crate) fn assign_new_ids(
+        &mut self,
+        start: usize,
+        used: &mut std::collections::HashSet<String>,
+    ) -> Vec<String> {
+        let mut assigned = Vec::new();
+        let mut next_num = self.events.len();
+        for (idx, ev) in self.events.iter_mut().enumerate().skip(start) {
             if let RecordedEvent::Stroke { id, .. } = ev {
                 if id.is_none() {
                     let mut cand = format!("s{idx}");

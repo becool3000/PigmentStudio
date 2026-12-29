@@ -216,3 +216,7 @@ Replay also drains compiled commands between samples of long strokes and before 
 The final picture includes ink runoff. A checkpoint stores ink before that runoff, including its wet bounds and remaining steps. A session keeps the wet ink layer while it shows the settled picture, so appending another stroke continues the same recording regardless of request size. Desktop pen timing is unchanged.
 
 Checkpoints speed up later changes and are never needed for a correct painting. They are therefore limited by memory, 1 GB for a session with all its drawings, and left out when there is none to spare. Paint that didn't change since the checkpoint before is stored once. Loading skips the checkpoints that later ones would replace. The oldest go first, because most changes are to recent strokes.
+
+## Headless bulk painting
+
+Keep full diagnostics for apply and the live undo protocol unchanged. Bulk passes validate first and expand strokes in order with a one-message channel and bounded GPU backlog. Automatic replay checkpoints and per-stroke reports opt back into the sequential path. No strokes are reordered or simulated with different physics. Cache used IDs only across consecutive append requests. Other requests may exchange the entire drawing.

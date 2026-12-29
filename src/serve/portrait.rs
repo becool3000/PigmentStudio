@@ -54,11 +54,11 @@ impl ServeSession {
         use ServeRequest::*;
         match req {
             LoadRecording{..}|SetCanvasSize{..}|MoveStroke{..}|EditStroke{..}|DeleteStroke{..}|ReorderStroke{..}|ChangeStrokes{..}|UndoStrokes{..}|UndoBatch{..}|AddPlate{..}|SelectPlate{..}|ChangePlate{..}|DeletePlate{..}|RestorePlate{..}=>Err("Portrait sessions preserve checkpoint history. Append corrective strokes or resume a saved checkpoint in a fresh session.".into()),
-            Apply{events}|ApplyBatch{events,..}=>{
+            Apply{events}|BulkApply{events,..}|ApplyBatch{events,..}=>{
                 if self.run()?.stages.len()==LAYERED.checkpoints.len(){return Err("All stages saved. Send workflow_finish.".into())}
                 if self.applied_len!=self.recording.events.len(){return Err("Resume from the last complete stage.".into())}
                 safe_events(events)?;
-                if matches!(req,Apply{..}){
+                if matches!(req,Apply{..}|BulkApply{..}){
                     if events.len()>MAX_BATCH_EVENTS{return Err("Use at most 64 events per portrait pass.".into())}
                     let mut tile=self.tile_state;
                     compile_events_dims(events,&mut tile,None,self.paint.dims)?;
