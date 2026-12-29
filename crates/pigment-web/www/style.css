@@ -136,6 +136,7 @@ dd { margin: 0; color: var(--muted); }
 
 a { color: var(--teal); text-underline-offset: 3px; }
 .community { margin-left: auto; padding: 4px 10px; }
+#start-options { display:flex; align-items:center; flex-wrap:wrap; gap:4px }
 #start-options a, #progress { margin-inline: 8px; }
 #recovery { position: absolute; bottom: 1rem; left: 1rem; padding: 8px; background: var(--panel); }
 #playback select { padding: 4px; }

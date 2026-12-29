@@ -21,6 +21,12 @@ function fail(message) {
   retry.href = "?compact";
   retry.textContent = "Start a smaller 512 px canvas";
   notice.append(retry);
+  const gallery = document.createElement("a");
+  gallery.href = "portfolio.html";
+  gallery.target = "_blank";
+  gallery.rel = "noopener";
+  gallery.textContent = "View the portfolio without WebGPU";
+  notice.append(gallery);
   const reload = document.createElement("button");
   reload.textContent = "Reload this tab to recover completed strokes";
   reload.onclick = () => location.reload();

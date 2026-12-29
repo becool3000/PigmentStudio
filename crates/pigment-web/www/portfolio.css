@@ -1,0 +1,42 @@
+* { box-sizing: border-box }
+[hidden] { display:none !important }
+body { margin:0; background:#101418; color:#efe8d9; font:16px/1.55 system-ui,sans-serif; color-scheme:dark }
+header, nav, .controls { display:flex; flex-wrap:wrap; align-items:center; gap:1rem }
+header { justify-content:space-between; padding:1rem 5%; border-bottom:1px solid #373c40 }
+main { width:min(90%,1360px); margin:5vh auto }
+a { color:#81d1c5; text-underline-offset:5px }
+.brand,h1 { font:italic 2rem Georgia,serif; color:#fff1d6; text-decoration:none }
+h1 { font-size:clamp(2.6rem,4.6vw,5rem); line-height:1.02; margin:.3em 0 }
+.label { font-size:.75rem; text-transform:uppercase; letter-spacing:.16em; color:#e7ad68 }
+#choices { margin:1rem 0 2.5rem; gap:.6rem }
+#choices a,button,.cta,select { padding:.55rem .9rem; border:1px solid #45494b; border-radius:6px; background:#1b2227; color:inherit; font:inherit; text-decoration:none; cursor:pointer }
+#choices a[aria-current],button,.cta { background:#93d7c8; color:#102326; border-color:transparent }
+a:hover,button:hover { filter:brightness(1.25) }
+#stage { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr); align-items:center; gap:4vw }
+#screen { overflow:hidden; border-radius:12px; background:#080b0e }
+video { width:100%; aspect-ratio:16/9; display:block }
+#method,footer { color:#b3b8bc }
+#actions { margin:1.5rem 0 }
+footer { border-top:1px solid #373c40; margin-top:3rem; padding-top:1.5rem; font-size:.9rem }
+#loops { text-align:center; background:#1a2229; padding-bottom:1rem }
+#sprites { display:flex; justify-content:space-evenly; flex-wrap:wrap; padding:2.8rem 0; background:radial-gradient(ellipse at top,#344454,#1a2229); color:#dfd5c1 }
+#sprites.light { background:#eee2cd; color:#161b23 }
+#sprites div { width:256px }
+#sprites div::before { display:block; content:""; width:256px; height:256px; background-position:var(--x) var(--y) }
+.lantern::before { background-image:url(portfolio/lantern.png) }
+.reeds::before { background-image:url(portfolio/reeds.png) }
+#downloads { display:grid; gap:.6rem }
+.controls { justify-content:center; margin:1rem; gap:.45rem }
+.controls button { font-size:.9rem }
+#background { color:#dfd5c1; border:1px solid #586572; background:transparent }
+#background[aria-pressed=true] { color:#171f28; background:#eee2cd }
+#frame { font-variant-numeric:tabular-nums; width:4.2rem }
+details { margin:1rem 0 }
+summary { cursor:pointer }
+img { width:100%; height:auto; background:#29343d }
+@media(max-width:860px) {
+  #stage { grid-template-columns:100% }
+  #choices { margin-bottom:1rem }
+  header nav,#choices { font-size:.85rem }
+  #sprites { padding:1rem 0 }
+}

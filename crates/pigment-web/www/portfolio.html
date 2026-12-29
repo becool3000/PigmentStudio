@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moving paintings · Pigment Studio</title>
+<link rel="stylesheet" href="portfolio.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./">Pigment Studio</a>
+  <nav><a href="./">Paint something</a>
+  <a class="cta" href="https://github.com/becool3000/PigmentStudio/releases/latest">Download Windows Community</a></nav>
+</header>
+<main>
+  <p class="label">The portfolio &nbsp; / &nbsp; Made with Pigment Studio</p>
+  <nav id="choices" aria-label="Choose a work">
+    <a href="#match">Short film</a><a href="#train">Agent painting</a>
+    <a href="#flight">Animated painting</a><a href="#assets">Game assets</a>
+  </nav>
+  <section id="stage" aria-labelledby="title">
+    <div id="screen">
+      <video id="film" hidden controls playsinline preload="none" aria-label="Selected work"></video>
+      <div id="loops" hidden>
+        <div id="sprites">
+          <div class="lantern">Harbour Light</div>
+          <div class="reeds">Marsh Wind</div>
+        </div>
+        <div class="controls">
+          <button id="toggle">Pause loops</button>
+          <button id="prev" aria-label="Previous frame">&#9664;</button>
+          <span id="frame"></span>
+          <button id="next" aria-label="Next frame">&#9654;</button>
+          <button id="background" aria-pressed="false">Light background</button>
+        </div>
+        <details><summary>Inspect both sprite sheets</summary>
+          <img src="portfolio/lantern.png" width="2048" height="1024" loading="lazy" alt="32 frames of a swinging ship’s lantern">
+          <img src="portfolio/reeds.png" width="2048" height="1024" loading="lazy" alt="32 frames of swaying reeds and a hovering dragonfly">
+        </details>
+      </div>
+    </div>
+    <div>
+      <p class="label" id="spec"></p>
+      <h1 id="title"></h1>
+      <p id="story"></p>
+      <p id="method"></p>
+      <nav id="actions">
+        <button id="play">Play</button>
+        <label id="speed">Speed <select aria-label="Playback speed"><option value=".5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+        <span id="downloads" hidden>
+          <a href="portfolio/lantern.png" download="Harbour-Light-256.png">Download lantern PNG</a>
+          <a href="portfolio/reeds.png" download="Marsh-Wind-256.png">Download grass PNG</a>
+        </span>
+      </nav>
+      <p id="error" role="alert" hidden>Playback failed. <a id="direct">Open the MP4 directly</a></p>
+      <a id="live" href="./?watch" target="_blank" rel="noopener">Paint along with the flower study ↗</a>
+    </div>
+  </section>
+  <footer>Live studies open on a separate WebGPU canvas. Pause and take over, then save a Windows recording from File to keep working on desktop.</footer>
+</main>
+<script type="module" src="portfolio.js"></script>
+</body>
+</html>
