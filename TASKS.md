@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] 0.7.5 Phase E. Portfolio with film, timelapse, animated painting and two oil studies of 32 frames each. Verified transparent borders and regenerated events for all 64 frames. Chrome and Edge passed playback, stepping, mobile width and downloads. 17 targeted desktop tests passed. Release 120 Hz p95 was 2.77 ms for 1,198 presented frames.
+
 - [x] 0.7.5 Phase D. Live flower and game pickup studies, pause, speed, takeover and Windows recording download. Verified 512 px browser JSON to native PNG within 1/255 and reopened a converted project with two strokes. Edge forced device destruction and recovery passed. Targeted desktop tests passed (17). Release 120 Hz p95 was 4.34 ms for 1,183 presented frames.
 
 - [x] 0.7.5 Phase C implementation. Eight storage bindings, compact canvas and same-tab recovery. Chrome passed reload with palette, jar, stroke and undo. Hardware validation below remains open.

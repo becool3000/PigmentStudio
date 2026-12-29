@@ -1,5 +1,11 @@
 # Production animation
 
+## Portfolio playback in 0.7.5
+
+Study The Last Match for continuity across cuts, First Flight for a repeating movement against a held background and Last Train Home I for a painting built up over time. These previews have no editable plates. Use a saved .pigment project for production edits. See [Sprite loops](GAME_ASSET_PRODUCTION.md#sprite-loops-in-075) for frame stepping and sheet import.
+
+For cyclic motion sample frame i at phase i / frame_count. Leave out the repeated end pose. Step across the wrap, check planted points and delay trailing shapes such as a scarf or flame. Reserve repeated poses for deliberate holds. Review at playback speed before adding more frames.
+
 The [animation, resume and recover lessons](QUICKSTART.md) demonstrate two key drawings, reopening a native project and resuming a numbered PNG export.
 
 ## Production safeguards in 0.7.4

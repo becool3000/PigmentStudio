@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Phase E
+
+- Added an on-demand portfolio with The Last Match, First Flight and Last Train Home I. Step through 32 frames of Harbour Light and Marsh Wind and download each transparent sprite sheet. The gallery works without WebGPU.
+
 ### 0.7.5 Phase D
 
 - Watch a flowering branch or three game pickups painted in a separate tab. Pause, change speed or take over. Save the strokes as a Windows recording and continue painting on desktop.

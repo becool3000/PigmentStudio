@@ -284,3 +284,7 @@ Serve the built www directory on loopback port 8931 as above. With Playwright av
 Run `node scripts/web-recovery.cjs` on the same server. The compact fixture compares canvas hash, jar bytes and undo depth after reload. Also force device loss manually and check the reload control. Test without storage and check the warning.
 
 Run `node scripts/web-studies.cjs` to exercise pause, speed and completion of both examples. The recovery script destroys the WebGPU device and saves target/web-handoff.json and target/web-handoff.png. After a release build run `python scripts/check-web-handoff.py` with Pillow installed. A synthetic loss does not replace real driver and tablet testing.
+
+### Portfolio
+
+Serve crates/pigment-web/www on port 8931 and run `node scripts/web-portfolio.cjs` with Playwright installed. Pass msedge for Edge. The gallery test checks deferred video requests, reduced motion, frame wrap, download integrity, narrow layout and all three video players. Inspect light and dark backgrounds at actual size. To rebuild the two sprite sheets with FFmpeg on PATH use `python scripts/portfolio-sprites.py` after a Windows release build.
