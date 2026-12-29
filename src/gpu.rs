@@ -2664,11 +2664,7 @@ impl PaintGpu {
                 }
                 Command::SaveSwatch(slot, surface, [x, y]) => {
                     let mut dab = Dab::operation(self.dims.swatch_bounds(slot), 3);
-                    dab.mode[2] = x.min(self.dims.width - 1);
-                    dab.mode[3] = match surface {
-                        Surface::Canvas => y.min(self.dims.height - 1),
-                        Surface::Palette => self.dims.height + y.min(PALETTE_HEIGHT - 1),
-                    };
+                    [dab.mode[2], dab.mode[3]] = self.sampled_pixel(surface, [x, y]);
                     dab
                 }
                 Command::RemoveSwatch(slot) => Dab::operation(self.dims.swatch_bounds(slot), 4),
@@ -2914,6 +2910,42 @@ impl PaintGpu {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.bindings, &[offset]);
         pass.dispatch_workgroups(groups[0], groups[1], 1);
+    }
+
+    /// Where a sample on the canvas or the palette lies in the atlas.
+    fn sampled_pixel(&self, surface: Surface, [x, y]: [u32; 2]) -> [u32; 2] {
+        match surface {
+            Surface::Canvas => [x.min(self.dims.width - 1), y.min(self.dims.height - 1)],
+            // The palette can be wider than the canvas.
+            Surface::Palette => [
+                x.min(PALETTE_WIDTH - 1),
+                self.dims.height + y.min(PALETTE_HEIGHT - 1),
+            ],
+        }
+    }
+
+    /// Copies the paint that `Command::SaveSwatch` would put in a jar, for `holds_paint`.
+    pub fn swatch_readback(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        surface: Surface,
+        point: [u32; 2],
+    ) -> wgpu::Buffer {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Jar sample"),
+            size: 64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let [x, y] = self.sampled_pixel(surface, point);
+        let at = |width: u32| u64::from(y * width + x) * PIGMENT_BYTES as u64;
+        encoder.copy_buffer_to_buffer(&self.canvas, at(self.dims.atlas_width()), &buffer, 0, 32);
+        // Only the canvas has dried paint.
+        if surface == Surface::Canvas {
+            encoder.copy_buffer_to_buffer(&self.dry_canvas, at(self.dims.width), &buffer, 32, 32);
+        }
+        buffer
     }
 
     pub fn placement_readback(
@@ -4172,7 +4204,21 @@ pub fn atlas_uv_dims([x, y, width, height]: [u32; 4], dims: CanvasDims) -> egui:
     )
 }
 
-pub fn placement_result(buffer: wgpu::Buffer) -> Receiver<Option<bool>> {
+/// Whether the masses of a `swatch_readback` are enough to load a brush. `paint.wgsl` loads
+/// nothing from a jar that holds less.
+pub fn holds_paint(masses: &[u8]) -> bool {
+    masses
+        .chunks_exact(4)
+        .map(bytemuck::pod_read_unaligned::<f32>)
+        .sum::<f32>()
+        > 0.0001
+}
+
+/// Answers a yes or no question about the bytes in `buffer`, or nothing if they can't be read.
+pub fn read_answer(
+    buffer: wgpu::Buffer,
+    answer: impl FnOnce(&[u8]) -> bool + Send + 'static,
+) -> Receiver<Option<bool>> {
     let (sender, result) = mpsc::channel();
     let mapped = buffer.clone();
     buffer
@@ -4180,7 +4226,7 @@ pub fn placement_result(buffer: wgpu::Buffer) -> Receiver<Option<bool>> {
         .map_async(wgpu::MapMode::Read, move |outcome| {
             let placed = outcome
                 .ok()
-                .map(|()| mapped.slice(..).get_mapped_range()[0] != 0);
+                .map(|()| answer(&mapped.slice(..).get_mapped_range()));
             if placed.is_some() {
                 mapped.unmap();
             }

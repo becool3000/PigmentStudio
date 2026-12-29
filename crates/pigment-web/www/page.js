@@ -109,6 +109,7 @@ function showLoads() {
 // Custom jars. While `sampling` is on, the next tap on the canvas or palette fills one.
 
 let sampling = false;
+let filling = false; // while the graphics card looks for paint at the tapped point
 function sample(on, message = on ? "Tap a color on the canvas or palette to fill a jar." : "") {
   sampling = on;
   document.body.classList.toggle("sampling", on);
@@ -116,13 +117,27 @@ function sample(on, message = on ? "Tap a color on the canvas or palette to fill
   $("jar-status").textContent = message;
 }
 
-function fillJar(x, y) {
-  const slot = painter.fill_jar(surface === palette, x, y);
-  if (slot === undefined) {
+async function fillJar(x, y) {
+  const mixture = surface === palette;
+  if (painter.jars().length === 64 * 4) {
     sample(false, "Custom jar shelf full (64 jars). Empty a jar to make room.");
     return;
   }
-  const source = surface === palette ? "palette mixture" : "canvas color";
+  filling = true;
+  try {
+    const [found] = await painter.has_paint(mixture, x, y);
+    if (!found) {
+      sample(true, "There is no paint there. Tap a color to fill a jar.");
+      return;
+    }
+  } catch {
+    sample(true, "Could not check the paint. Try again.");
+    return;
+  } finally {
+    filling = false;
+  }
+  const slot = painter.fill_jar(mixture, x, y);
+  const source = mixture ? "palette mixture" : "canvas color";
   sample(false, `Filled Jar ${slot + 1} with ${source}.`);
   showTool();
   // The narrow dock turns to the pigments, so that the new jar can be seen.
@@ -214,7 +229,7 @@ const actions = {
   about: () => $("about").showModal(),
 };
 function run(action) {
-  if (testing) return;
+  if (testing || filling) return;
   actions[action]();
   showTool();
 }
@@ -363,7 +378,7 @@ function lift(event) {
 function press(event) {
   penSeen ||= event.pointerType === "pen";
   // A hand that rests on the screen beside the pen does not paint.
-  if (testing || active !== null || event.button !== 0) return;
+  if (testing || filling || active !== null || event.button !== 0) return;
   if (event.pointerType === "touch" && penSeen) return;
   event.preventDefault();
   active = event.pointerId;

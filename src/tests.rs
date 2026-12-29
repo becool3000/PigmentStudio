@@ -724,6 +724,17 @@ impl Rig {
         )
     }
 
+    fn has_paint(&mut self, commands: &[Command], surface: Surface, point: [u32; 2]) -> bool {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.paint
+            .encode(&self.device, &self.queue, &mut encoder, commands);
+        let sample = self
+            .paint
+            .swatch_readback(&self.device, &mut encoder, surface, point);
+        self.queue.submit([encoder.finish()]);
+        gpu::holds_paint(&pixels(&sample, &self.device))
+    }
+
     fn check_tubes(&mut self, recipe: [u32; 4]) -> bool {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.paint.encode(
@@ -1787,6 +1798,76 @@ fn test_fill_jar_from_canvas_wet_and_dry() {
         dry_blue, replicated_blue,
         "filling jar from cured dry canvas and repainting must reproduce the exact same color"
     );
+}
+
+#[test]
+fn dx12_fill_jar_finds_paint_only_where_there_is_some() {
+    let mut rig = Rig::new();
+    let painted = [
+        Command::Initialize,
+        Command::Service(Brush::Round, BrushService::Dip(1)),
+        mark(200., 200., Surface::Canvas, Brush::Round),
+        mark(100., 100., Surface::Palette, Brush::Round),
+    ];
+    assert!(rig.has_paint(&painted, Surface::Canvas, [200, 200]));
+    assert!(rig.has_paint(&[], Surface::Palette, [100, 100]));
+    // Each surface answers for itself, also at the other one's paint.
+    assert!(!rig.has_paint(&[], Surface::Canvas, [100, 100]));
+    assert!(!rig.has_paint(&[], Surface::Palette, [200, 200]));
+
+    // Dried paint fills a jar too. Bare canvas and a cleared palette do not.
+    assert!(rig.has_paint(&[Command::DryCanvas], Surface::Canvas, [200, 200]));
+    assert!(!rig.has_paint(&[], Surface::Canvas, [600, 600]));
+    assert!(!rig.has_paint(
+        &[Command::Clear(Surface::Palette)],
+        Surface::Palette,
+        [100, 100]
+    ));
+    assert!(!rig.has_paint(
+        &[Command::Clear(Surface::Canvas)],
+        Surface::Canvas,
+        [200, 200]
+    ));
+}
+
+#[test]
+fn dx12_fill_jar_reaches_the_whole_palette_beside_a_narrow_canvas() {
+    let mut rig = Rig::new();
+    let dims = gpu::CanvasDims::new(128, 128);
+    rig.paint.resize_canvas(dims);
+    let painted = [
+        Command::Initialize,
+        Command::Service(Brush::Round, BrushService::Dip(1)),
+        Command::Dab(Dab::new_tiled_dims(
+            egui::pos2(400., 100.),
+            26.,
+            0.75,
+            Surface::Palette,
+            Brush::Round,
+            0.,
+            false,
+            dims,
+        )),
+    ];
+    assert!(rig.has_paint(&painted, Surface::Palette, [400, 100]));
+    let canvas = rig.canvas(&[
+        Command::SaveSwatch(0, Surface::Palette, [400, 100]),
+        Command::Service(Brush::Round, BrushService::Wipe(0.)),
+        Command::Service(Brush::Round, BrushService::DipCustom(0)),
+        Command::Dab(Dab::new_tiled_dims(
+            egui::pos2(64., 64.),
+            26.,
+            0.75,
+            Surface::Canvas,
+            Brush::Round,
+            0.,
+            false,
+            dims,
+        )),
+    ]);
+    let at = (64 * 128 + 64) * 4;
+    let [red, _, blue] = [canvas[at], canvas[at + 1], canvas[at + 2]];
+    assert!(blue > red.saturating_add(40), "{red} {blue}");
 }
 
 #[test]

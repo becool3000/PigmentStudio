@@ -994,17 +994,24 @@ impl ApplicationHandler for App {
             {
                 studio.placement_result = None;
                 studio.placement_pending = false;
-                match result {
-                    Some(true) => {
+                match (studio.jar_sample.take(), result) {
+                    (Some((surface, point)), Some(true)) => studio.fill_jar(surface, point),
+                    (Some(_), Some(false)) => {
+                        studio.workbench_status = "There is no paint there to fill a jar.".into()
+                    }
+                    (Some(_), None) => {
+                        studio.workbench_status = "Could not check the paint. Try again.".into()
+                    }
+                    (None, Some(true)) => {
                         studio.end_stroke();
                         studio.snapshot();
                         studio.commands.push(Command::Tubes);
                     }
-                    Some(false) => {
+                    (None, Some(false)) => {
                         studio.workbench_status =
                             "There are not enough adjacent spots. Move paint away or clear the palette.".into()
                     }
-                    None => {
+                    (None, None) => {
                         studio.workbench_status = "Could not check palette space. Try again.".into()
                     }
                 }
@@ -1266,7 +1273,10 @@ struct Studio {
     workbench: workbench::Workbench,
     compact_pigments: bool,
     reveal_jar: Option<usize>,
+    /// A check of the paint is under way, for new dabs or for `jar_sample`.
     placement_pending: bool,
+    /// The paint that goes into the next jar once the check finds some there.
+    jar_sample: Option<(Surface, [u32; 2])>,
     placement_result: Option<Receiver<Option<bool>>>,
     workbench_status: String,
     agent_attachment: Option<live_agent::Attachment>,
@@ -1495,6 +1505,7 @@ impl Studio {
             compact_pigments: false,
             reveal_jar: None,
             placement_pending: false,
+            jar_sample: None,
             placement_result: None,
             workbench_status: String::new(),
             agent_attachment: None,
@@ -1706,6 +1717,7 @@ impl Studio {
         self.gpu_undo_depth = 0;
         self.restoring_undo = false;
         self.placement_pending = false;
+        self.jar_sample = None;
         self.placement_result = None;
         self.paint.clear_undo_history();
         self.move_tool.reset();
@@ -1942,20 +1954,29 @@ impl Studio {
         }
     }
 
+    /// Fills a jar once the graphics card has found paint at `point`.
     fn fill_jar_at(&mut self, surface: Surface, point: Pos2) {
-        self.workbench.sampling = false;
-        let Some(slot) = self
-            .workbench
-            .session
-            .jars
-            .iter()
-            .position(|occupied| !*occupied)
-        else {
+        if self.free_jar().is_none() {
+            self.workbench.sampling = false;
             self.workbench_status =
                 "Custom jar shelf full (64 jars). Empty a jar to make room.".into();
             return;
+        }
+        self.jar_sample = Some((surface, [point.x as u32, point.y as u32]));
+        self.placement_pending = true;
+        self.workbench_status.clear();
+        self.window.request_redraw();
+    }
+
+    fn free_jar(&self) -> Option<usize> {
+        self.workbench.session.jars.iter().position(|full| !full)
+    }
+
+    fn fill_jar(&mut self, surface: Surface, [x, y]: [u32; 2]) {
+        let Some(slot) = self.free_jar() else {
+            return;
         };
-        let [x, y] = [point.x as u32, point.y as u32];
+        self.workbench.sampling = false;
         self.snapshot();
         self.workbench.session.jars[slot] = true;
         self.recording.events.push(RecordedEvent::SaveSwatch {
@@ -6830,6 +6851,14 @@ impl Studio {
         }
         let placement =
             checked_palette.then(|| self.paint.placement_readback(&self.device, &mut encoder));
+        // The sample waits for the paint that is still on its way.
+        let jar_sample = self
+            .jar_sample
+            .filter(|_| self.commands.is_empty() && self.placement_result.is_none())
+            .map(|(surface, point)| {
+                self.paint
+                    .swatch_readback(&self.device, &mut encoder, surface, point)
+            });
         let export = if self.commands.is_empty() && self.replay_queue.is_empty() {
             self.export_path.take().map(|pending| match pending {
                 PendingExport::Image(path, kind) => {
@@ -6951,7 +6980,10 @@ impl Studio {
             ));
         }
         if let Some(buffer) = placement {
-            self.placement_result = Some(gpu::placement_result(buffer));
+            self.placement_result = Some(gpu::read_answer(buffer, |bytes| bytes[0] != 0));
+        }
+        if let Some(buffer) = jar_sample {
+            self.placement_result = Some(gpu::read_answer(buffer, gpu::holds_paint));
         }
         if let Some(readback) = export {
             self.exporting_project = matches!(&readback, PendingReadback::Project(..))

@@ -3,8 +3,8 @@
 use crate::{
     cabinet::PIGMENTS,
     gpu::{
-        encode_png, unpad_rgba, Brush, BrushService, CanvasDims, Command, Dab, ExportKind,
-        Lighting, PaintGpu, Surface, MAX_COMMANDS,
+        encode_png, holds_paint, unpad_rgba, Brush, BrushService, CanvasDims, Command, Dab,
+        ExportKind, Lighting, PaintGpu, Surface, MAX_COMMANDS,
     },
     screen::Screen,
     stroke::{Sample, Source, Stroke},
@@ -237,8 +237,21 @@ impl Painter {
         Brush::ALL.iter().flat_map(color).copied().collect()
     }
 
+    /// Promises one byte: 1 if a jar can be filled at this point, 0 if there is no paint.
+    pub fn has_paint(&mut self, palette: bool, x: f32, y: f32) -> Result<js_sys::Promise, JsError> {
+        self.end();
+        self.paint_waiting()?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let point = [x as u32, y as u32];
+        let sample =
+            self.paint
+                .swatch_readback(&self.device, &mut encoder, surface(palette), point);
+        self.queue.submit([encoder.finish()]);
+        Ok(read(sample, |masses| Ok(vec![holds_paint(masses).into()])))
+    }
+
     /// Fills the next free jar with the paint at a point on the canvas or the palette. Returns
-    /// its slot, or nothing when every jar is full.
+    /// its slot, or nothing when every jar is full. Ask `has_paint` first.
     pub fn fill_jar(&mut self, palette: bool, x: f32, y: f32) -> Option<usize> {
         let slot = self.workbench.session.jars.iter().position(|full| !full)?;
         self.end();
@@ -479,9 +492,9 @@ impl Painter {
             .readback_kind(&self.device, &self.queue, &mut encoder, kind);
         self.queue.submit([encoder.finish()]);
         let dims = self.paint.dims;
-        Ok(read(buffer, dims, move |rgba| {
+        Ok(read(buffer, move |rows| {
             let mut file = Vec::new();
-            encode_png(&mut file, &rgba, dims, kind.is_srgb())?;
+            encode_png(&mut file, &unpad_rgba(rows, dims), dims, kind.is_srgb())?;
             Ok(file)
         }))
     }
@@ -499,7 +512,7 @@ impl Painter {
             .paint
             .readback_region(&self.device, &mut encoder, x, y, part);
         self.queue.submit([encoder.finish()]);
-        read(buffer, part, Ok)
+        read(buffer, move |rows| Ok(unpad_rgba(rows, part)))
     }
 }
 
@@ -511,11 +524,10 @@ fn surface(palette: bool) -> Surface {
     }
 }
 
-/// Hands the page what `finish` makes of the pixels in `buffer`, once they are there.
+/// Hands the page what `finish` makes of the bytes in `buffer`, once they are there.
 fn read(
     buffer: wgpu::Buffer,
-    dims: CanvasDims,
-    finish: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, String> + Send + 'static,
+    finish: impl FnOnce(&[u8]) -> Result<Vec<u8>, String> + Send + 'static,
 ) -> js_sys::Promise {
     let mut finish = Some(finish);
     js_sys::Promise::new(&mut |resolve, reject| {
@@ -528,7 +540,7 @@ fn read(
             .map_async(wgpu::MapMode::Read, move |result| {
                 let bytes = result
                     .map_err(|error| error.to_string())
-                    .and_then(|()| finish(unpad_rgba(&copy.slice(..).get_mapped_range(), dims)));
+                    .and_then(|()| finish(&copy.slice(..).get_mapped_range()));
                 let _ = match bytes {
                     Ok(bytes) => resolve.call1(
                         &JsValue::NULL,

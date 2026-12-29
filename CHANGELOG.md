@@ -5,6 +5,8 @@ All notable changes to Pigment Studio are documented in this file.
 ## [Unreleased]
 
 - Add a browser prototype in `crates/pigment-web`. It paints with the six oil brushes and pen pressure through WebGPU, using the desktop's stroke code and shaders. It has the mixing palette, custom jars, a light pad and PNG export with an optional transparent background. The page has the layout of the Windows app.
+- Fill Jar no longer makes an empty jar from a spot without paint. It says so and waits for another tap.
+- Fill Jar samples the right spot on the palette when the canvas is narrower than 512 pixels.
 - Contributions are now bug reports, testing and ideas. The project no longer accepts pull requests.
 
 ## [0.7.4]
