@@ -9645,6 +9645,10 @@ fn dx12_serve_bulk_apply_preserves_paint_and_history() {
     ask(&mut s, recording_of(dims, &[]));
     ask(&mut s, json!({"op":"apply","events":events}));
     let expected = s.painting();
+    let folder = tempfile::tempdir().unwrap();
+    let preview = folder.path().join("before.png");
+    let result = folder.path().join("after.png");
+    ask(&mut s, json!({"op":"capture","out":preview}));
     let ids = serde_json::to_value(&s.recording.events).unwrap();
     for level in ["minimal", "summary", "full"] {
         ask(&mut s, recording_of(dims, &[]));
@@ -9658,6 +9662,11 @@ fn dx12_serve_bulk_apply_preserves_paint_and_history() {
             assert!(result["profile"]["elapsed_ms"].as_f64().unwrap() > 0.0);
         }
         assert_eq!(s.checkpoint_events(), [0]);
+        ask(&mut s, json!({"op":"capture","out":result}));
+        assert!(
+            std::fs::read(&preview).unwrap() == std::fs::read(&result).unwrap(),
+            "{level} preview"
+        );
         assert!(s.painting() == expected, "{level}");
         assert_eq!(serde_json::to_value(&s.recording.events).unwrap(), ids);
     }

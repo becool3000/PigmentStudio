@@ -224,3 +224,7 @@ Keep full diagnostics for apply and the live undo protocol unchanged. Bulk passe
 ## Production queue
 
 The standalone --production command owns a manifest lock. Each persistent below-normal-priority process has a private DX12 device and paints one recording at a time. Compare group throughput, bound worker count with available RAM and DXGI estimates, and retire workers at job boundaries for the foreground workbench. The first version is scoped to independent PNG assets. State tracks input and output digests. Only the manager publishes verified files with no replacement. Same-manifest reruns resume, and failed workers get one retry.
+
+## Shading headless passes
+
+Wet transfer reads the paint buffers. Only the viewer needs the shaded canvas texture. Keep the 64-command DX12 steps, the two-submission memory bound and the same physical stroke order. In bulk summary/minimal mode and offline recording replay, merge canvas dirt across steps, light once and update the display atlas before exposing the result. Continue updating palette and brush previews. Keep the normal desktop draw path immediate. A display regression test checks capture as well as project bytes.

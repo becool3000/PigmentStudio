@@ -1,5 +1,8 @@
 # Current tasks
 
+- [x] Defer headless canvas shading until the pass ends. Verified 26 targeted tests, exact VII output, queue worker recovery and 2.76 ms p95 on the release 120 Hz desktop benchmark. See [measurements](docs/PERFORMANCE_071.md).
+- [ ] Check the foreground queue handoff while painting with a tablet at 100% and 150% scaling.
+
 - [x] Phase 5B. Persistent Windows workers, automatic concurrency, memory and foreground checks, progress, pause and restart, verified PNG publication.
 
 - [x] Phase 5A for 0.7.1. Profile bulk passes, prepare strokes off-thread, index appended IDs and make intermediate checkpoints optional.

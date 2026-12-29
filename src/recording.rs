@@ -1122,9 +1122,10 @@ pub(crate) fn replay_on_gpu(
 
     let mut tile_state = paint.tile;
     let dims = paint.dims;
+    let mut display = gpu::PendingDisplay::default();
     let mut submit = |step: &mut Vec<Command>, tile| {
         paint.tile = tile;
-        paint.paint_all(device, queue, step);
+        paint.paint_deferred(device, queue, step, &mut display);
         step.clear();
     };
     submit(&mut commands, tile_state);
@@ -1137,6 +1138,7 @@ pub(crate) fn replay_on_gpu(
         &mut submit,
     )?;
     submit(&mut commands, tile_state);
+    paint.finish_display(device, queue, display);
     paint.settle_ink(device, queue);
     Ok(())
 }

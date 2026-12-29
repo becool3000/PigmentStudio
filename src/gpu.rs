@@ -1199,6 +1199,14 @@ pub struct PaintGpu {
     pub rack_sheen: Vec<[f32; 2]>,
 }
 
+/// Intermediate headless steps have no viewer. Keep the same two submissions
+/// in flight as paint_all, but light their combined canvas bounds only once.
+#[derive(Default)]
+pub(crate) struct PendingDisplay {
+    bounds: Option<[u32; 4]>,
+    before: Option<wgpu::SubmissionIndex>,
+}
+
 impl PaintGpu {
     pub fn new(device: &wgpu::Device) -> Self {
         Self::new_sized(device, SIDE, SIDE)
@@ -2238,6 +2246,17 @@ impl PaintGpu {
         encoder: &mut wgpu::CommandEncoder,
         commands: &[Command],
     ) {
+        self.encode_step(device, queue, encoder, commands, None);
+    }
+
+    fn encode_step(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        commands: &[Command],
+        pending: Option<&mut PendingDisplay>,
+    ) {
         assert!(commands.len() <= MAX_COMMANDS);
         let mut upload = Vec::new();
         let mut preview_needed = false;
@@ -2749,6 +2768,37 @@ impl PaintGpu {
         }
         self.changes.canvas |= dirty[0].is_some();
         self.changes.palette |= dirty[1].is_some() || dirty[2].is_some();
+        if let Some(pending) = pending {
+            if let Some(rect) = dirty[0].take() {
+                pending.bounds = Some(pending.bounds.map_or(rect, |old| union(old, rect)));
+            }
+        }
+        self.shade(encoder, &mut upload, &mut dirty);
+        if preview_needed || placement {
+            let dab = Dab::operation([0; 4], if placement { 2 } else { 1 });
+            let offset = self.upload(&mut upload, &dab);
+            self.dispatch(encoder, &self.preview, offset, [1, 1]);
+        }
+        self.update_display_atlas(
+            encoder,
+            dirty
+                .into_iter()
+                .flatten()
+                .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1]))
+                .chain((preview_needed || placement).then_some(self.dims.flat_load_meters()))
+                .chain(rag_wiped.then_some(self.dims.rag_stain())),
+        );
+        if !upload.is_empty() {
+            queue.write_buffer(&self.uniforms, 0, &upload);
+        }
+    }
+
+    fn shade(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        upload: &mut Vec<u8>,
+        dirty: &mut [Option<[u32; 4]>],
+    ) {
         for bounds in dirty.iter_mut().flatten() {
             let is_canvas = bounds[1] < self.dims.height;
             let display_bounds = if is_canvas {
@@ -2769,7 +2819,7 @@ impl PaintGpu {
             }
             let mut dab = Dab::operation(display_bounds, 1);
             self.configure_display_dab(&mut dab, is_canvas, 0);
-            let offset = self.upload(&mut upload, &dab);
+            let offset = self.upload(upload, &dab);
             self.dispatch(
                 encoder,
                 &self.display,
@@ -2777,23 +2827,41 @@ impl PaintGpu {
                 [display_bounds[2].div_ceil(8), display_bounds[3].div_ceil(8)],
             );
         }
-        if preview_needed || placement {
-            let dab = Dab::operation([0; 4], if placement { 2 } else { 1 });
-            let offset = self.upload(&mut upload, &dab);
-            self.dispatch(encoder, &self.preview, offset, [1, 1]);
+    }
+
+    pub(crate) fn paint_deferred(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        commands: &[Command],
+        pending: &mut PendingDisplay,
+    ) {
+        for step in commands.chunks(STEP_COMMANDS) {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            self.encode_step(device, queue, &mut encoder, step, Some(pending));
+            let submitted = queue.submit([encoder.finish()]);
+            if let Some(previous) = pending.before.replace(submitted) {
+                let _ = device.poll(wgpu::Maintain::WaitForSubmissionIndex(previous));
+            }
         }
-        self.update_display_atlas(
-            encoder,
-            dirty
-                .into_iter()
-                .flatten()
-                .chain((preview_needed || placement).then_some([512, self.dims.height, 26, 1]))
-                .chain((preview_needed || placement).then_some(self.dims.flat_load_meters()))
-                .chain(rag_wiped.then_some(self.dims.rag_stain())),
-        );
-        if !upload.is_empty() {
+    }
+
+    pub(crate) fn finish_display(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        pending: PendingDisplay,
+    ) {
+        if let Some(rect) = pending.bounds {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            let mut upload = Vec::new();
+            let mut dirty = [Some(rect)];
+            self.shade(&mut encoder, &mut upload, &mut dirty);
+            self.update_display_atlas(&mut encoder, dirty.into_iter().flatten());
             queue.write_buffer(&self.uniforms, 0, &upload);
+            queue.submit([encoder.finish()]);
         }
+        let _ = device.poll(wgpu::Maintain::Wait);
     }
 
     /// Paints any number of commands and waits for them.

@@ -67,18 +67,13 @@ impl ServeSession {
                 Ok(begin.elapsed().saturating_sub(blocked))
             });
             let mut progress = Instant::now();
-            let mut queued = 0;
+            let mut display = crate::gpu::PendingDisplay::default();
             for (commands, tile, count) in rx {
                 self.paint.tile = tile;
-                self.paint.paint_all(&self.device, &self.queue, &commands);
+                self.paint
+                    .paint_deferred(&self.device, &self.queue, &commands, &mut display);
                 self.tile_state = tile;
                 self.applied_len += count;
-                queued += 1;
-                // Prevent an unbounded backlog of command buffers on slow GPUs.
-                if queued >= 4 {
-                    let _ = self.device.poll(wgpu::Maintain::Wait);
-                    queued = 0;
-                }
                 if progress.elapsed().as_secs() >= 2 {
                     eprintln!(
                         "Studio processed {} of {} events",
@@ -88,6 +83,8 @@ impl ServeSession {
                     progress = Instant::now();
                 }
             }
+            self.paint
+                .finish_display(&self.device, &self.queue, display);
             worker
                 .join()
                 .map_err(|_| "Stroke preparation stopped".to_owned())?

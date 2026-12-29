@@ -14,7 +14,14 @@ def run():
     parser.add_argument('--chunk', type=int, default=1024)
     parser.add_argument('--limit', type=int)
     parser.add_argument('--reference', type=Path)
+    parser.add_argument('--runs',type=int,default=1,help='Pair count. The order alternates to reduce warm-up bias.')
+    parser.add_argument('--output-dir',type=Path,help='New directory for visual comparisons and timings')
     args = parser.parse_args()
+    if args.runs<1:
+        parser.error('runs must be positive')
+    if args.output_dir:
+        args.output_dir.mkdir(parents=True)
+    timings=[]
     if args.chunk<1:
         parser.error('chunk must be positive')
     with (gzip.open if args.recording.suffix=='.gz' else open)(args.recording,'rt',encoding='utf8') as file:
@@ -34,9 +41,11 @@ def run():
         try:
             ask('ping')
             expected=args.reference.read_bytes() if args.reference else None
-            for mode in ('apply','bulk_apply'):
+            modes=('apply','bulk_apply')
+            for index,mode in enumerate(mode for run in range(args.runs)
+                                        for mode in (modes if run%2==0 else modes[::-1])):
                 ask('load_recording',recording={**rec,'events':[]})
-                out = Path(folder)/(mode+'.png')
+                out = (args.output_dir or Path(folder)).resolve()/f'{index+1:02}-{mode}.png'
                 profiles=[]
                 start=time.monotonic()
                 chunk = args.chunk if mode=='apply' else max(1024,args.chunk)
@@ -52,6 +61,9 @@ def run():
                     raise RuntimeError('Different PNG for '+mode)
                 totals={k:round(sum(p[k] for p in profiles),2) for k in profiles[0]
                         if k.endswith('_ms') and all(p[k] is not None for p in profiles)} if profiles else {}
+                timings.append(dict(mode=mode,events=len(events),chunk=chunk,seconds=elapsed,profile=totals))
+                if args.output_dir:
+                    (args.output_dir/'timings.json').write_text(json.dumps(timings,indent=2),encoding='utf8')
                 print(mode,len(events),'events',round(elapsed,3),'seconds with PNG',totals,flush=True)
         finally:
             proc.stdin.close()
