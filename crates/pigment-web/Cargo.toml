@@ -7,6 +7,9 @@ repository = "https://github.com/becool3000/PigmentStudio"
 description = "Browser prototype that paints with Pigment Studio's brushes and WGSL shaders"
 publish = false
 
+[features]
+pocket = []
+
 [lib]
 crate-type = ["cdylib"]
 

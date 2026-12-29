@@ -1,0 +1,36 @@
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;background:#0a1214;color:#fff4de;font:15px system-ui;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overscroll-behavior:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,a{background:#243537;color:inherit;border:0;border-radius:12px;padding:0 10px;min-height:44px;font:inherit;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.5}
+button:active{background:#395157}
+header,label{display:flex;align-items:center;gap:7px}
+header,footer{background:#132023;padding:7px 10px}
+header img{width:32px;border-radius:9px}
+h1{font:italic 19px Georgia;margin:0 auto 0 0}
+em{color:#8bddc7;font:600 11px system-ui;letter-spacing:.07em;text-transform:uppercase}
+main{display:grid;place-items:center;container-type:size;position:relative;min-height:0;min-width:0}
+canvas{width:min(100cqw,66.666cqh);aspect-ratio:2/3;touch-action:none;user-select:none;-webkit-touch-callout:none;display:block}
+#status{position:absolute;bottom:8px;max-width:92%;border-radius:14px;padding:8px 15px;background:#182729ed;text-align:center;pointer-events:none}
+#status:empty{display:none}
+footer{display:grid;gap:6px}
+label{height:44px}
+#tip{width:22px;height:22px;border:1px solid #aaa;border-radius:50%}
+input{flex:1;min-width:0;accent-color:#8bddc7;height:42px}
+output{width:3em;text-align:right}
+#colors{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#colors button{border-radius:50%;width:min(13vw,52px);height:min(13vw,52px);padding:0;justify-self:center;box-shadow:inset 0 0 0 3px #ffffff20,inset 0 -6px 9px #0003}
+#colors button:active{transform:scale(.89)}
+#clean,#save{background:#90dcc8;color:#102024;font-weight:600}
+dialog{background:#132023;color:inherit;max-width:min(340px,95vw);border:1px solid #496160;border-radius:18px}
+dialog::backdrop{background:#0009}
+form{display:grid;gap:10px}
+a{display:grid;align-items:center;text-align:center;color:#90dcc8}
+small{color:#bad3ce}
+@media (orientation:landscape){
+body{grid-template: auto 1fr / 1fr min(45vw,330px)}
+main{grid-column:1;grid-row:1/3}
+footer{align-content:center}
+#colors{grid-template-columns:repeat(3,1fr);gap:7px}
+header,footer{overflow:auto}
+}
+@media (max-height:350px){#colors{grid-template-columns:repeat(6,1fr);gap:2px}#colors button{width:100%;height:44px}}

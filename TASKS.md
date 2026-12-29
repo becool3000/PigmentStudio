@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Pocket 0.7.5 local preview. Separate PWA and build, six pigments, one round brush, 384 × 576 portrait canvas. Chrome touch emulation passed offline PNG equality and undo. Physical device validation pending.
+
 - [x] 0.7.5 PWA implementation. Chrome and Edge passed six emulated touch sizes, offline reload, canvas equality and continued painting. Validate installation, pressure and rotation on physical phones and tablets before promotion.
 
 - [x] 0.7.5 Phase E. Portfolio with film, timelapse and two oil studies of 32 frames each. Verified transparent borders and regenerated events for all 64 frames. Chrome and Edge passed playback, stepping, mobile width and downloads. 17 targeted desktop tests passed. Release 120 Hz p95 was 2.77 ms for 1,198 presented frames.

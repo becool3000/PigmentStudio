@@ -294,3 +294,13 @@ Serve crates/pigment-web/www on port 8931 and run `node scripts/web-portfolio.cj
 Serve the complete built www directory over HTTPS or localhost, including pkg. Increment the cache version in sw.js whenever deploying changed painter files, including the WASM bundle. Close existing tabs after saving art to allow activation. For development unregister the worker and clear its cache when working on the shell.
 
 Run `node scripts/web-pwa.cjs` and pass msedge for Edge on the same local server. Tests emulate six touch viewports and compare the canvas before and after offline reload. Portfolio files stay online. On real devices verify home screen installation, safe areas, pen pressure, palm rejection, downloads and offline relaunch after the first connected launch. Never rely on same-tab recovery across launches.
+
+### Pocket preview
+
+Use the same wasm-pack environment as the browser prototype. From the repo root run
+```
+wasm-pack build crates/pigment-web --target web --no-typescript --no-pack --out-dir pocket/pkg --locked --features pocket --target-dir ../../target/web
+python -m http.server 8932 --bind 127.0.0.1 --directory crates/pigment-web/pocket
+```
+
+Run `node scripts/pocket.cjs` with Playwright. Serve the pocket folder as its own HTTPS origin on devices. For USB debugging use Chrome port forwarding for localhost:8932. Keep the default Studio build in www/pkg. Bump Pocket's service worker cache version with each shell or engine deployment. Save PNG before closing. Recovery is limited to the current tab.

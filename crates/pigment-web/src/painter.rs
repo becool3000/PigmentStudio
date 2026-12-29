@@ -85,7 +85,11 @@ impl Painter {
             web_sys::console::error_1(&info.to_string().into());
         }));
         let side = if compact { 512 } else { SIDE };
-        let dims = CanvasDims::new(side, side);
+        let dims = if cfg!(feature = "pocket") {
+            CanvasDims::new(384, 576)
+        } else {
+            CanvasDims::new(side, side)
+        };
         canvas.set_width(dims.width);
         canvas.set_height(dims.height);
         let [_, _, palette_width, palette_height] = dims.palette_bounds();
@@ -182,9 +186,11 @@ impl Painter {
             errors,
         };
         // The first stroke should leave paint.
-        if let Some(blue) = PIGMENTS.iter().position(|p| p.id == "phthalo_blue") {
-            painter.load_brush(blue);
-            painter.load_brush(blue);
+        if !cfg!(feature = "pocket") {
+            if let Some(blue) = PIGMENTS.iter().position(|p| p.id == "phthalo_blue") {
+                painter.load_brush(blue);
+                painter.load_brush(blue);
+            }
         }
         Ok(painter)
     }
@@ -499,7 +505,11 @@ impl Painter {
                 for _ in 0..self.paint.trim_history(if self.paint.dims.width == SIDE {
                     256 << 20
                 } else {
-                    64 << 20
+                    if cfg!(feature = "pocket") {
+                        32 << 20
+                    } else {
+                        64 << 20
+                    }
                 }) {
                     self.workbench.history.pop_front();
                     self.undo_depth = self.undo_depth.saturating_sub(1);

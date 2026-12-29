@@ -49,6 +49,10 @@ Studio checks GitHub Releases on a background thread after the desktop window pr
 
 The download is unpacked beside the program and used only after its signature, size and SHA-256 pass. After the usual unsaved-painting prompt the window closes, the files are swapped and the new version starts with the saved painting. The old process waits until the new window has presented a frame, and otherwise restores the previous files and reopens. Paintings in the program folder are never replaced. See [Releasing](docs/RELEASING.md).
 
+## Pigment Studio Pocket
+
+Pocket is separately served from crates/pigment-web/pocket. Enable the pocket Cargo feature only for its own WASM output. It starts with a clean round brush, fixed lighting, a portrait canvas and a 32 MiB undo target. The shared painter still allocates its internal palette. Pocket exposes no palette or jar controls. Default Studio builds remain separate.
+
 ## Browser prototype
 
 `crates/pigment-web` is an experiment beside the desktop app. One page paints on a 1024 × 1024 canvas through WebGPU with the six oil brushes, eight pigments, the wet mixing palette, 64 custom jars, a light pad, pen pressure, undo, dry and clear. It saves 8-bit PNGs with or without the linen and Windows v3 stroke recordings. A 512 px option lowers memory use. Both sizes request eight storage bindings. A standalone portfolio plays video on demand and displays two downloadable sprite sheets without WebGPU. Separate demonstration tabs paint original studies and allow takeover. Completed edits can be restored from same-tab session storage. It compiles the desktop's stroke, pigment and GPU files and uses the same `paint.wgsl`. The page follows the desktop workspace: menu bar, toolbar, canvas with the light rail, Atelier Rack and paint column. Below 1,180 px the dock uses the same Paint and Pigments tabs. Menus list only what the page can do. The palette and the canvas are two HTML canvases that show parts of one atlas. Brush cards show each brush's load and color, sampled after every stroke. It has no layers, project files or animation yet. Pointer events replace the Win32 pen input, with the same pressure thresholds.
