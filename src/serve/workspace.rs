@@ -170,13 +170,15 @@ impl Book {
         }
         let mut paint = s.paint.sibling_at(recording.dims());
         paint.drop_coats();
-        ServeSession::from_recording(
+        let mut restored = ServeSession::from_recording(
             s.device.clone(),
             s.queue.clone(),
             paint,
             recording,
             path.parent().map(Path::to_owned),
-        )
+        )?;
+        restored.adapter = s.adapter.clone();
+        Ok(restored)
     }
     fn automatic(&mut self, s: &mut ServeSession) -> Result<String, String> {
         let mut i = self.snapshots.len();

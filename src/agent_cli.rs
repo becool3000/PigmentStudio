@@ -335,8 +335,11 @@ const LIVE_OPERATIONS: &[&str] = &[
 ];
 
 /// What `--serve` can do.
-const SERVE_OPERATIONS: &[&str] = &[
+pub(crate) const SERVE_OPERATIONS: &[&str] = &[
     "ping",
+    "session_info",
+    "estimate_film",
+    "preflight_film",
     "open_project",
     "load_project",
     "load_recording",
@@ -412,6 +415,11 @@ fn serve_capabilities(example: &Value) -> Value {
         "arguments": ["--serve"],
         "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
         "operations": SERVE_OPERATIONS,
+        "safeguards": {
+            "guide": "PRODUCTION_ANIMATION.md",
+            "examples": [{"op":"session_info"},{"op":"estimate_film","additional_drawings":24},{"op":"preflight_film","out":"shot.gif","count":3,"looped":true}],
+            "checks": "Read ready, errors and warnings before exporting. Use count for stream_film. Omit it for render_film. Plate replies warn at 70%, 85% and 95%."
+        },
         "procedural":{"guide":"PROCEDURAL_PAINTING.md","events":["paint_grass","paint_foliage","paint_fur","paint_water","paint_clouds","paint_texture","paint_scumble","paint_recipe"],"example":{"type":"paint_grass","area":[5,5,110,110],"count":12,"recipe":[0,0,0,1,0,1,0,0],"seed":7}},
         "bulk_apply":{"diagnostics":["full","summary","minimal"],"default":"summary","profile":false,"checkpoints":false,"guide":"BATCH_PRODUCTION.md"},
         "workspace":{"example":{"op":"workspace","request":{"action":"journal_start","dir":"study","notes":"Five pigments"}},

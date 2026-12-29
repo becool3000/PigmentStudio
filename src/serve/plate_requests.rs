@@ -106,6 +106,18 @@ impl ServeSession {
             request => self.run(request)?,
         };
         self.revision += u64::from(changes);
+        if reply.get("drawing_memory").is_none() {
+            reply["drawing_memory"] = self.plates.memory();
+        }
+        if let Some(level) = reply["drawing_memory"]["warning_percent"].as_u64() {
+            let advice = match level {
+                95 => "Save a .pigment project before continuing.",
+                85 => "Use holds, cycles or stream_film for eligible animations.",
+                _ => "Check estimate_film before adding drawings.",
+            };
+            reply["warnings"] =
+                serde_json::json!([format!("Drawing budget at least {level}% used. {advice}")]);
+        }
         reply["revision"] = self.revision.into();
         Ok(reply)
     }

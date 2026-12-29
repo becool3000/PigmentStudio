@@ -18,6 +18,7 @@ mod plate_requests;
 mod portrait;
 mod procedural;
 mod production;
+mod safeguards;
 mod streaming;
 pub(crate) mod stroke_changes;
 mod stroke_report;
@@ -455,8 +456,13 @@ pub enum ServeRequest {
         #[serde(default)]
         expected_revision: Option<u64>,
     },
-    /// Writes the film as a GIF, an MP4 or numbered images.
+    SessionInfo,
+    EstimateFilm {
+        additional_drawings: u32,
+    },
+    PreflightFilm(safeguards::Preflight),
     StreamFilm(streaming::Options),
+    /// Writes the film as a GIF, an MP4 or numbered images.
     RenderFilm {
         #[serde(default)]
         transparent: bool,
@@ -631,6 +637,7 @@ impl ServeResponse {
 }
 
 pub struct ServeSession {
+    adapter: Option<String>,
     stroke_ids: Option<HashSet<String>>,
     book: Option<workspace::Book>,
     portrait: Option<portrait::Run>,
@@ -680,9 +687,12 @@ impl ServeSession {
             backends: wgpu::Backends::DX12,
             ..Default::default()
         });
-        let (device, queue, _) = pollster::block_on(gpu::device_with_options(&inst, None, true))?;
+        let (device, queue, adapter) =
+            pollster::block_on(gpu::device_with_options(&inst, None, true))?;
         let paint = PaintGpu::new(&device);
-        Self::from_recording(device, queue, paint, Recording::default(), None)
+        let mut session = Self::from_recording(device, queue, paint, Recording::default(), None)?;
+        session.adapter = Some(adapter.get_info().name);
+        Ok(session)
     }
 
     pub(crate) fn from_recording(
@@ -693,6 +703,7 @@ impl ServeSession {
         base_dir: Option<PathBuf>,
     ) -> Result<Self, String> {
         let mut session = Self {
+            adapter: None,
             stroke_ids: None,
             book: None,
             portrait: None,
@@ -1342,6 +1353,7 @@ impl ServeSession {
                     recording,
                     base_dir,
                 )?;
+                next.adapter = self.adapter.take();
                 next.revision = self.revision;
                 next.batch_receipts = std::mem::take(&mut self.batch_receipts);
                 *self = next;
@@ -1765,6 +1777,11 @@ impl ServeSession {
                 }
                 Ok(serde_json::json!({ "files": files }))
             }
+            ServeRequest::SessionInfo => self.session_info(),
+            ServeRequest::EstimateFilm {
+                additional_drawings,
+            } => Ok(self.plates.estimate(self.paint.dims, additional_drawings)),
+            ServeRequest::PreflightFilm(options) => self.preflight(options),
             ServeRequest::StreamFilm(options) => self.stream_film(options),
             ServeRequest::RenderFilm {
                 transparent,

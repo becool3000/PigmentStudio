@@ -26,8 +26,13 @@ pub struct Options {
 }
 
 impl ServeSession {
-    pub(super) fn stream_film(&mut self, o: Options) -> Result<Value, String> {
-        if !(1..=in_betweens::MOST).contains(&o.count) {
+    pub(super) fn stream_keys(
+        &self,
+        count: u32,
+        looped: bool,
+        start_frame: Option<u32>,
+    ) -> Result<(Vec<(String, u32)>, u32, u32), String> {
+        if !(1..=in_betweens::MOST).contains(&count) {
             return Err("Use 1 to 60 intermediate frames per transition".into());
         }
         if !self.plates.camera().is_empty() {
@@ -49,14 +54,18 @@ impl ServeSession {
             return Err("Select a glass plate with two or more key drawings".into());
         }
         let frames = keys.iter().map(|k| k.1 as u64).sum::<u64>()
-            + (keys.len() - 1 + usize::from(o.looped)) as u64 * u64::from(o.count);
+            + (keys.len() - 1 + usize::from(looped)) as u64 * u64::from(count);
         if frames > 3600 {
             return Err("Stream at most 3600 frames".into());
         }
-        let first = o.start_frame.unwrap_or(1);
+        let first = start_frame.unwrap_or(1);
         if !(1..=frames as u32).contains(&first) {
             return Err("Invalid start_frame".into());
         }
+        Ok((keys, frames as u32, first))
+    }
+    pub(super) fn stream_film(&mut self, o: Options) -> Result<Value, String> {
+        let (keys, frames, first) = self.stream_keys(o.count, o.looped, o.start_frame)?;
         let request = Request {
             out: o.out,
             repeat: None,
@@ -66,13 +75,7 @@ impl ServeSession {
                 light_keys: o.light_keys,
             },
         };
-        let mut writer = Stream::new(
-            request,
-            self.paint.dims,
-            self.plates.fps(),
-            frames as u32,
-            first,
-        )?;
+        let mut writer = Stream::new(request, self.paint.dims, self.plates.fps(), frames, first)?;
         let restore = self.plates.stream_guard();
         let original = self.plates.frame() + 1;
         let result = (|| {

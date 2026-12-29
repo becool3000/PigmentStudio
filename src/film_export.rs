@@ -198,6 +198,40 @@ impl Plan {
         })
     }
 
+    pub(crate) fn probe(&self, first: u32) -> Result<Value, String> {
+        if self.out.as_os_str().is_empty() || self.out.file_name().is_none() {
+            return Err("Choose an output filename or new PNG folder.".into());
+        }
+        let path = std::path::absolute(&self.out).map_err(text)?;
+        if path.try_exists().map_err(text)? && (self.kind != Kind::Images || !path.is_dir()) {
+            return Err("Output already exists. Choose a fresh destination.".into());
+        }
+        let folder = path
+            .ancestors()
+            .find(|p| p.exists())
+            .ok_or("Output drive is unavailable")?;
+        if !folder.is_dir() {
+            return Err("Output parent is not a directory".into());
+        }
+        // Exercise the destination and the real encoder without publishing a file.
+        let scratch = tempfile::tempdir_in(folder).map_err(text)?;
+        if self.kind == Kind::Video {
+            #[cfg(windows)]
+            drop(video::Video::new(self.size, self.fps, scratch.path())?);
+            #[cfg(not(windows))]
+            return Err("MP4 requires Windows".into());
+        }
+        let free = available_bytes(folder)?;
+        let pending = self.total() - first + 1;
+        let raw = u64::from(self.size.width) * u64::from(self.size.height) * 4 * u64::from(pending);
+        Ok(
+            json!({"frames":self.frames,"output_frames":self.total(),"frames_to_write":pending,
+            "fps":self.fps,"width":self.size.width,"height":self.size.height,
+            "available_disk_bytes":free,"uncompressed_rgba_bytes":raw,
+            "encoder":match self.kind {Kind::Images=>"png",Kind::Gif=>"gif",Kind::Video=>"mp4"}}),
+        )
+    }
+
     /// All frames to write.
     fn total(&self) -> u32 {
         self.frames * self.repeat
@@ -726,13 +760,13 @@ pub(crate) struct Stream {
     pending: std::collections::VecDeque<std::thread::JoinHandle<Result<(), String>>>,
 }
 impl Stream {
-    pub(crate) fn new(
+    pub(crate) fn validate(
         request: Request,
         canvas: CanvasDims,
         fps: u32,
         frames: u32,
         first: u32,
-    ) -> Result<Self, String> {
+    ) -> Result<Plan, String> {
         let out = request.out.clone();
         let images = Kind::of(&out)? == Kind::Images;
         if first > 1 && !images {
@@ -758,12 +792,25 @@ impl Stream {
         }
 
         if images {
-            std::fs::create_dir_all(&plan.out).map_err(text)?;
             for n in first..=frames {
                 if plan.out.join(format!("frame-{n:04}.png")).exists() {
                     return Err(format!("Frame {n} already exists"));
                 }
             }
+        }
+        Ok(plan)
+    }
+    pub(crate) fn new(
+        request: Request,
+        canvas: CanvasDims,
+        fps: u32,
+        frames: u32,
+        first: u32,
+    ) -> Result<Self, String> {
+        let plan = Self::validate(request, canvas, fps, frames, first)?;
+        let images = plan.kind == Kind::Images;
+        if images {
+            std::fs::create_dir_all(&plan.out).map_err(text)?;
         }
         let writer = (!images).then(|| start(plan.clone()));
         Ok(Self {
@@ -849,4 +896,29 @@ impl Drop for Stream {
             let _ = h.join();
         }
     }
+}
+
+#[cfg(windows)]
+fn available_bytes(folder: &Path) -> Result<u64, String> {
+    use std::os::windows::ffi::OsStrExt;
+    let path: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+    let mut bytes = 0;
+    // SAFETY: path is NUL terminated and bytes is valid for the duration of the call.
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            path.as_ptr(),
+            &mut bytes,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        Err(std::io::Error::last_os_error().to_string())
+    } else {
+        Ok(bytes)
+    }
+}
+#[cfg(not(windows))]
+fn available_bytes(_: &Path) -> Result<u64, String> {
+    Err("Disk probe requires Windows".into())
 }

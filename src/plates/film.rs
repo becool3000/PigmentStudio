@@ -206,12 +206,7 @@ impl<E: PerPlate> Plates<E> {
             "fps": self.fps, "back_to_front": plates,
         });
         if in_full {
-            let used = self.kept_bytes();
-            reply["drawing_memory"] = json!({
-                "used_bytes": used,
-                "limit_bytes": MOST_KEPT_BYTES,
-                "remaining_bytes": MOST_KEPT_BYTES.saturating_sub(used),
-            });
+            reply["drawing_memory"] = self.memory();
         }
         if !self.camera.is_empty() {
             let board = self.list[0].distance;
@@ -410,18 +405,7 @@ impl<E: PerPlate> Plates<E> {
         }
         let hold = hold.map(check_hold).transpose()?;
         check_position(position, self.list[plate].drawings.len() + 1)?;
-        let count: usize = self.list.iter().map(|plate| plate.drawings.len()).sum();
-        if count > MOST_DRAWINGS {
-            return Err(format!(
-                "A painting has at most {MOST_DRAWINGS} drawings on glass."
-            ));
-        }
-        let used = self.kept_bytes();
-        if used > MOST_KEPT_BYTES {
-            return Err(format!(
-                "Drawing memory uses {used} bytes (limit {MOST_KEPT_BYTES}). Use a smaller canvas, longer holds or cycles instead of new drawings."
-            ));
-        }
+        self.check_drawing_capacity()?;
         // An empty drawing continues with the palette of the one before it.
         self.switch_plate(plate, easel);
         self.park(easel);
@@ -501,6 +485,47 @@ impl<E: PerPlate> Plates<E> {
         Ok(())
     }
 
+    pub(crate) fn check_drawing_capacity(&self) -> Result<(), String> {
+        let count: usize = self.list.iter().map(|plate| plate.drawings.len()).sum();
+        if count > MOST_DRAWINGS {
+            return Err(format!(
+                "A painting has at most {MOST_DRAWINGS} drawings on glass."
+            ));
+        }
+        let used = self.kept_bytes();
+        if used > MOST_KEPT_BYTES {
+            return Err(format!(
+                "Drawing memory uses {used} bytes (limit {MOST_KEPT_BYTES}). Use a smaller canvas, longer holds or cycles instead of new drawings."
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn memory(&self) -> Value {
+        let used = self.kept_bytes();
+        let count: usize = self.list.iter().skip(1).map(|p| p.drawings.len()).sum();
+        json!({"used_bytes":used,"limit_bytes":MOST_KEPT_BYTES,
+            "remaining_bytes":MOST_KEPT_BYTES.saturating_sub(used),
+            "drawings":count,"drawing_limit":MOST_DRAWINGS,
+            "warning_percent":pressure(used)})
+    }
+
+    pub(crate) fn estimate(&self, dims: CanvasDims, additional: u32) -> Value {
+        let memory = self.memory();
+        let per = crate::gpu::Film::size(dims.canvas_bounds()) + 2 * Desk::palette_size(dims);
+        let bytes = memory["used_bytes"]
+            .as_u64()
+            .unwrap()
+            .saturating_add(per.saturating_mul(additional.into()));
+        let count = memory["drawings"].as_u64().unwrap() + u64::from(additional);
+        let fits = bytes <= MOST_KEPT_BYTES && count <= MOST_DRAWINGS as u64;
+        json!({"drawing_memory":memory,"additional_drawings":additional,"bytes_per_drawing":per,
+            "estimated_bytes":bytes,"estimated_drawings":count,"likely_to_fit":fits,
+            "projected_warning_percent":pressure(bytes),
+            "assumption":"One full wet canvas and two independent palettes per additional drawing. Shared copies and sparse marks may use less. Dried layers may use more.",
+            "recommendation":if fits {"Check plates after edits."}else{"Use holds, cycles or preflight a streaming export."}})
+    }
+
     /// The graphics memory of all drawings set aside, where shared paint counts once.
     fn kept_bytes(&self) -> u64 {
         let mut seen = HashSet::new();
@@ -525,4 +550,22 @@ impl<E: PerPlate> Plates<E> {
         });
         bytes
     }
+}
+
+fn pressure(bytes: u64) -> Option<u64> {
+    [95, 85, 70]
+        .into_iter()
+        .find(|&percent| bytes.saturating_mul(100) >= MOST_KEPT_BYTES * percent)
+}
+
+#[cfg(test)]
+#[test]
+fn drawing_warning_thresholds() {
+    assert_eq!(pressure(0), None);
+    for (level, previous) in [(70, None), (85, Some(70)), (95, Some(85))] {
+        let start = (MOST_KEPT_BYTES * level).div_ceil(100);
+        assert_eq!(pressure(start - 1), previous);
+        assert_eq!(pressure(start), Some(level));
+    }
+    assert_eq!(pressure(MOST_KEPT_BYTES + 1), Some(95));
 }
