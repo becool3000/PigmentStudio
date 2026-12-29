@@ -4,6 +4,9 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Opt into rotating .pigment recovery snapshots in --serve. Discover earlier saves with list_recovery and reopen them with open_project.
+- Monitor and cancel painting, recording replay and film exports with run_job. Failed requests include structured details alongside the existing error string.
+
 - Check session_info, estimate_film and preflight_film in --serve. Plate replies warn when retained drawings reach 70%, 85% and 95% of the budget.
 
 - Reopen editable .pigment projects in --serve with open_project (also load_project).

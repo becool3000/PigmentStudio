@@ -12,6 +12,16 @@ Read current limits and drawing memory. Forecast additional editable poses, excl
 
 See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
 
+For 0.7.4 headless sessions see [Recovery and cancellable jobs](AGENT_TOOLS.md#recovery-and-cancellable-jobs). Enable opt-in native snapshots before long passes. Check session_info for errors and save explicitly before starting a job.
+
+```json
+{"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3}
+{"op":"autosave_now"}
+{"op":"list_recovery","directory":"recovery"}
+```
+
+Use run_job with a new directory and nested request to monitor apply, bulk_apply, load_recording, render_film or stream_film. Read progress.json externally and create cancel in that directory to stop. A cancelled paint pass keeps completed events. Check details.code before retrying.
+
 Dry-run the script against a stand-in first. Count events and validate filenames. Keep one owner per output and a reproducible seed. Store scripts, input versions and approved captures.
 
 Use apply_batch for undoable edits within its 64-event limit. For reproducible long passes try apply in chunks up to 4,000 events, measuring on your hardware. This is a trial size. Save a checkpoint before a large pass. Cache mix results. Group loads by color only where wet stroke order permits.

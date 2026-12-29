@@ -375,6 +375,16 @@ Check with two captures, before and after, and look away from the stroke you cha
 
 ## Save
 
+For 0.7.4 headless sessions see [Recovery and cancellable jobs](AGENT_TOOLS.md#recovery-and-cancellable-jobs). Enable opt-in native snapshots before long passes. Check session_info for errors and save explicitly before starting a job.
+
+```json
+{"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3}
+{"op":"autosave_now"}
+{"op":"list_recovery","directory":"recovery"}
+```
+
+Use run_job with a new directory and nested request to monitor apply, bulk_apply, load_recording, render_film or stream_film. Read progress.json externally and create cancel in that directory to stop. A cancelled paint pass keeps completed events. Check details.code before retrying.
+
 ```json
 {"op":"render","out":"painting.pigment"}
 {"op":"render","out":"painting.png"}

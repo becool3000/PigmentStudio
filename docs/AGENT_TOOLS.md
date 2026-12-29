@@ -172,3 +172,63 @@ Region_define takes [x,y,width,height] and protection. Observe and warn return r
 ```
 
 Each study_render runs the named variant on a separate replay of from. Change one variable, give each trial a unique name and compare against the same base. Study_export also writes a comparison sheet. Preset_save stores named data with an events array and optional intent, example, palette and usage notes. Preset_load returns editable data. Review and adapt the path and recipes before using preset_apply on the current painting. Transfer a technique by saving that same data in another journal. Never apply a saved technique blindly over work in progress.
+
+## Recovery and cancellable jobs
+
+These features run in `--serve` on builds advertising `set_autosave` and `run_job` in capabilities. All paths are relative to the Studio process working directory unless absolute. The skill helper uses the directory where you ran `studio.py start`.
+
+### Protect the current painting or film
+
+Start a session and check `session_info`. With autosave off, `latest_recovery` identifies the newest candidate under the default recovery folder, if any. Review candidates before opening one. Studio never replaces a painting automatically. Save any current work before switching.
+
+```json
+{"op":"list_recovery","directory":"recovery"}
+{"op":"set_autosave","enabled":true,"interval_seconds":120,"keep":3,"directory":"recovery"}
+{"op":"autosave_now"}
+{"op":"session_info"}
+```
+
+Autosave starts off. The example shows the defaults when enabled. The interval accepts 1 to 86400 seconds and keep accepts 1 to 32 files per run. Each enable creates a separate subdirectory. Rotation removes only old snapshots created by that run after a new file succeeds. Earlier runs remain available and consume disk space. Use a dedicated folder and keep working files outside it.
+
+Studio saves complete native .pigment projects, including glass plates and wet paint. The timer runs while idle and checks between requests. An active operation delays the next snapshot. A snapshot can pause the next request while the GPU readback and save worker finish. Save before a long request. A crash loses changes since the last completed snapshot. Snapshots exclude undo history and external job controls.
+
+Inspect `data.autosave` for enabled, dirty, latest and error. If a save fails, check the log, disk space and directory permissions and save manually to another destination. A clean stdin close attempts a final dirty save. Send `{"op":"set_autosave","enabled":false}` to stop future saves. Save first if dirty.
+
+In a new session call list_recovery with the same directory. Use the returned path for open_project, check the film and save to a new working filename. Replace the example path below. Re-enable autosave for the new session.
+
+```json
+{"op":"open_project","path":"recovery/studio-example/snapshot-example.pigment"}
+{"op":"plates"}
+{"op":"render","out":"resumed.pigment"}
+```
+
+### Monitor and cancel
+
+Use a new job directory separate from every output. Preflight a film with the same settings before wrapping its export request. Keep the client waiting for the normal single reply and drain stderr. For example, on a film with two compatible glass drawings run one of these requests.
+
+```json
+{"op":"run_job","directory":"jobs/film-01","request":{"op":"stream_film","out":"frames","count":9,"looped":true}}
+{"op":"run_job","directory":"jobs/replay-01","request":{"op":"load_recording","path":"study.json.gz"}}
+{"op":"run_job","directory":"jobs/grass-01","request":{"op":"bulk_apply","events":[{"type":"paint_grass","area":[10,10,96,96],"count":20,"seed":4,"recipe":[3,0,0,0,1,1,0,0]}]}}
+```
+
+From a second process read the progress file. To cancel, create a file named `cancel` in that job directory. The two PowerShell commands below are separate actions.
+
+```powershell
+Get-Content -Raw jobs/film-01/progress.json
+New-Item -ItemType File jobs/film-01/cancel
+```
+
+Progress includes op, status, completed, total and unit. Status moves from starting to running and then completed, cancelled or failed. Total can be zero during startup. Frames count work submitted, so always check the output after the terminal reply. Cancellation is cooperative. Parsing, validation, GPU work already submitted and final encoding can take time. A late request can finish normally.
+
+| Inner operation | After a confirmed cancellation |
+| --- | --- |
+| apply, bulk_apply | The completed prefix stays painted. Progress counts expanded events, including brush loads. Check the recording and current revision. Restore the pre-job snapshot for a clean retry. |
+| load_recording | The previous painting or film remains open. |
+| render_film, stream_film | The editable film remains available. Inspect numbered PNGs and use preflight before resuming a stream. Restart GIF and MP4 exports from the beginning. |
+
+Use plain bulk_apply for maximum throughput. Monitored painting checks for cancellation every 64 expanded events. For atomic, undoable batches use apply_batch outside run_job. A busy server cannot accept an interrupt from another JSON request on the same pipe.
+
+### Interpret errors
+
+Check `ok` on every response. A failed request retains the readable `error` string and adds `details` with a code and suggestion. Common field errors include a field path such as `events[1].diameter`, allowed values and a short received value where available. Indices in field paths start at zero. Use invalid_json for malformed lines, invalid_request for unsupported syntax, invalid_field to correct inputs, revision_conflict to refresh state, cancelled for partial work and operation_failed for other errors. A preflight result can still have ready false when the request itself succeeded.

@@ -53,6 +53,14 @@ Read the [mixing reference](COLOR_MIXING.md) (in a source checkout, [docs](../..
 
 ## Start
 
+### Protect long sessions in 0.7.4
+
+Check capabilities for set_autosave and run_job. Read [Recovery and cancellable jobs](AGENT_TOOLS.md#recovery-and-cancellable-jobs). With --serve check session_info.latest_recovery or list_recovery with the original directory when resuming. Inspect the candidate before replacing current work. Use open_project on its path and save to a fresh working filename.
+
+For opt-in native recovery send {"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3}. Check session_info.autosave.error and use autosave_now before long jobs. The timer saves between requests and while idle. Re-enable each session. Keep the final project separate.
+
+For monitored apply, bulk_apply, load_recording, render_film or stream_film wrap the request in run_job with a fresh directory. Read progress.json from another process. Create cancel in the job folder and wait for the reply. On failure inspect error and details.code, field and suggestion. A cancelled painting keeps completed expanded events. Inspect before retry or reopen a snapshot. A cancelled recording load keeps the prior film. Resume streamed PNGs only after checking the contiguous prefix with preflight_film.
+
 For representational art use REFERENCE_RESEARCH.md before painting. Research and reference-first request web observation. Offline skips the web. Imagination favors invention. Master-study examines decisions in a named work. Respect supplied-source limits. Record source links and observations.
 
 For /pigment professional use `S cli workflows describe professional` in step 3. Follow its eleven stages using regular headless commands and a workspace journal. Combine with palette and drying directions. Read relevant topics from the installed folder or repository docs. Try competing compositions and compare color keys. Revisit references and perform a subtraction critique before export.

@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] 0.7.4 Phase B. Headless native recovery, structured errors and cancellable jobs. Verified 18 targeted tests, recovery after process termination, monitored film and paint cancellation, concurrent status reads, helper save retry and embedded guides. Final 120 Hz release benchmark 3.11 ms p95, 1,185 presented frames from 1,200 inputs.
+
 - [x] 0.7.4 Phase A. Headless session diagnostics, drawing forecasts, pressure warnings and film preflight. Verified 18 targeted tests and three DX12 scripts. Release 120 Hz p95 across four runs was 5.20, 16.83, 3.42 and 2.74 ms. One run exceeded 16.7 ms. Background CPU load was elevated afterward, but causality is unconfirmed.
 
 - [x] Community film feedback. Report retained drawing memory, name invalid offset coordinates and reopen native projects in --serve. Two-session DX12 resume and streaming checks passed. After the Rain VIII matched its original PNG byte for byte. Release 120 Hz p95 2.14 ms, 1,199 frames from 1,200 samples.

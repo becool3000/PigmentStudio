@@ -94,6 +94,7 @@ pigment-studio-ink.exe --serve
 ```
 Send one JSON object per line on `stdin` and read one JSON response per line on `stdout`:
 * `{"op": "ping"}`
+* See [Recovery and cancellable jobs](AGENT_TOOLS.md#recovery-and-cancellable-jobs) for set_autosave, autosave_now, list_recovery and run_job. The --serve error string is preserved alongside details.code and details.suggestion. A cancelled paint job retains the completed prefix in its recording.
 * `{"op":"session_info"}` reports headless device, canvas, limits and timeline.
 * `{"op":"estimate_film","additional_drawings":24}` forecasts retained bytes and drawing count.
 * `{"op":"preflight_film","out":"preview.gif","count":3}` checks streaming. Omit count for regular film export. See [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074).

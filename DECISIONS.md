@@ -4,6 +4,8 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Adopted | Native headless autosave runs between requests and while idle. Each opt-in run has its own rotation directory. | The existing save worker compresses a coherent project while the session waits. A crash can lose changes made after the latest completed snapshot. No cross-session cleanup. |
+| Adopted | Use an external progress file and cancel marker for opt-in long jobs. | Preserve one JSON reply per request. Cancel at complete frame or event group boundaries and keep completed paint. Replay uses a disposable canvas. |
 | Adopted | Use retained drawing bytes for pressure warnings and model one full wet canvas plus two palettes per additional drawing. | Sharing, coverage and dried films make exact future size unknowable. Keep the actual allocation limits and expose forecast assumptions. |
 | Adopted | Reuse film plans and streaming resume checks for headless preflight. | Probe the output drive and MP4 writer with temporary files. Leave timeline and published files intact. |
 | Adopted | Reuse the native project reader for headless film continuation. Report the existing retained drawing budget in plates. | Native projects retain all drawings and wet paint. JSON replay covers only the active recording. Shared graphics buffers count once under the existing 3 GiB limit. |

@@ -250,3 +250,9 @@ Run `python scripts/test-film-resume.py target/release/pigment-studio-ink.exe` o
 ## Film safeguards (0.7.4)
 
 Run `python scripts/test-film-safeguards.py target/release/pigment-studio-ink.exe` with DX12. Check the adapter, measured copy size versus forecast, count and large input limits, proposed timing, MP4 setup, transparent board and camera warnings, streamed PNG restart, damaged prefixes and no output changes. Run `cargo test --locked drawing_warning_thresholds` for the byte boundaries at 70%, 85% and 95%.
+
+## Headless reliability (0.7.4)
+
+Run `python scripts/test-reliability.py target/release/pigment-studio-ink.exe`. The test uses an isolated temporary directory and terminates only its own child after native snapshots complete. It compares the recovered PNG with the saved film, checks idle rotation, disabled and custom directories and the final save on stdin close. It checks field diagnostics, cancels monitored painting, replay and both film writers after work starts, and verifies the session can continue. On Windows, holding progress.json open for 45 ms reproduced a sharing failure during export. The regression test holds it for 150 ms and verifies a completed export after the reader closes. Run `cargo test --locked serve::diagnostics` to check error classification.
+
+Run `python scripts/test-skill-recovery.py target/release/pigment-studio-ink.exe` to exercise the skill helper. It makes its own empty recovery directory unavailable, verifies that stop returns a failure and the session remains available, restores the directory, retries and checks the native file and process exit code.

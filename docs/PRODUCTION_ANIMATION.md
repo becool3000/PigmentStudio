@@ -49,6 +49,22 @@ For an existing film, copy the intended export request and change only the opera
 
 ## Resume an editable film
 
+For 0.7.4 headless sessions see [Recovery and cancellable jobs](AGENT_TOOLS.md#recovery-and-cancellable-jobs). Enable opt-in native snapshots before long passes. Check session_info for errors and save explicitly before starting a job.
+
+```json
+{"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3}
+{"op":"autosave_now"}
+{"op":"list_recovery","directory":"recovery"}
+```
+
+Use run_job with a new directory and nested request to monitor apply, bulk_apply, load_recording, render_film or stream_film. Read progress.json externally and create cancel in that directory to stop. A cancelled paint pass keeps completed events. Check details.code before retrying.
+
+After a successful preflight use a separate job folder for progress. For an existing film use the following request.
+
+```json
+{"op":"run_job","directory":"jobs/review-01","request":{"op":"render_film","out":"review.mp4","max_edge":720}}
+```
+
 Save a native project before closing Studio. In a later `--serve` session, open that file to continue with the glass plates, drawings, wet paint, holds, camera and frame rate. Save a new version after editing.
 
 ```json
