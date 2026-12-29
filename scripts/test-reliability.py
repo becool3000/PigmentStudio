@@ -45,6 +45,8 @@ def cancel(proc, root, name, **request):
     def underway():
         try:
             state = json.loads(progress.read_text())
+            if state["status"] in {"failed", "completed"}:
+                raise AssertionError((name, state, proc.stdout.readline()[:600]))
             return state["completed"] > 0 and state["status"] == "running"
         except (FileNotFoundError, PermissionError):
             return False
@@ -96,6 +98,13 @@ def check(exe, root):
             cancel(p, root, "stream", op="stream_film", out="sequence", count=60, looped=True)
             assert state == ask(p, "plates")
             ask(p, "change_drawing", drawing="drawing-2", hold=300)
+            send(p, "run_job", directory="reader", request=dict(op="render_film", out="held.gif"))
+            progress = root / "reader/progress.json"
+            wait_for(progress.exists)
+            with progress.open():
+                time.sleep(.15)
+            reply(p)
+            assert json.loads(progress.read_text())["status"] == "completed"
             cancel(p, root, "movie", op="render_film", out="cancelled.gif")
             assert not (root / "cancelled.gif").exists()
             n = ask(p, "session_info")["events"]
@@ -117,8 +126,13 @@ def check(exe, root):
             ask(p, "set_autosave", enabled=False)
             assert len(ask(p, "list_recovery", directory="custom")["snapshots"]) == 1
             assert len(ask(p, "list_recovery")["snapshots"]) == 2
+            ask(p, "set_autosave", enabled=True, directory="shutdown", interval_seconds=3600)
+            ask(p, "open_project", path=files[0]["path"])
+            assert ask(p, "session_info")["autosave"]["dirty"]
         finally:
             p.stdin.close()
+    assert p.returncode == 0
+    assert len(list((root / "shutdown").glob("studio-*/*.pigment"))) == 1
     print("Idle save, rotation, crash recovery, diagnostics and job controls passed.")
 
 

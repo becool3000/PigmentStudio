@@ -10,7 +10,12 @@ pub(super) fn details(line: &str, message: &str) -> Value {
     } else {
         &root
     };
-    let op = &request["op"];
+    let op = request["op"].as_str().filter(|s| s.len() < 128);
+    if message.starts_with("Revision mismatch") {
+        return json!({"code":"revision_conflict","op":op,"field":"expected_revision",
+            "received":request["expected_revision"].as_u64(),
+            "suggestion":"Read session_info and reconcile the latest revision."});
+    }
     let diagnostic = |field: String, received: &Value, allowed: &str| {
         let mut detail = json!({"code":"invalid_field","op":op,"field":field,"allowed":allowed,
             "suggestion":format!("Check {field}. Expected {allowed}.")});
@@ -36,6 +41,32 @@ pub(super) fn details(line: &str, message: &str) -> Value {
             }
         }
         return diagnostic("offset".into(), &Value::Null, "[x, y] in whole pixels");
+    }
+    if message.starts_with("Invalid request JSON") {
+        for key in [
+            "keep",
+            "interval_seconds",
+            "fps",
+            "max_edge",
+            "hold",
+            "count",
+            "frame",
+            "expected_revision",
+            "additional_drawings",
+        ] {
+            if let Some(v) = request.get(key) {
+                if !v.is_null() && v.as_u64().is_none() {
+                    return diagnostic(key.into(), v, "a nonnegative integer");
+                }
+            }
+        }
+        for key in ["path", "directory", "out"] {
+            if let Some(v) = request.get(key) {
+                if !v.is_null() && !v.is_string() {
+                    return diagnostic(key.into(), v, "a path string");
+                }
+            }
+        }
     }
     if let Some(events) = request["events"].as_array() {
         let idx = message
@@ -105,12 +136,7 @@ pub(super) fn details(line: &str, message: &str) -> Value {
             return diagnostic(key.into(), &request[key], allowed);
         }
     }
-    let (code, hint) = if message.contains("revision") {
-        (
-            "revision_conflict",
-            "Read session_info and reconcile the latest revision.",
-        )
-    } else if message.starts_with("Invalid request JSON") {
+    let (code, hint) = if message.starts_with("Invalid request JSON") {
         (
             "invalid_request",
             "Check capabilities and verify the operation and field types.",
@@ -128,4 +154,39 @@ fn named_field(message: &str) -> Option<&str> {
     ["unknown field `", "missing field `"]
         .iter()
         .find_map(|start| message.split_once(start)?.1.split_once('`').map(|x| x.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn identifies_nested_fields_and_preserves_zero() {
+        let d = details(
+            r#"{"op":"run_job","request":{"op":"bulk_apply","events":[{},{"diameter":0}]}}"#,
+            "Invalid request JSON: events[1]: invalid controls",
+        );
+        assert_eq!(d["op"], "bulk_apply");
+        assert_eq!(d["field"], "events[1].diameter");
+        assert_eq!(d["received"], 0);
+        let d = details(
+            r#"{"op":"apply","events":[{"samples":[{"pressure":2}]}]}"#,
+            "events[0]: invalid sample",
+        );
+        assert_eq!(d["field"], "events[0].samples[0].pressure");
+    }
+    #[test]
+    fn classify_request_errors() {
+        assert_eq!(details("{", "invalid")["code"], "invalid_json");
+        assert_eq!(
+            details(
+                r#"{"op":"change_film","fps":"fast"}"#,
+                "Invalid request JSON: wrong type"
+            )["field"],
+            "fps"
+        );
+        assert_eq!(
+            details(r#"{"op":"apply_batch"}"#, "Revision mismatch: expected 0")["code"],
+            "revision_conflict"
+        );
+    }
 }

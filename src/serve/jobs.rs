@@ -21,8 +21,27 @@ impl Job {
                 json!({"op":self.op,"status":status,"completed":self.done,"total":self.total,
                 "unit":if self.op.ends_with("apply") || self.op=="load_recording" {"expanded_events"} else {"frames"}})
             )?;
-            temp.persist(self.dir.join("progress.json"))?;
-            Ok(())
+            // Windows readers can briefly deny replacement while polling the file.
+            // Skip a busy intermediate update instead of interrupting the drawing.
+            let path = self.dir.join("progress.json");
+            let mut delay = 2;
+            loop {
+                match temp.persist(&path) {
+                    Ok(_) => return Ok(()),
+                    Err(e) if matches!(e.error.raw_os_error(), Some(5 | 32 | 33)) => {
+                        if status == "running" && delay > 8 {
+                            return Ok(());
+                        }
+                        if delay > 128 {
+                            return Err(e.error);
+                        }
+                        temp = e.file;
+                        std::thread::sleep(std::time::Duration::from_millis(delay));
+                        delay *= 2;
+                    }
+                    Err(e) => return Err(e.error),
+                }
+            }
         };
         write().map_err(|e| format!("Cannot write job progress: {e}"))
     }

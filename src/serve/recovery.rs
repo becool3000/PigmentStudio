@@ -70,7 +70,7 @@ impl Recovery {
             return Err("Cannot snapshot an incomplete recording.".into());
         }
         let staging = tempfile::Builder::new()
-            .prefix("pending-")
+            .prefix("snapshot-")
             .tempdir_in(&self.run)
             .map_err(|e| e.to_string())?;
         let path = staging.path().join("snapshot.pigment");

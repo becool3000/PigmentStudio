@@ -84,7 +84,7 @@ def serve(folder):
                     if isinstance(recovery, dict) and recovery.get("enabled") and recovery.get("dirty"):
                         native = json.loads(ask(json.dumps({"op": "autosave_now"})))
                         if not native.get("ok"):
-                            client.send_bytes(f"Native backup failed. Session remains open. {native.get('error')}".encode())
+                            client.send_bytes(f"Backup failed for the native project. Session remains open. {native.get('error')}".encode())
                             return True
                     saved = json.loads(ask(json.dumps({"op": "save_recording", "path": str(folder / "backup.json")})))
                     if not saved.get("ok"):
