@@ -5,6 +5,12 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Choosing a production path
+
+Read [Batch production](BATCH_PRODUCTION.md) for the 0.7.1 commands. Check `capabilities --json` first, especially with an older install. In a headless session test the brush with `apply`, then use `bulk_apply` for ordered passes (summary by default, optional profile). Review the painting after each pass. Use regular `apply_batch` for live, undoable work.
+
+For several independent recorded assets, prepare one job per PNG and run `python <skill>/scripts/studio.py cli --production queue.json`. Start with automatic worker selection. Monitor with `--production-status`, use `--production-pause` and `--production-resume` with the same manifest. After an interruption run the original command again. Recheck the finished images at delivery size. Preserve wet dependencies and plate animation in one Studio session.
+
 ## Animation
 
 Read [Production animation](PRODUCTION_ANIMATION.md) and the [animation requests](AGENT_TOOLS.md#animation-production-tools). Use plan_scene once per shot and reuse scene with each plan_target crop origin. Measure stationary regions with inspect_flicker on eight frames first. For pigment transitions change_mix on a copied pose before add_in_betweens. Board ink stays in front. Paint moving lines in oil. Supply light_keys to render_film for a light and tilt sweep. For transparent delivery use transparent true with a new PNG folder. Save the project, scene object and export settings.

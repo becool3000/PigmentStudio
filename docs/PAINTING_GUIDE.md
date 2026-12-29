@@ -1,5 +1,7 @@
 # Painting with Pigment Studio
 
+For long headless passes use bulk_apply. For independent recordings use the resumable --production queue. Read [Batch production](BATCH_PRODUCTION.md) before choosing diagnostics, memory limits and job ownership.
+
 ## Production painting
 
 For a target-guided painting, read [Target-guided painting](TARGET_GUIDED_PAINTING.md) and [Agent tools](AGENT_TOOLS.md). Query material_presets, then use plan_target on a registered study. Keep the returned palette, preview a few events with plan_marks, checkpoint and apply the chosen gestures. Work through block, model and selective detail. Inspect between pages. Use include and protect to preserve successful passages. Use plan_clip for hard polygon or PNG boundaries on untiled oil strokes. Keep expressive work freehand when no target is needed.

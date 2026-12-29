@@ -1,5 +1,7 @@
 # Game asset production
 
+Use [Batch production](BATCH_PRODUCTION.md) for independent PNGs and maps. Group jobs of similar complexity so automatic worker selection has comparable timings.
+
 Establish the display size, projection, background and lighting from the game. Sketch the set together and finish one representative sample. If a review is planned, show silhouettes before committing the full set.
 
 Paint at 1.5–2 times delivery size as a starting trial. Share a light direction and palette. For damaged variants preserve major planes and break the clean accents into shorter, duller marks. Check transitions between healthy and damaged states.

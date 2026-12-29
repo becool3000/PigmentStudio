@@ -224,3 +224,9 @@ The usual `cargo` commands then work unchanged. The libraries take about 650 MB,
 ## Painting skill
 
 Run `cargo test --locked agent_skill` for installing, keeping edited files, refreshing after an update and following a moved Studio. To try it without touching your own skills, set `CLAUDE_CONFIG_DIR` to an empty folder, run `skill install`, then run `python <folder>\skills\pigment\scripts\studio.py cli guide`.
+
+## Production performance
+
+Run `cargo test --locked dx12_serve_ -- --test-threads=1`, `cargo test --locked production::tests -- --test-threads=1`, and the release 120 Hz benchmark separately. Run `python scripts/test-production.py target/release/pigment-studio-ink.exe` to exercise concurrent workers, pause and resume, exclusive ownership, 8/16-bit output, skip, missing output recovery and refusal to replace a corrupt file.
+
+Use `python scripts/benchmark-passes.py target/release/pigment-studio-ink.exe recording.json.gz --chunk 64 --reference painting.png` on a standalone current-brush recording. This compares 64-event apply requests with profiled bulk passes of at least 1,024 events and requires identical PNG bytes. For equal submission sizes use --chunk 1024. Keep the machine on mains, repeat on an idle GPU, and record timings, canvas dimensions, command settings and output differences. Separately check foreground priority by bringing the desktop to the front while a queue is running.

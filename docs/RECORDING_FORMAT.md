@@ -1,5 +1,7 @@
 # Pigment Studio Recording & Headless CLI Reference
 
+In 0.7.1, [Batch production](BATCH_PRODUCTION.md) documents bulk_apply and the separate resumable --production manifest. The recording format and --batch interface remain unchanged.
+
 Use `pigment-studio-recording-v3` for new Direct3D 12 recordings. Each oil brush keeps its own paint and uses v0.3.2+ swept-capsule stepping (`mop_sweep` included). The [recording schema](recording-v1.schema.json) also covers `v1` and `v2`: `v1` replays with shared Round/Flat reservoirs (`legacy_reservoir: true`) and fine sweep stepping (`legacy_sweep: true`), while `v2` replays with `legacy_sweep: true` so older recordings remain pixel-faithful. Optional top-level `canvas_width` and `canvas_height` (`128..=4096`, defaulting to `1024`) set the canvas dimensions.
 
 ## Headless CLI Commands

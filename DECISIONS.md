@@ -220,3 +220,7 @@ Checkpoints speed up later changes and are never needed for a correct painting. 
 ## Headless bulk painting
 
 Keep full diagnostics for apply and the live undo protocol unchanged. Bulk passes validate first and expand strokes in order with a one-message channel and bounded GPU backlog. Automatic replay checkpoints and per-stroke reports opt back into the sequential path. No strokes are reordered or simulated with different physics. Cache used IDs only across consecutive append requests. Other requests may exchange the entire drawing.
+
+## Production queue
+
+The standalone --production command owns a manifest lock. Each persistent below-normal-priority process has a private DX12 device and paints one recording at a time. Compare group throughput, bound worker count with available RAM and DXGI estimates, and retire workers at job boundaries for the foreground workbench. The first version is scoped to independent PNG assets. State tracks input and output digests. Only the manager publishes verified files with no replacement. Same-manifest reruns resume, and failed workers get one retry.

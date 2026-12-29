@@ -872,7 +872,8 @@ impl ServeSession {
         let (marks, compile_ms) = if full {
             (self.advance_and_report(start, checkpoints)?, None)
         } else {
-            (Vec::new(), Some(self.prepare_pass(checkpoints)?))
+            let time = self.prepare_pass(checkpoints)?;
+            (Vec::new(), (!checkpoints).then_some(time))
         };
         let mut response = serde_json::json!({
             "applied_from": start,

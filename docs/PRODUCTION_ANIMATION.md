@@ -1,5 +1,7 @@
 # Production animation
 
+Use [Batch production](BATCH_PRODUCTION.md) for self-contained frame recordings. Keep shared wet state, cameras and glass plates in render_film. Check the ordered output with inspect_flicker.
+
 Lock the scene dimensions, palette, light, thresholds and seed. Generate jitter, angle and size for the full scene grid before cropping. Subtract each crop origin from scene points and discard outside points last. Restarting a random sequence inside each crop changes which marks land on stationary features.
 
 Paint eight consecutive drawings including a moving crop. Compare adjacent renders in scene coordinates over stationary regions only. Record mean absolute channel change and inspect the worst pair. In one reported courtyard shot this fell from 7.7 to 1.1–1.6 on an eight-bit scale. Measure scale changes separately. A fixed grid can still slide across moving forms.

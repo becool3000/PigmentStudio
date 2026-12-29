@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Phase 5B. Persistent Windows workers, automatic concurrency, memory and foreground checks, progress, pause and restart, verified PNG publication.
+
 - [x] Phase 5A for 0.7.1. Profile bulk passes, prepare strokes off-thread, index appended IDs and make intermediate checkpoints optional.
 
 - [x] Phase 4 scene grids and palettes, flicker checks, film lighting and transparency, pigment transitions, directional metal and shared foreground ink.

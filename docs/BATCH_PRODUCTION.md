@@ -21,3 +21,34 @@ Start with a small `apply` to check pickup and coverage. For a reproducible pass
 - Set `checkpoints:true` to keep intermediate edit checkpoints. Otherwise the starting checkpoint and earlier history remain available. A later edit may take longer to replay. This flag controls the internal replay cache. Save named workspace checkpoints explicitly.
 - Bulk requests validate the pass before painting and break the undo chain like `apply`. They are not idempotent. After a lost response inspect the recording before retrying. For undoable, retryable work use `apply_batch`. Attached sessions use the live protocol. Keep portrait passes within 64 events.
 - `profile:true` adds a completion wait. Compare validation, ID indexing, background preparation, GPU span and elapsed milliseconds on equal inputs. GPU span includes idle intervals between submissions and can be null if timestamps are unavailable. Stages overlap. Elapsed time excludes JSON decoding and later PNG export. For routine production leave profiling off.
+
+## A resumable Windows queue
+
+Use this for independent recordings. Paint the first asset, approve it, save its recording and verify a replay before scaling up. Keep the working files unchanged until the queue finishes. Every job starts from its own recorded state. A shared recording with a different underlayer per job also works. Keep dependent frames and editable plates in one session.
+
+Save a UTF-8 JSON manifest called `queue.json`. Paths are relative to the manifest. Imports inside recordings resolve next to their recording.
+
+```json
+{
+  "workers": 0,
+  "jobs": [
+    {"recording":"grass.json.gz","out":"assets/grass.png"},
+    {"recording":"rock.json","out":"assets/rock.png","mode":"transparent"},
+    {"recording":"bark.json","out":"assets/bark.png","mode":"normal","normal_convention":"gl","bit_depth":16}
+  ]
+}
+```
+
+```powershell
+pigment-studio-ink.exe --production queue.json
+pigment-studio-ink.exe --production-status queue.json
+pigment-studio-ink.exe --production-pause queue.json
+pigment-studio-ink.exe --production-resume queue.json
+```
+
+The first command owns the queue. Issue the others from a second terminal. The installed skill can use `python <skill>/scripts/studio.py cli` in place of the executable. Drain stderr for progress and read the final JSON from stdout. Allow enough time for a long job. Pausing or bringing the Studio workbench to the foreground stops new work at the next group boundary and releases idle workers. Running jobs finish. Resume clears the pause marker. After an exit, run the first command again.
+
+- Omit `workers` or use `"auto"` or 0 for automatic selection. The manager starts one low-priority worker, samples local DXGI budget and usage, checks free system memory, and tries up to four workers while event throughput improves. These estimates vary with artwork and background activity. Use an explicit ceiling from 1 to 8 for measured workloads. Memory guards still apply. With missing telemetry it runs one. If RAM is too low the command stops and can be rerun later.
+- The optional top-level `shared_recording` supplies missing job recordings. Each job accepts `underlayer`, one `mode` (color, transparent, height, normal, albedo, roughness or specular), `bit_depth` (8 or 16), `smooth_height` and `normal_convention` (dx or gl). Use `--render` with a comma-separated mode list for several maps from a single replay.
+- Give each output a unique PNG filename. Use a new output directory for a new edition. Studio decodes the PNG, checks dimensions and bit depth, then publishes without replacing existing files. Review content yourself with inspect_scale, inspect_tile or inspect_composite.
+- Keep `queue.json.state.json` beside the manifest. Receipts bind inputs, settings and Studio version to the PNG digest. A matching file is skipped. A missing output is rebuilt. Move aside a changed, corrupt or unrecognized output before retrying. The manager retries a crashed worker once. Inspect failed entries and rerun after resolving errors. A lock prevents two owners of the same queue. Leave the lock file in place. It is released by Windows on exit.

@@ -33,6 +33,10 @@ Agent and painting commands
   --texture-set <recording.json> --out <folder> --profile <engine>
                                       Write an engine-ready PBR texture set and manifest
                                       (unreal, godot, threejs, blender, unity-urp, unity-hdrp).
+  --production <queue.json>           Render independent PNGs with persistent Windows workers.
+  --production-status <queue.json>    Read progress, resource usage and receipts.
+  --production-pause <queue.json>     Pause after the current jobs finish.
+  --production-resume <queue.json>    Clear the pause flag for a running queue.
   --batch <manifest.json>             Replay multiple render jobs on one DX12 device.
   --compare-brushes <manifest.json> <new-folder>
                                       Export matched before/after crops from a wet base.
@@ -506,6 +510,7 @@ fn capabilities() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "executable": "pigment-studio-ink",
         "requires_repository": false,
+        "production":{"commands":["--production","--production-status","--production-pause","--production-resume"],"guide":"BATCH_PRODUCTION.md","example":{"workers":0,"jobs":[{"recording":"scene.json.gz","out":"scene.png"}]}},
         "render_backend": "Direct3D 12",
         "open": {
             "arguments": ["open", "<file.pigment|reference.png>"],

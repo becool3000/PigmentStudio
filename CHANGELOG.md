@@ -4,6 +4,12 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.1]
+
+- Prepare ordered painting passes in the background with optional stroke reporting, checkpoints and CPU/GPU timing.
+- Run independent recorded assets through a resumable Windows PNG queue. Inspect live progress, pause work and verify completed outputs before resuming.
+- Discover the new tools through capabilities, the bundled painting guides and /pigment.
+
 ## [0.7.0] - 2026-12-28
 
 - Paint on separate glass plates and move them without disturbing the background.

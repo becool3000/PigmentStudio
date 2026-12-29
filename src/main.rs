@@ -27,6 +27,7 @@ mod pigment;
 mod pigment_sheen;
 mod plates;
 mod plates_panel;
+mod production;
 mod project;
 mod recent_paintings;
 mod recording;
@@ -122,6 +123,7 @@ fn main() -> std::process::ExitCode {
                 || arg == "--clear-done-notes"
                 || arg == "--render"
                 || arg == "--batch"
+                || arg.starts_with("--production")
                 || arg == "--export-palette"
                 || arg == "--serve"
                 || arg == "--compile-shaders"
@@ -134,6 +136,16 @@ fn main() -> std::process::ExitCode {
                 windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
             );
         }
+    }
+
+    if args.get(1).is_some_and(|a| a.starts_with("--production")) {
+        return match production::command(&args[1..]) {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Production: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
     }
 
     if discovery {

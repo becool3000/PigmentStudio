@@ -81,6 +81,8 @@ cargo test --locked -- --test-threads=1
 cargo run --release --locked -- --benchmark --benchmark-size 3840x2160
 ```
 
+For headless production, see [Batch production](docs/BATCH_PRODUCTION.md). Use `bulk_apply` for long wet passes and `--production queue.json` for independent recorded assets with pause, resume and progress reporting.
+
 The DX12 tests require a compatible GPU. Close any running copy of Pigment Studio before building. See [TESTING.md](TESTING.md) for all benchmark flags and interactive tablet checks, and [docs/RECORDING_FORMAT.md](docs/RECORDING_FORMAT.md) for `--render`, `--batch`, and `--serve` headless automation.
 
 ## Workspace & License
