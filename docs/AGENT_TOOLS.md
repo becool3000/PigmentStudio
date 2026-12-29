@@ -1,5 +1,12 @@
 # Agent tools for looking, painting and remembering
 
+Start with [seven runnable lessons](QUICKSTART.md) for Claude Code, Codex and Gemini. Discover the built-in recipes and inspect one before using paint_recipe.
+
+```jsonl
+{"op":"list_recipes"}
+{"op":"get_recipe","id":"short_fur"}
+```
+
 Before a film pass in `--serve`, check [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074).
 
 ```json

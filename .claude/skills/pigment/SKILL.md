@@ -5,6 +5,10 @@ description: Paint a picture in Pigment Studio, the physically based oil paintin
 
 # Paint with Pigment Studio
 
+## Starter lessons for Claude Code, Codex and Gemini
+
+Read [Quickstart](QUICKSTART.md) for seven runnable lessons. Use scripts/quickstart.py with a fresh --out directory, or drive --serve directly. Check capabilities for list_recipes, choose an ID and inspect get_recipe before editing its layers. Plan a single 256 by 144 patch with paint_recipe, then apply once and inspect the PNG. Use the assets lesson to preview all ten. Use resume for editable projects and recover for interrupted PNG sequences.
+
 ## Procedural oil and reusable recipes
 
 Read [Procedural painting](PROCEDURAL_PAINTING.md) for paint_grass, paint_foliage, paint_fur, paint_water, paint_clouds, paint_texture and paint_scumble. Check capabilities for 0.7.2 support. Start with a small seeded patch and plan_marks. Review its silhouette and wet pickup before bulk_apply. Vary density by depth, preserve rest areas and finish focal edges by hand. Save approved layers with save_recipe. Reuse load_recipe’s event with a new offset, scale or seed through paint_recipe. Keep the same seed across animation frames. Save the expanded recording too.

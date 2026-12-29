@@ -1,5 +1,7 @@
 # Pigment Studio Recording & Headless CLI Reference
 
+The [recipe lesson](QUICKSTART.md) saves both reusable layer definitions and expanded brush events. Preserve the JSON recipe to change its seed later.
+
 See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
 
 In 0.7.1, [Batch production](BATCH_PRODUCTION.md) documents bulk_apply and the separate resumable --production manifest. The recording format and --batch interface remain unchanged.

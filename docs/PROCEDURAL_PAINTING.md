@@ -1,4 +1,14 @@
-# Procedural painting in 0.7.2
+# Procedural painting
+
+## Starter library in 0.7.4
+
+See [Quickstart](QUICKSTART.md) for all ten IDs. Use list_recipes to discover sizes and costs. Pass the ID directly as the recipe or edit the event returned by get_recipe. For independent copies change each layer group before painting. Reuse a fixed seed to keep stroke positions stable.
+
+```jsonl
+{"op":"list_recipes"}
+{"op":"get_recipe","id":"aged_wood"}
+{"op":"plan_marks","events":[{"type":"paint_recipe","recipe":"aged_wood","offset":[0,0],"scale":1,"seed":7}]}
+```
 
 Choose a tool as an event inside `plan_marks`, `apply`, `apply_batch` or `bulk_apply`. The tools paint oil on the current surface of the canvas. Each pass loads its brush with a normalized eight-channel pigment recipe and switches on Auto Flow. The recording contains the resulting loads and strokes. Keep the recipe separately for future variations.
 

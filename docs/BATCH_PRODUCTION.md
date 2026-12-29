@@ -1,5 +1,7 @@
 # Batch production
 
+Run the [assets lesson](QUICKSTART.md) to produce ten material studies and a comparison sheet. Reopen a blank project between assets to isolate the brush history.
+
 Before a film pass in `--serve`, check [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074).
 
 ```json

@@ -1,5 +1,7 @@
 # Build and validation
 
+After a release build run `python .claude/skills/pigment/scripts/quickstart.py all --out target/fresh-lessons` with a new output path. Inspect landscape/inlet.png, palette/mixes.png and assets/library.png. The recover lesson checks every resumed PNG against uninterrupted output. Run the ZIP copy from demos with no --studio override to check discovery.
+
 Run these commands from the project root with the Rust MSVC toolchain and Windows C++ build tools installed.
 
 > [!IMPORTANT]

@@ -4,6 +4,7 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Accepted | Embed starter recipes as versioned JSON and ship editable copies. | Claude Code, Codex and Gemini share the same headless protocol. Discovery works with the executable alone and the recording stores ordinary brush events. |
 | Adopted | Native headless autosave runs between requests and while idle. Each opt-in run has its own rotation directory. | The existing save worker compresses a coherent project while the session waits. A crash can lose changes made after the latest completed snapshot. No cross-session cleanup. |
 | Adopted | Use an external progress file and cancel marker for opt-in long jobs. | Preserve one JSON reply per request. Cancel at complete frame or event group boundaries and keep completed paint. Replay uses a disposable canvas. |
 | Adopted | Use retained drawing bytes for pressure warnings and model one full wet canvas plus two palettes per additional drawing. | Sharing, coverage and dried films make exact future size unknowable. Keep the actual allocation limits and expose forecast assumptions. |

@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.4]
+
+- Browse ten starter recipes with list_recipes and get_recipe. Follow [seven lessons](docs/QUICKSTART.md) with Claude Code, Codex or Gemini.
+
 - Opt into rotating .pigment recovery snapshots in --serve. Discover earlier saves with list_recovery and reopen them with open_project.
 - Monitor and cancel painting, recording replay and film exports with run_job. Failed requests include structured details alongside the existing error string.
 
@@ -11,8 +15,6 @@ All notable changes to Pigment Studio are documented in this file.
 
 - Reopen editable .pigment projects in --serve with open_project (also load_project).
 - See used, remaining and maximum drawing bytes in plates. Invalid plate and drawing offsets identify the offending coordinate and require whole pixels.
-
-## [0.7.4]
 
 - Skip oil reflections on bare linen while preserving the canvas texture under raking light.
 - Skip spectral body color when inspecting reflections alone.

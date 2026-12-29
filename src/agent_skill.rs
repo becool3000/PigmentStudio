@@ -88,6 +88,11 @@ const FILES: &[(&str, &str)] = &[
         "QUALITY_ASSURANCE.md",
         include_str!("../docs/QUALITY_ASSURANCE.md"),
     ),
+    ("QUICKSTART.md", include_str!("../docs/QUICKSTART.md")),
+    (
+        "scripts/quickstart.py",
+        include_str!("../.claude/skills/pigment/scripts/quickstart.py"),
+    ),
     ("AGENT_TOOLS.md", include_str!("../docs/AGENT_TOOLS.md")),
     ("BRUSHWORK.md", include_str!("../docs/BRUSHWORK.md")),
     (
@@ -504,14 +509,17 @@ mod tests {
         assert!(skill.edited().is_empty());
         assert!(skill.read("COLOR_MIXING.md").contains("Hansa yellow"));
         assert!(skill.read("ARTIST_JUDGMENT.md").contains("Stopping rule"));
-        assert_eq!(guides().count(), 27);
+        assert!(skill
+            .read("scripts/quickstart.py")
+            .contains("preflight_film"));
+        assert_eq!(guides().count(), 28);
         for (name, text) in guides() {
             assert!(skill.read("SKILL.md").contains(name), "{name}");
             assert_eq!(skill.read(name).as_bytes(), unix(text.as_bytes()));
         }
         assert_eq!(
             fs::read_dir(&skill.folder).unwrap().count(),
-            FILES.len() + 1
+            FILES.iter().filter(|(name, _)| !name.contains('/')).count() + 2
         );
     }
 

@@ -1,5 +1,7 @@
 # Production animation
 
+The [animation, resume and recover lessons](QUICKSTART.md) demonstrate two key drawings, reopening a native project and resuming a numbered PNG export.
+
 ## Production safeguards in 0.7.4
 
 Use these operations with `--serve`. Check `capabilities --json` on older installations. Read the response under `data` after checking `ok`.
