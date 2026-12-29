@@ -227,6 +227,9 @@ impl Recipe {
 pub(super) fn expand(mut event: Value) -> Result<Vec<Value>, String> {
     if event["type"] == "paint_recipe" {
         event.as_object_mut().unwrap().remove("type");
+        if let Some(id) = event["recipe"].as_str() {
+            event["recipe"] = json!(starter(id)?);
+        }
         let i: Instance = serde_json::from_value(event).map_err(|e| e.to_string())?;
         i.recipe.expand(
             i.seed.unwrap_or(0),
@@ -275,4 +278,89 @@ pub(super) fn file(path: &Path, save: Option<Recipe>) -> Result<Value, String> {
         data.recipe
     };
     Ok(json!({"event":{"type":"paint_recipe","recipe":recipe},"lighting":recipe.lighting}))
+}
+
+const STARTERS: &[(&str, &str)] = &[
+    (
+        "salt_marsh_grass",
+        include_str!("../../demos/recipes/salt_marsh_grass.json"),
+    ),
+    (
+        "autumn_foliage",
+        include_str!("../../demos/recipes/autumn_foliage.json"),
+    ),
+    (
+        "storm_clouds",
+        include_str!("../../demos/recipes/storm_clouds.json"),
+    ),
+    (
+        "sunlit_water",
+        include_str!("../../demos/recipes/sunlit_water.json"),
+    ),
+    (
+        "short_fur",
+        include_str!("../../demos/recipes/short_fur.json"),
+    ),
+    (
+        "weathered_stone",
+        include_str!("../../demos/recipes/weathered_stone.json"),
+    ),
+    (
+        "broken_color_meadow",
+        include_str!("../../demos/recipes/broken_color_meadow.json"),
+    ),
+    (
+        "aged_wood",
+        include_str!("../../demos/recipes/aged_wood.json"),
+    ),
+    (
+        "distant_mist",
+        include_str!("../../demos/recipes/distant_mist.json"),
+    ),
+    (
+        "ocean_foam",
+        include_str!("../../demos/recipes/ocean_foam.json"),
+    ),
+];
+
+fn starter(id: &str) -> Result<Recipe, String> {
+    let (_, source) = STARTERS
+        .iter()
+        .find(|(name, _)| *name == id)
+        .ok_or_else(|| format!("Unknown starter recipe '{id}'. Use list_recipes."))?;
+    let file: FileRecipe = serde_json::from_str(source).map_err(|e| e.to_string())?;
+    if file.version != 1 {
+        return Err("Unsupported starter recipe version".into());
+    }
+    Ok(file.recipe)
+}
+
+pub(super) fn list() -> Result<Value, String> {
+    let mut recipes = Vec::new();
+    for &(id, _) in STARTERS {
+        let r = starter(id)?;
+        recipes.push(json!({"id":id,"name":r.name,"strokes":r.layers.iter().map(|l|l.count).sum::<usize>(),"tools":r.layers.iter().map(|l|l.tool).collect::<Vec<_>>()}));
+    }
+    Ok(json!({"size":[256,144],"recipes":recipes}))
+}
+
+pub(super) fn get(id: &str) -> Result<Value, String> {
+    let recipe = starter(id)?;
+    Ok(json!({"event":{"type":"paint_recipe","recipe":recipe},"lighting":recipe.lighting}))
+}
+
+#[test]
+fn starter_library_round_trip() {
+    let mut ids = std::collections::HashSet::new();
+    assert_eq!(STARTERS.len(), 10);
+    for &(id, _) in STARTERS {
+        assert!(ids.insert(id));
+        let expected = expand(get(id).unwrap()["event"].clone()).unwrap();
+        assert!(!expected.is_empty());
+        assert_eq!(
+            expected,
+            expand(json!({"type":"paint_recipe","recipe":id})).unwrap()
+        );
+    }
+    assert!(get("../missing").is_err());
 }

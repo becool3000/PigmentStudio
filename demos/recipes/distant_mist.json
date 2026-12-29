@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Distant Mist",
+    "layers": [
+      {
+        "type": "paint_clouds",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          5,
+          1,
+          0,
+          0,
+          0
+        ],
+        "count": 36,
+        "diameter": 48,
+        "length": 115,
+        "direction": 0,
+        "seed": 807,
+        "group": "distant_mist",
+        "clip": true
+      },
+      {
+        "type": "paint_scumble",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          5,
+          0,
+          1,
+          1,
+          0
+        ],
+        "count": 28,
+        "diameter": 35,
+        "length": 85,
+        "direction": 0,
+        "seed": 808,
+        "group": "distant_mist",
+        "clip": true
+      },
+      {
+        "type": "paint_clouds",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "count": 19,
+        "diameter": 24,
+        "length": 120,
+        "direction": 0,
+        "seed": 809,
+        "group": "distant_mist",
+        "clip": true
+      }
+    ]
+  }
+}

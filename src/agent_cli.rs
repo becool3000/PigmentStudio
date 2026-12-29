@@ -396,6 +396,8 @@ pub(crate) const SERVE_OPERATIONS: &[&str] = &[
     "mix_predict",
     "palette_inventory",
     "save_recipe",
+    "list_recipes",
+    "get_recipe",
     "load_recipe",
     "plan_marks",
     "workspace",
@@ -433,7 +435,7 @@ fn serve_capabilities(example: &Value) -> Value {
             "examples": [{"op":"session_info"},{"op":"estimate_film","additional_drawings":24},{"op":"preflight_film","out":"shot.gif","count":3,"looped":true}],
             "checks": "Read ready, errors and warnings before exporting. Use count for stream_film. Omit it for render_film. Plate replies warn at 70%, 85% and 95%."
         },
-        "procedural":{"guide":"PROCEDURAL_PAINTING.md","events":["paint_grass","paint_foliage","paint_fur","paint_water","paint_clouds","paint_texture","paint_scumble","paint_recipe"],"example":{"type":"paint_grass","area":[5,5,110,110],"count":12,"recipe":[0,0,0,1,0,1,0,0],"seed":7}},
+        "procedural":{"starters":["list_recipes","get_recipe"],"quickstart":"QUICKSTART.md","guide":"PROCEDURAL_PAINTING.md","events":["paint_grass","paint_foliage","paint_fur","paint_water","paint_clouds","paint_texture","paint_scumble","paint_recipe"],"example":{"type":"paint_grass","area":[5,5,110,110],"count":12,"recipe":[0,0,0,1,0,1,0,0],"seed":7}},
         "bulk_apply":{"diagnostics":["full","summary","minimal"],"default":"summary","profile":false,"checkpoints":false,"guide":"BATCH_PRODUCTION.md"},
         "workspace":{"example":{"op":"workspace","request":{"action":"journal_start","dir":"study","notes":"Five pigments"}},
             "actions":["journal_start","journal_note","journal_resume","journal_review","journal_checkpoint","journal_export","checkpoint_create","checkpoint_restore","checkpoint_list","checkpoint_compare","branch_create","branch_switch","branch_list","branch_delete","branch_export","region_define","region_remove","scene_set","landmark_set","study_create","study_variant","study_render","study_compare","study_export","preset_save","preset_load","preset_apply"]},

@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Short Fur",
+    "layers": [
+      {
+        "type": "paint_fur",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          0,
+          0
+        ],
+        "count": 340,
+        "diameter": 9,
+        "length": 43,
+        "direction": 67,
+        "seed": 763,
+        "group": "short_fur",
+        "clip": true
+      },
+      {
+        "type": "paint_fur",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          2,
+          2,
+          0
+        ],
+        "count": 280,
+        "diameter": 5,
+        "length": 28,
+        "direction": 66,
+        "seed": 764,
+        "group": "short_fur",
+        "clip": true
+      },
+      {
+        "type": "paint_fur",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          5,
+          0,
+          1,
+          1,
+          0
+        ],
+        "count": 170,
+        "diameter": 3,
+        "length": 31,
+        "direction": 74,
+        "seed": 765,
+        "group": "short_fur",
+        "clip": true
+      },
+      {
+        "type": "paint_fur",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "count": 95,
+        "diameter": 2,
+        "length": 22,
+        "direction": 71,
+        "seed": 766,
+        "group": "short_fur",
+        "clip": true
+      }
+    ]
+  }
+}

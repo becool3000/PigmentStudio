@@ -94,6 +94,10 @@ pub enum ServeRequest {
         path: PathBuf,
         recipe: procedural::Recipe,
     },
+    ListRecipes,
+    GetRecipe {
+        id: String,
+    },
     LoadRecipe {
         path: PathBuf,
     },
@@ -1595,6 +1599,8 @@ impl ServeSession {
                 }))
             }
             ServeRequest::SaveRecipe { path, recipe } => procedural::file(&path, Some(recipe)),
+            ServeRequest::ListRecipes => procedural::list(),
+            ServeRequest::GetRecipe { id } => procedural::get(&id),
             ServeRequest::LoadRecipe { path } => procedural::file(&path, None),
             ServeRequest::PlanMarks { events } => {
                 let mut tile = self.tile_state;

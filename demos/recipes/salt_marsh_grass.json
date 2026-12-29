@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Salt Marsh Grass",
+    "layers": [
+      {
+        "type": "paint_grass",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          0,
+          3,
+          2,
+          0,
+          0
+        ],
+        "count": 160,
+        "diameter": 6,
+        "length": 72,
+        "direction": -80,
+        "seed": 719,
+        "group": "salt_marsh_grass",
+        "clip": true
+      },
+      {
+        "type": "paint_grass",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          4,
+          0,
+          0,
+          0,
+          2,
+          1,
+          0,
+          0
+        ],
+        "count": 180,
+        "diameter": 4,
+        "length": 97,
+        "direction": -72,
+        "seed": 720,
+        "group": "salt_marsh_grass",
+        "clip": true
+      },
+      {
+        "type": "paint_grass",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          5,
+          0,
+          0,
+          0,
+          2,
+          1,
+          1,
+          0
+        ],
+        "count": 85,
+        "diameter": 3,
+        "length": 65,
+        "direction": -63,
+        "seed": 721,
+        "group": "salt_marsh_grass",
+        "clip": true
+      },
+      {
+        "type": "paint_grass",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "count": 24,
+        "diameter": 2,
+        "length": 44,
+        "direction": -80,
+        "seed": 722,
+        "group": "salt_marsh_grass",
+        "clip": true
+      }
+    ]
+  }
+}

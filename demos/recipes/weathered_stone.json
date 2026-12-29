@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Weathered Stone",
+    "layers": [
+      {
+        "type": "paint_texture",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          0,
+          3,
+          2,
+          0,
+          0
+        ],
+        "count": 120,
+        "diameter": 28,
+        "length": 32,
+        "direction": 20,
+        "seed": 774,
+        "group": "weathered_stone",
+        "clip": true
+      },
+      {
+        "type": "paint_texture",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          0,
+          0
+        ],
+        "count": 140,
+        "diameter": 16,
+        "length": 17,
+        "direction": -27,
+        "seed": 775,
+        "group": "weathered_stone",
+        "clip": true
+      },
+      {
+        "type": "paint_scumble",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          5,
+          1,
+          0,
+          0,
+          0
+        ],
+        "count": 60,
+        "diameter": 27,
+        "length": 66,
+        "direction": 14,
+        "seed": 776,
+        "group": "weathered_stone",
+        "clip": true
+      },
+      {
+        "type": "paint_texture",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "count": 110,
+        "diameter": 4,
+        "length": 6,
+        "direction": 14,
+        "seed": 777,
+        "group": "weathered_stone",
+        "clip": true
+      }
+    ]
+  }
+}

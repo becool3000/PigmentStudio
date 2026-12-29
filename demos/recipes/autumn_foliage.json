@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Autumn Foliage",
+    "layers": [
+      {
+        "type": "paint_foliage",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          0,
+          0
+        ],
+        "count": 100,
+        "diameter": 30,
+        "length": 26,
+        "direction": -40,
+        "seed": 730,
+        "group": "autumn_foliage",
+        "clip": true
+      },
+      {
+        "type": "paint_foliage",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          2,
+          2,
+          0
+        ],
+        "count": 140,
+        "diameter": 19,
+        "length": 20,
+        "direction": 20,
+        "seed": 731,
+        "group": "autumn_foliage",
+        "clip": true
+      },
+      {
+        "type": "paint_foliage",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          5,
+          0,
+          0,
+          0,
+          2,
+          1,
+          1,
+          0
+        ],
+        "count": 95,
+        "diameter": 14,
+        "length": 18,
+        "direction": -30,
+        "seed": 732,
+        "group": "autumn_foliage",
+        "clip": true
+      },
+      {
+        "type": "paint_foliage",
+        "area": [
+          0,
+          0,
+          256,
+          144
+        ],
+        "recipe": [
+          1,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "count": 22,
+        "diameter": 8,
+        "length": 10,
+        "direction": 10,
+        "seed": 733,
+        "group": "autumn_foliage",
+        "clip": true
+      }
+    ]
+  }
+}
