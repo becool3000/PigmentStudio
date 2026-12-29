@@ -1,6 +1,8 @@
 use super::*;
 use gpu::Dab;
 
+mod relight;
+
 #[test]
 fn canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view() {
     let viewport = Rect::from_min_size(egui::pos2(20., 30.), egui::vec2(800., 600.));
