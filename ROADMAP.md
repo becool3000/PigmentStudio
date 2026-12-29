@@ -1,51 +1,70 @@
 # Pigment Studio roadmap
 
-[Current tasks](TASKS.md) tracks active work and validation. The proposals below are candidates for development.
+Pigment Studio is a physical oil painting workbench for artists and agents. The next goal is to carry the same brushwork from an individual painting into a collection of game assets or an animated scene.
 
-## Match the browser version to Windows
+[Design](DESIGN.md) describes the current app. [Current tasks](TASKS.md) tracks work and validation. The [changelog](CHANGELOG.md) covers earlier versions. The scope and version numbers below are proposals, with no release dates or pricing commitments.
 
-The goal is that work on the Windows app reaches the browser version with little extra effort. Both already compile the same stroke, pigment and shader code. The page keeps its own HTML controls, matched by hand. Most of what is missing already runs in the shared code and needs a control on the page. Each step can ship alone.
+## Editions
 
-### 1. Stop the two from drifting
+- **Web Studio** lets visitors try the paint, watch a real agent recording and take their work to Windows.
+- **Windows Community** is the free, open-source workbench for painting by hand, developing techniques and running local agents. Preserve features already released to Community.
+- **Steam Pro** is a proposed paid Windows edition for teams and solo creators who repeatedly produce, revise and deliver assets and animations. Test its value by measuring time saved on real projects.
 
-- Move the tool rules that only `main.rs` has into a shared module: dipping, wiping, jars, Auto Flow, clearing and undo. `painter.rs` repeats some of them today.
-- Keep one list of features with a state for each version: done, missing or Windows only. A test fails when a control is added to the Windows app without a line in the list.
-- Add one command that builds both versions, paints the same recordings in each and compares the pictures. The limit is a difference of 1/255. This comparison is done by hand today.
+| Capability | Web Studio | Windows Community | Steam Pro candidate |
+| --- | --- | --- | --- |
+| Oil painting | Six brushes, eight pigments, pressure, dips, depletion, wiping, wet palette, custom jars, drying and undo | Full rack, individual brush controls and material studies | Same physical engine and Community tools |
+| Workspace | 1024 × 1024 target, simple light and relief controls, zoom, pan and fit | Full desktop workspace, layers, references, tiling and larger canvases | Reusable project and art direction settings |
+| Save and continue | Recovery, opaque or transparent PNG, portable stroke recording for desktop | Editable `.pigment` projects, recordings and recovery | Project-wide checkpoints and asset revisions |
+| Agents | Guided playback of selected recordings | Local CLI, `--serve`, live attachment, inspection, recipes and guides | Coordinate jobs, share art direction and regenerate selected outputs |
+| Game assets | Gallery with playable examples and export previews | Transparent PNGs, seamless textures, material maps and resumable batch rendering | Collections, sprite atlases, multiple resolutions and engine import checks |
+| Animation | Watch finished loops and their painting stages | Glass plates, editable poses, in-betweens, streaming and film exports | Pose libraries, consistency checks and repeatable multi-shot delivery |
 
-### 2. Finish the paint workbench
+### What stays shared
 
-- Show all 37 pigments of the Atelier Rack instead of 8, and the five metallic and interference paints.
-- Add Auto Flow, separate loads for the Flat brush, the wipe rag, splatter and brush auto-follow.
-- Add the relief, sheen and reflection settings beside the light pad.
-- Add seamless tiling, pigment information, the sheen menu and the two color guides.
+Keep one repository and develop on `main`. Preserve the same 31-band Kubelka-Munk mixing, pigment conservation, brush transfer and responsive pen input wherever a tool is available. A partial dip, a dirty brush and the last dry streak of a depleted load should matter equally to an artist and an agent.
 
-### 3. Canvas and layers
+Move common rules out of `src/main.rs` and the browser's `painter.rs` incrementally. Start with jar sampling and cancellation, then brush service, stroke completion, load reconciliation, dry, clear and undo. Use the same operations for manual input, recordings and agent commands. Track platform support by painting capability. Keep pointer handling, presentation, storage and process management local to each platform. Retain the browser's hand-matched HTML controls and the desktop's egui workspace.
 
-- Add zoom, pan and fit. Detailed work needs these most.
-- Add the ink pen, charcoal, eraser and the layer controls.
-- Add canvas tilt, gravity and viscosity.
-- Add a reference image and a dried underlayer from a picture file.
-- Offer other canvas sizes. A 1024 × 1024 canvas needs an 80 MB paint buffer and WebGPU promises 128 MB. A 2048 × 2048 canvas needs 288 MB, so larger sizes depend on what each device offers.
+## Proposed milestones
 
-### 4. Files
+| Version | Focus | Demonstration or acceptance check |
+| --- | --- | --- |
+| **0.7.5** | Protect artwork, share tool behavior and simplify the browser demo | Paint, sample a jar, recover after interruption and continue the same painting on Windows. Compare a shared recording on DX12 and WebGPU. |
+| **0.7.6** | Physical brush handling for agents | Paint *Last Train Home II* with ultramarine added to the original four pigments. Compare clean and partially loaded brushes on the same five-pigment study. |
+| **0.7.7** | Portable headless rendering and macOS feasibility | Run a real `--serve` painting on Apple hardware with Metal, reopen its recording on Windows and document any differences or blockers. |
+| **0.7.8** | Game asset collections and consistent art direction | Produce *The Alchemist's Workshop* inventory and *The Painted Forest* tiles. Rebuild one asset without changing approved neighbors. |
+| **0.7.9** | Animation production | Animate *Last Train Home III* and an eight-frame *Little Fox* run. Inspect the loop seam, resume an interrupted render and import the sprite sheet into a game. |
+| **0.8.0** | Community production milestone and Steam Pro evaluation | Build a small playable game with all visuals painted in Studio. Publish the Community workflow and identify which extra production tools saved enough work to justify Pro. |
 
-- Save and open `.pigment` projects that both versions can read. The project code uses Windows file access and needs a version that works on bytes.
-- Keep the current painting in the browser, so that closing the tab does not lose it.
-- Save and replay stroke recordings. These also feed the comparison in step 1.
-- Export height and normal maps, texture sets, jar palettes, the interactive HTML painting and light GIFs. Their encoders run on threads today, which a plain page does not have.
+### 0.7.5 — Browser launch sequence
 
-### 5. Editing and animation
+1. **Protect the current painting.** Isolate the speed test from live art and history. Make one pen gesture fill at most one jar. Reject stale GPU answers after cancellation, clear or undo. Test coalesced input, palm rejection, switching back to touch and pressure on the palette. Make captures wait for the requested revision. Keep queued paint safe if presentation fails.
+2. **Automate comparisons.** Build one command that replays the same small recordings on both platforms. Cover taps, all six brushes, wet pickup, brush changes, empty and dry samples, jar reuse, clear and undo. Start with a maximum channel difference of 1/255 on the reference GPU. Separately check pigment masses, brush loads, jar contents and undo state. Track input latency with the [120 Hz desktop benchmark](TESTING.md#performance-benchmark) and [browser speed test](TESTING.md#browser-prototype).
+3. **Fit common hardware.** Test a shared eight-storage-buffer shader configuration that omits unused ink-flow and paint-gravity scratch buffers. Budget undo by bytes and evict corresponding CPU and GPU history together. At 1024 × 1024 the current wet atlas uses 80 MiB and the eight large buffers together use about 296 MiB before undo and display textures. Check total allocation as well as binding limits. Offer a smaller canvas on memory-limited devices. Test recovery after device loss, real pen and touch input, integrated graphics, Chrome, Edge, Firefox and Safari before broad promotion.
+4. **Make the first visit useful.** Offer **Paint something**, **Watch an agent paint** and **Explore game assets**. Let visitors pause or change replay speed without replacing their own work. Show the pigments, brushstrokes and finished result. Offer **Download Windows Community** alongside an export that preserves the visitor's strokes. Verify that the desktop can reopen it before advertising the handoff.
 
-- Add Move Strokes, then pinned notes.
-- Add glass plates and film last. They are the largest part and need the most graphics memory.
+Keep the initial page small. Defer the full rack, metallic controls, advanced layers, gravity, 4K canvases, animation editing and production exports. Keep filesystem automation, the command line, full agent sessions, batch jobs and long video exports in native applications. Revisit browser agent control only if users need more than playback. Require explicit attachment, bounded commands, separate permission to share artwork and a visible disconnect control.
 
-### Windows only, unless decided otherwise
+### 0.7.6–0.7.7 — Brushwork and portability
 
-Agent sessions, Codex, the command line, updates, long video exports and 4K canvases. They depend on Windows, on local programs or on more memory than a page can count on.
+Teach agents to dip, mix on the wet palette, carry paint into the next mark, partially wipe and reload. Compare traditional, alla prima, impressionist and precise approaches with repeatable production passes and hand-finished variations. Start with the [bundled workflows](#bundled-painting-workflows) and `/pigment`. Add engine controls when a study exposes a missing operation.
 
-### Before sharing the page widely
+Prioritize Windows headless production alongside the Windows painting workspace. Test a small macOS command-line build before committing to a full Mac interface. Exercise shader compilation, JSON strokes, PNG output, batch execution and the same guides for Claude Code, Codex and Gemini. Investigate Linux headless rendering and container GPU access alongside that work. Decide on a Mac desktop application after testing hardware, demand and maintenance cost.
 
-Try a real pen on the palette, a touch screen, Edge, Firefox, Safari and a laptop with integrated graphics. The paint needs ten storage buffers where WebGPU promises eight, so some devices will not run it.
+### 0.7.8–0.8.0 — Game assets, animation and agent production
+
+Studio supports transparent and material map exports, seamless tiling, dry underlayer import, built-in palette export, JSON recordings, batch rendering and persistent agent sessions. See the [CLI reference](docs/RECORDING_FORMAT.md) for inspection, stroke editing and render commands.
+
+- **Art direction.** Save approved examples, allowed pigments, lighting, edge treatment, brush loading and drying choices together. Test whether a new session can match an existing set.
+- **Game assets.** Extend [batch production](docs/BATCH_PRODUCTION.md) with an asset manifest, stable names, incremental rebuilds, atlas padding and bleeding. Inspect transparency, tile seams, normals, height, roughness and specular maps in the target engine.
+- **Animation.** Build on [production animation](docs/PRODUCTION_ANIMATION.md). Test onion skinning, reusable poses, stroke correspondence, flicker detection, loop checks and sprite sheet delivery.
+- **Headless jobs.** Schedule independent assets within GPU memory limits. Keep dependent wet passes in order. Check cancellation, resume, output verification and elapsed time against today's Community workflow.
+- **Edition review.** Use the playable game to decide what belongs in Community and which new production conveniences merit a paid edition. Resolve distribution and licensing before a Steam release.
+
+### Other production candidates
+
+- Extend palette export to custom jars and saved swatches.
+- Explore desktop stroke selection, hit testing, transform controls and incremental replay using the existing recording edits. This remains deferred.
 
 ## Bundled painting workflows
 
@@ -87,13 +106,6 @@ Studio already supports variable canvas sizes, spectral mixing, a wet palette, s
 - **Museum of Curiosities & Curator's Guides:** Expand the dossier library with interactive spectral absorption graphs, historical trade routes, optical mixing challenges, and manufacturer comparisons.
 - Explore restoring undo history across sessions alongside the paint state and recording already saved in `.pigment` projects.
 - High-resolution export (2K/4K tile rendering) with embedded sRGB / Display P3 color profiles.
-
-## Game-dev, Asset Pipeline & Agent Interoperability
-
-Studio supports transparent and material map exports, seamless tiling, dry underlayer import, built-in palette export, JSON recordings, batch rendering and persistent agent sessions. See the [CLI reference](docs/RECORDING_FORMAT.md) for inspection, stroke editing and render commands.
-
-- Extend palette export to custom jars and saved swatches.
-- Explore desktop stroke selection, hit testing, transform controls and incremental replay using the existing recording edits. This remains deferred.
 
 ## Immersive 3D Atelier Studio (Long-Term Vision)
 
