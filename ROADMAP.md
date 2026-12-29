@@ -2,6 +2,51 @@
 
 [Current tasks](TASKS.md) tracks active work and validation. The proposals below are candidates for development.
 
+## Match the browser version to Windows
+
+The goal is that work on the Windows app reaches the browser version with little extra effort. Both already compile the same stroke, pigment and shader code. The page keeps its own HTML controls, matched by hand. Most of what is missing already runs in the shared code and needs a control on the page. Each step can ship alone.
+
+### 1. Stop the two from drifting
+
+- Move the tool rules that only `main.rs` has into a shared module: dipping, wiping, jars, Auto Flow, clearing and undo. `painter.rs` repeats some of them today.
+- Keep one list of features with a state for each version: done, missing or Windows only. A test fails when a control is added to the Windows app without a line in the list.
+- Add one command that builds both versions, paints the same recordings in each and compares the pictures. The limit is a difference of 1/255. This comparison is done by hand today.
+
+### 2. Finish the paint workbench
+
+- Show all 37 pigments of the Atelier Rack instead of 8, and the five metallic and interference paints.
+- Add Auto Flow, separate loads for the Flat brush, the wipe rag, splatter and brush auto-follow.
+- Add the relief, sheen and reflection settings beside the light pad.
+- Add seamless tiling, pigment information, the sheen menu and the two color guides.
+
+### 3. Canvas and layers
+
+- Add zoom, pan and fit. Detailed work needs these most.
+- Add the ink pen, charcoal, eraser and the layer controls.
+- Add canvas tilt, gravity and viscosity.
+- Add a reference image and a dried underlayer from a picture file.
+- Offer other canvas sizes. A 1024 × 1024 canvas needs an 80 MB paint buffer and WebGPU promises 128 MB. A 2048 × 2048 canvas needs 288 MB, so larger sizes depend on what each device offers.
+
+### 4. Files
+
+- Save and open `.pigment` projects that both versions can read. The project code uses Windows file access and needs a version that works on bytes.
+- Keep the current painting in the browser, so that closing the tab does not lose it.
+- Save and replay stroke recordings. These also feed the comparison in step 1.
+- Export height and normal maps, texture sets, jar palettes, the interactive HTML painting and light GIFs. Their encoders run on threads today, which a plain page does not have.
+
+### 5. Editing and animation
+
+- Add Move Strokes, then pinned notes.
+- Add glass plates and film last. They are the largest part and need the most graphics memory.
+
+### Windows only, unless decided otherwise
+
+Agent sessions, Codex, the command line, updates, long video exports and 4K canvases. They depend on Windows, on local programs or on more memory than a page can count on.
+
+### Before sharing the page widely
+
+Try a real pen on the palette, a touch screen, Edge, Firefox, Safari and a laptop with integrated graphics. The paint needs ten storage buffers where WebGPU promises eight, so some devices will not run it.
+
 ## Bundled painting workflows
 
 **Available today.** Studio ships a [painting guide](docs/PAINTING_GUIDE.md), an any-subject workflow, a layered portrait workflow and a traditional portrait guide with three checkpoints. Agents can [discover it from the executable](docs/RECORDING_FORMAT.md#traditional-painting-workflows) in text or JSON. The agent chooses strokes, runs tools and reviews the results. Listing or describing a workflow does not change the canvas.
