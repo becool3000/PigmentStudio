@@ -94,6 +94,9 @@ pigment-studio-ink.exe --serve
 ```
 Send one JSON object per line on `stdin` and read one JSON response per line on `stdout`:
 * `{"op": "ping"}`
+* `{"op":"session_info"}` reports headless device, canvas, limits and timeline.
+* `{"op":"estimate_film","additional_drawings":24}` forecasts retained bytes and drawing count.
+* `{"op":"preflight_film","out":"preview.gif","count":3}` checks streaming. Omit count for regular film export. See [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074).
 * `{"op":"open_project","path":"shot.pigment"}` (alias `load_project`) replaces the session painting with a native project and returns the `plates` summary. Save current work first. JSON recordings contain only the active recording.
 * `{"op": "load_recording", "path": "strokes.json"}` (or `"recording": { ... }`)
 * `{"op": "save_recording", "path": "strokes.json"}`

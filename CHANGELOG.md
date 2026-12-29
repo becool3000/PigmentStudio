@@ -4,6 +4,8 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Check session_info, estimate_film and preflight_film in --serve. Plate replies warn when retained drawings reach 70%, 85% and 95% of the budget.
+
 - Reopen editable .pigment projects in --serve with open_project (also load_project).
 - See used, remaining and maximum drawing bytes in plates. Invalid plate and drawing offsets identify the offending coordinate and require whole pixels.
 

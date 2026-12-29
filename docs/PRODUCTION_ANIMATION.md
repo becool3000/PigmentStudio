@@ -1,5 +1,52 @@
 # Production animation
 
+## Production safeguards in 0.7.4
+
+Use these operations with `--serve`. Check `capabilities --json` on older installations. Read the response under `data` after checking `ok`.
+
+### Inspect the session and budget
+
+```json
+{"op":"session_info"}
+{"op":"estimate_film","additional_drawings":24}
+```
+
+Session info reports the Studio version, GPU and backend, canvas, active plate, drawing when applicable, frame, fps, event count, revision, journal state, autosave status, available operations, film formats and limits. Save your own .pigment checkpoint before a large pass.
+
+`drawing_memory` tracks the 3 GiB retained drawing budget. It includes used, remaining and maximum bytes, the glass drawing count and the 600 drawing limit. Shared buffers count once. The working canvas, undo buffers and other GPU allocations are outside this counter.
+
+Count **new drawings**, excluding existing keys, holds and repeated frames. The forecast adds one full wet canvas and two independent palettes per new drawing. Compare `estimated_bytes` with `drawing_memory.limit_bytes` and read `likely_to_fit` and `projected_warning_percent`. Small marks and shared copies can cost less. Extra dried layers can cost more. Recheck after the first few poses. A forecast reserves no memory.
+
+Plate and drawing operations, `plates`, `session_info` and preflight include warnings at the highest current threshold. Look at `drawing_memory.warning_percent` (null below 70).
+
+| Used | Agent action |
+| --- | --- |
+| 70% | Forecast the rest of the shot before adding poses. |
+| 85% | Reuse drawings with holds or cycles. Consider streaming when one plate moves. |
+| 95% | Save to a fresh .pigment path now. Check the budget before continuing. |
+
+### Check an export
+
+For a proposed timeline, use format (gif, mp4 or png), frames and fps. The check leaves the timeline unchanged. When timing differs, the reply sets `planning_only` and `ready:false`. A format-only check uses the temporary drive. Always repeat with the actual output path.
+
+```json
+{"op":"preflight_film","format":"mp4","frames":240,"fps":24}
+```
+
+For an existing film, copy the intended export request and change only the operation. Choose one of these examples.
+
+```json
+{"op":"preflight_film","out":"review.mp4","repeat":2,"max_edge":720}
+{"op":"preflight_film","out":"creek.gif","count":9,"looped":true,"ease":"both","max_edge":720}
+{"op":"preflight_film","out":"frames","count":9,"looped":true,"start_frame":11}
+```
+
+- Without `count`, check `render_film`. With `count`, check `stream_film` and the space for one temporary pose. Select an animated glass plate with at least two compatible keys. Other plates must be static and the camera must have no keys. Use the current fps and omit repeat and frames.
+- A successful request can report `ready:false`. Read `errors`, correct the issue, and check again. Review `warnings` even when ready, including camera overscan, visible board under transparent PNGs and disk pressure. Invalid JSON or field types can fail at the request level.
+- Inspect `export` for dimensions, fps, timeline frames, output frames with repeats, frames remaining, available disk bytes and uncompressed RGBA size. Encoded output and temporary files vary. The probe uses a disposable directory at the nearest existing parent and initializes the Windows H.264 writer for MP4. It leaves the requested output untouched. A successful probe cannot guarantee future writes.
+- PNG resume checks decode earlier frames, check dimensions and refuse later conflicts. Use identical artwork and settings. No comparison with the current painting is made.
+- Preflight never renders the film. For a ready check with the actual path, replace the operation with `render_film` or `stream_film`, removing planning fields `format`, `frames` and `fps`. Recheck after edits or destination changes.
+
 ## Resume an editable film
 
 Save a native project before closing Studio. In a later `--serve` session, open that file to continue with the glass plates, drawings, wet paint, holds, camera and frame rate. Save a new version after editing.

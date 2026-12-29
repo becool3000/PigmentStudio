@@ -246,3 +246,7 @@ Run `cargo test --locked dx12_neural_gloss_reference -- --nocapture` for a 64 by
 ## Headless film recovery
 
 Run `python scripts/test-film-resume.py target/release/pigment-studio-ink.exe` on Windows with DX12. It starts two independent processes, checks the retained drawing counter and invalid offsets on both axes, then saves and reopens a film with camera keys, holds and offsets. It verifies the three PNG frames byte for byte, rejects a damaged project without changing the current film, edits an earlier drawing, saves a second version and checks the other drawing is unchanged. Finally it restores a board-only painting in the same session.
+
+## Film safeguards (0.7.4)
+
+Run `python scripts/test-film-safeguards.py target/release/pigment-studio-ink.exe` with DX12. Check the adapter, measured copy size versus forecast, count and large input limits, proposed timing, MP4 setup, transparent board and camera warnings, streamed PNG restart, damaged prefixes and no output changes. Run `cargo test --locked drawing_warning_thresholds` for the byte boundaries at 70%, 85% and 95%.

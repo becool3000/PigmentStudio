@@ -1,5 +1,15 @@
 # Agent tools for looking, painting and remembering
 
+Before a film pass in `--serve`, check [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074).
+
+```json
+{"op":"session_info"}
+{"op":"estimate_film","additional_drawings":24}
+{"op":"preflight_film","out":"review.mp4","max_edge":720}
+```
+
+Read current limits and drawing memory. Forecast additional editable poses, excluding holds. At 70% recheck capacity, at 85% consider streaming, and at 95% save the project. For streaming preflight include the same count and loop settings as stream_film. Check data.ready, errors and warnings before issuing the real export. Estimates depend on painted area, palette sharing and dried layers.
+
 For native films use `{"op":"open_project","path":"shot.pigment"}` in a new `--serve` session. See [Resume an editable film](PRODUCTION_ANIMATION.md#resume-an-editable-film) for drawing memory and whole-pixel offsets.
 
 For headless stream_film with one animated plate see [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073).

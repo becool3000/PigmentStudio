@@ -17,6 +17,10 @@ For several independent recorded assets, prepare one job per PNG and run `python
 
 ## Animation
 
+On 0.7.4 check [Production safeguards](PRODUCTION_ANIMATION.md#production-safeguards-in-074). In --serve start with {"op":"session_info"} to inspect GPU, canvas, timeline, operations and limits. Before adding poses use {"op":"estimate_film","additional_drawings":24} with your actual new drawing count. Exclude holds. Read likely_to_fit and projected_warning_percent. Recheck plates after edits. At 70% forecast again, at 85% prefer holds or streaming, at 95% save a new .pigment first.
+
+Before rendering change the intended operation to preflight_film with the actual out path. Include count for streaming only. Check data.ready even when ok is true. Resolve errors and review warnings. Compare disk space with the uncompressed estimate. Restore render_film or stream_film to export. Recheck after changes.
+
 For a saved painting or film, check capabilities for `open_project`. In a fresh headless session send `{"op":"open_project","path":"shot.pigment"}`. Inspect the returned active plate and frame before editing. Save a new .pigment version with render. JSON recording replay loses other drawings. Before expanding a film, call plates and check drawing_memory.remaining_bytes against limit_bytes. Use holds, cycles or stream_film when space is tight. Send change_plate and change_drawing offsets as signed integer pixels [x,y], rounded from absolute positions.
 
 For a single moving glass plate read [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073). Use stream_film with count and optional looped for temporary in-betweens. Resume PNGs with start_frame only when the keys and settings match. Keep cameras and multiple moving plates on render_film.

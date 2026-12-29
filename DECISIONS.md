@@ -4,6 +4,8 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Adopted | Use retained drawing bytes for pressure warnings and model one full wet canvas plus two palettes per additional drawing. | Sharing, coverage and dried films make exact future size unknowable. Keep the actual allocation limits and expose forecast assumptions. |
+| Adopted | Reuse film plans and streaming resume checks for headless preflight. | Probe the output drive and MP4 writer with temporary files. Leave timeline and published files intact. |
 | Adopted | Reuse the native project reader for headless film continuation. Report the existing retained drawing budget in plates. | Native projects retain all drawings and wet paint. JSON replay covers only the active recording. Shared graphics buffers count once under the existing 3 GiB limit. |
 | Adopted | Eliminate invisible lighting work while retaining the existing neural gloss model. | The smaller network gave no reliable speedup. Keep pigment transport, spectral mixing and material storage unchanged. See [0.7.4 experiments](docs/PERFORMANCE_074.md). |
 | Adopted | Stream one interpolated drawing at a time through the existing painter and film writer. | Key drawings and static plates stay resident. Bounded PNG encoding overlaps readback without retaining the entire sequence. Keep editable interpolation for authoring. |
