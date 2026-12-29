@@ -238,3 +238,7 @@ Run `cargo test --locked dx12_procedural_recipes_round_trip -- --test-threads=1`
 ## Streaming animation (0.7.3)
 
 Run `python scripts/test-streaming.py target/release/pigment-studio-ink.exe` on Windows with DX12. The test exports a moving grass plate as PNG and MP4, checks plate restoration, rejects overwrites and missing or damaged prefix frames, resumes at frame five and compares all eight PNGs byte for byte with editable interpolation.
+
+## DX12 relighting (0.7.4)
+
+Run `cargo test --locked dx12_neural_gloss_reference -- --nocapture` for a 64 by 64 sweep of film mass and normal Z. The production shader must give finite results within 0.000001 of the independent CPU calculation. For performance and visual comparisons follow the [relighting protocol](docs/PERFORMANCE_074.md).

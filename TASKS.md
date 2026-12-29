@@ -1,7 +1,9 @@
 # Current tasks
 
+- [x] 0.7.4 optimize relighting and check neural gloss against CPU math. Six matching images, 11 DX12 checks and four engine tests passed. Release 120 Hz p95 2.16 ms. See [measurements](docs/PERFORMANCE_074.md).
+
 - [x] 0.7.3 stream interpolated animation on one glass plate. DX12 matched all eight editable frames and resumed PNG output. Watcher completed 20 frames from 1600x900 artwork at 720x405, peak process working set 5.48 GiB (not a VRAM measurement). Release 120 Hz benchmark p95 3.35 ms over 1,200 samples.
-- [ ] Check pen response and display scaling at 100% and 150% with the 0.7.3 build.
+- [ ] Check pen response and display scaling at 100% and 150% with the 0.7.4 build.
 
 - [x] 0.7.2 procedural oil and reusable recipes. Seven seeded tools expand into editable strokes. DX12 verified deterministic replay, seed changes, transformed layered recipes, clipping and invalid input rejection.
 
@@ -51,7 +53,7 @@ Status: v0.1 prototype is implemented and passes all automated tests and benchma
 - Both DX12 note tests passed, including screenshot crop and color channel validation. The flat 1024 × 1024 hybrid painting benchmark measured 10.07 ms p95 without a note capture in progress.
 - [x] Add **Copy note** to the pinned note and Notes Manager for pasting the report and its local screenshot location into chat.
 - [x] Send copied note reports to the native Windows clipboard so they are available outside Studio.
-- [ ] Establish per-pass GPU, idle, relight and residency baselines. Validate model output numerically against a CPU evaluator and evaluate trained weights on held-out paint references.
+- [ ] Collect GPU-only pass timestamps, idle and residency baselines. Evaluate trained weights on held-out paint references.
 - See [Phase 0 discovery](docs/NEURAL_APPEARANCE_PHASE_0.md) for measurements, limitations and acceptance gates.
 
 ## Painting workspace refresh

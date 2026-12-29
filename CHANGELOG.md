@@ -4,6 +4,12 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.4]
+
+- Skip oil reflections on bare linen while preserving the canvas texture under raking light.
+- Skip spectral body color when inspecting reflections alone.
+- Add a repeatable DX12 relighting benchmark and CPU comparison for neural gloss. See [measurements](docs/PERFORMANCE_074.md).
+
 ## [0.7.3]
 
 - Stream temporary in-betweens from one animated plate to GIF, MP4 or numbered PNGs.

@@ -1,9 +1,10 @@
 # Decision log
 
-The research branch uses session-only canvas tilt for appearance inspection. The viewport projects a tilted canvas mesh, and the display pass evaluates the studio light and view in canvas coordinates. The experimental gloss path uses the small model to supply specular strength and a roughness correction to an analytical GGX lobe. The conventional display path remains the default.
+The research branch uses session-only canvas tilt for appearance inspection. The viewport projects a tilted canvas mesh, and the display pass evaluates the studio light and view in canvas coordinates. The experimental gloss path uses the small model to supply specular strength and a roughness correction to an analytical GGX lobe. The desktop starts with neural gloss unless launched with `--conventional-gloss`.
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Adopted | Eliminate invisible lighting work while retaining the existing neural gloss model. | The smaller network gave no reliable speedup. Keep pigment transport, spectral mixing and material storage unchanged. See [0.7.4 experiments](docs/PERFORMANCE_074.md). |
 | Adopted | Stream one interpolated drawing at a time through the existing painter and film writer. | Key drawings and static plates stay resident. Bounded PNG encoding overlaps readback without retaining the entire sequence. Keep editable interpolation for authoring. |
 | Accepted | Build natively in Rust with `wgpu` on Direct3D 12. | High-throughput compute shaders for Kubelka-Munk spectral evaluation and low-overhead presentation on Windows. |
 | Accepted | Use Kubelka-Munk spectral math (31-band CIE 1931 D65) instead of RGB blending. | Realistic subtractive color mixing where yellow and blue yield vibrant green, and tinting strength reflects physical pigments. |

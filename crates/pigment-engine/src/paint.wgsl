@@ -1333,7 +1333,12 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
 
-    var color = composite_linear_color(wet_paint, at, is_canvas);
+    // Reflection inspection never composites the spectral body color.
+    let reflections_only = is_canvas && dab.mode.y != 0u && (dab.mode.w & 32u) != 0u;
+    var color = vec3<f32>(0.0);
+    if (!reflections_only) {
+        color = composite_linear_color(wet_paint, at, is_canvas);
+    }
     if (is_canvas) {
         let ink_data = ink_canvas[cat];
         let ink = 1.0 - exp(-(ink_data.x + ink_data.y) * 3.8);
@@ -1362,113 +1367,116 @@ fn display(@builtin(global_invocation_id) id: vec3<u32>) {
             let dry_paint = dry_canvas[cat];
             let total_amt = amount(wet_paint) + amount(dry_paint);
             let coverage = min(total_amt * 1.5, 1.0);
-            let surface = surface_material(pixel, wet_paint, dry_paint, impasto_scale, weave_scale,
-                wrap, (dab.mode.w & 16u) != 0u);
-            let reflection_N = surface.normal;
-            let roughness = surface.roughness;
-            let strength = surface.strength;
-            let H = normalize(L + V);
-            let F0 = 0.04;
-            let fresnel = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
-            let direct_specular = oil_specular(reflection_N, L, V, H, roughness, fresnel);
-            let reflected_view = reflect(-V, reflection_N);
-            let encoded_right = bitcast<vec3<f32>>(dab.tubes.xyz);
-            let camera_right = select(vec3<f32>(1.0,0.0,0.0), encoded_right, dot(encoded_right,encoded_right) > 0.5);
-            let camera_down = cross(center_V, camera_right);
-            let room_ray = normalize(vec3<f32>(dot(reflected_view, camera_right),
-                dot(reflected_view, camera_down), dot(reflected_view, center_V)));
-            let radiance = studio_environment(room_ray, roughness);
-            let nv = clamp(dot(reflection_N, V), 0.0, 1.0);
-            // GGX-prefiltered room radiance, with roughness limiting grazing response.
-            let environment_fresnel = F0 + (max(1.0 - roughness, F0) - F0) * pow(1.0 - nv, 5.0);
-            sheen = coverage * strength * sheen_scale *
-                (radiance * environment_fresnel + direct_specular * vec3<f32>(1.0,0.98,0.95));
-            // Bound HDR reflection before the existing display conversion.
-            sheen = sheen / (vec3<f32>(1.0) + sheen);
-            let preview_mode = dab.tubes.w & 255u;
-            var metals = vec2<f32>(0.0);
-            if (preview_mode == 1u || preview_mode == 2u) {
-                metals = select(vec2<f32>(0.0,1.0),vec2<f32>(1.0,0.0),preview_mode == 1u);
-            } else if (preview_mode == 0u && (any(wet_paint.material.zw > vec2<f32>(0.0)) || dry_paint.material.z < 0.0)) {
-                metals = visible_metals(wet_paint, dry_paint);
-            }
-            var mica_frac = 0.0;
-            var mica_thick = 0.5;
-            if (preview_mode == 3u) {
-                mica_frac = 1.0;
-                mica_thick = f32((dab.tubes.w >> 8u) & 255u) / 255.0;
-            } else if (preview_mode == 0u && (wet_paint.latent.x > 0.000001 || dry_paint.latent.x > 0.000001)) {
-                let vm = visible_mica(wet_paint, dry_paint);
-                mica_frac = vm.x;
-                mica_thick = vm.y;
-            }
-            if (mica_frac > 0.0 && coverage > 0.0) {
-                let vh = dot(V, H);
-                let direct_mica = oil_specular(reflection_N, L, V, H, roughness, 1.0);
-                let tint_env = eval_mica(nv, mica_thick);
-                let tint_dir = eval_mica(vh, mica_thick);
-                let reflected = sheen_scale * (
-                    radiance * tint_env
-                    + direct_mica * tint_dir * vec3<f32>(1.0, 0.98, 0.95));
-                let peak = max(reflected.r, max(reflected.g, reflected.b));
-                var mica_glaze = reflected / (1.0 + peak);
-                let axis = visible_axis(dry_substrate[cat].r3.w, wet_paint, dry_paint);
-                let flake = flake_sample(pixel, axis, reflection_N);
-                let ray = reflect(-V, flake.xyz);
-                let world = vec3<f32>(dot(ray, camera_right), dot(ray, camera_down), dot(ray, center_V));
-                let grain = clamp(roughness * 0.55, 0.12, 0.45);
-                let flake_direct = oil_specular(flake.xyz, L, V, H, grain, 1.0);
-                let light = studio_environment(world, grain) + vec3<f32>(flake_direct);
-                let sparkle = light * tint_env * sheen_scale;
-                let response = sparkle / (1.0 + max(sparkle.r, max(sparkle.g, sparkle.b)));
-                mica_glaze = mix(mica_glaze, response, (0.20 + 0.45 * flake.w) * (1.0 - roughness));
-                sheen = mix(sheen, coverage * mica_glaze, 0.95 * mica_frac);
-                diffuse_factor *= 1.0 - coverage * mica_frac * (0.45 + 0.35 * max(tint_env.r, max(tint_env.g, tint_env.b)));
-            }
-            let fraction = min(1.0, metals.x + metals.y);
-            if (fraction > 0.0 && coverage > 0.0) {
-                let weight = metals.y / (metals.x + metals.y);
-                let vh = dot(V,H);
-                let direct_metal = oil_specular(reflection_N,L,V,H,roughness,1.0);
-                let reflected = sheen_scale * (
-                    radiance * mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight)
-                    + direct_metal * mix(metal_fresnel(1u,vh),metal_fresnel(2u,vh),weight) * vec3<f32>(1.0,0.98,0.95));
-                let peak = max(reflected.r, max(reflected.g, reflected.b));
-                var metallic = reflected / (1.0 + peak);
-                if (preview_mode == 0u) {
-                    let axis = visible_axis(dry_substrate[cat].r3.w,wet_paint,dry_paint);
-                    let flake = flake_sample(pixel,axis,reflection_N);
-                    let ray = reflect(-V,flake.xyz);
-                    let world = vec3<f32>(dot(ray,camera_right),dot(ray,camera_down),dot(ray,center_V));
-                    let grain = clamp(roughness*0.55,0.12,0.45);
-                    var flake_direct = oil_specular(flake.xyz,L,V,H,grain,1.0);
-                    // Keep individual glints. Approximate the unresolved population
-                    // in the brush frame only for front-lit, oriented metal.
-                    let nh = dot(reflection_N,H);
-                    if ((dab.mode.w & 16u) != 0u && axis != 255u && nh > 0.0 &&
-                        dot(reflection_N,L) > 0.0 && nv > 0.0 && dot(flake.xyz,L) > 0.0 && dot(flake.xyz,V) > 0.0) {
-                        let angle = (f32(axis)+0.5)*3.14159265/255.0;
-                        let stroke = vec3<f32>(cos(angle),sin(angle),0.0);
-                        let along = normalize(stroke-reflection_N*dot(stroke,reflection_N));
-                        let across = cross(reflection_N,along);
-                        let slopes = abs(vec2<f32>(dot(H,along),dot(H,across)))/max(nh,0.0001);
-                        // Fade out before the edge of the training domain.
-                        let blend = 0.65*(1.0-smoothstep(0.55,0.75,max(slopes.x,slopes.y)));
-                        if (blend > 0.0) {
-                            let avg = neural_flakes(vec4<f32>(slopes/0.75,(grain-0.12)/0.33,1.0));
-                            flake_direct = mix(flake_direct,avg/(1.0-avg),blend);
-                        }
-                    }
-                    let light = studio_environment(world,grain) + vec3<f32>(flake_direct);
-                    let tint = mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight);
-                    let sparkle = light * tint * sheen_scale;
-                    let response = sparkle / (1.0 + max(sparkle.r,max(sparkle.g,sparkle.b)));
-                    metallic = mix(metallic,response,(0.20+0.45*flake.w)*(1.0-roughness));
+            // Bare linen still receives raking light, but has no oil reflections.
+            if (coverage > 0.0) {
+                let surface = surface_material(pixel, wet_paint, dry_paint, impasto_scale, weave_scale,
+                    wrap, (dab.mode.w & 16u) != 0u);
+                let reflection_N = surface.normal;
+                let roughness = surface.roughness;
+                let strength = surface.strength;
+                let H = normalize(L + V);
+                let F0 = 0.04;
+                let fresnel = F0 + (1.0 - F0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+                let direct_specular = oil_specular(reflection_N, L, V, H, roughness, fresnel);
+                let reflected_view = reflect(-V, reflection_N);
+                let encoded_right = bitcast<vec3<f32>>(dab.tubes.xyz);
+                let camera_right = select(vec3<f32>(1.0,0.0,0.0), encoded_right, dot(encoded_right,encoded_right) > 0.5);
+                let camera_down = cross(center_V, camera_right);
+                let room_ray = normalize(vec3<f32>(dot(reflected_view, camera_right),
+                    dot(reflected_view, camera_down), dot(reflected_view, center_V)));
+                let radiance = studio_environment(room_ray, roughness);
+                let nv = clamp(dot(reflection_N, V), 0.0, 1.0);
+                // GGX-prefiltered room radiance, with roughness limiting grazing response.
+                let environment_fresnel = F0 + (max(1.0 - roughness, F0) - F0) * pow(1.0 - nv, 5.0);
+                sheen = coverage * strength * sheen_scale *
+                    (radiance * environment_fresnel + direct_specular * vec3<f32>(1.0,0.98,0.95));
+                // Bound HDR reflection before the existing display conversion.
+                sheen = sheen / (vec3<f32>(1.0) + sheen);
+                let preview_mode = dab.tubes.w & 255u;
+                var metals = vec2<f32>(0.0);
+                if (preview_mode == 1u || preview_mode == 2u) {
+                    metals = select(vec2<f32>(0.0,1.0),vec2<f32>(1.0,0.0),preview_mode == 1u);
+                } else if (preview_mode == 0u && (any(wet_paint.material.zw > vec2<f32>(0.0)) || dry_paint.material.z < 0.0)) {
+                    metals = visible_metals(wet_paint, dry_paint);
                 }
-                sheen = mix(sheen, coverage * metallic, fraction);
-                diffuse_factor *= 1.0 - coverage * fraction;
+                var mica_frac = 0.0;
+                var mica_thick = 0.5;
+                if (preview_mode == 3u) {
+                    mica_frac = 1.0;
+                    mica_thick = f32((dab.tubes.w >> 8u) & 255u) / 255.0;
+                } else if (preview_mode == 0u && (wet_paint.latent.x > 0.000001 || dry_paint.latent.x > 0.000001)) {
+                    let vm = visible_mica(wet_paint, dry_paint);
+                    mica_frac = vm.x;
+                    mica_thick = vm.y;
+                }
+                if (mica_frac > 0.0) {
+                    let vh = dot(V, H);
+                    let direct_mica = oil_specular(reflection_N, L, V, H, roughness, 1.0);
+                    let tint_env = eval_mica(nv, mica_thick);
+                    let tint_dir = eval_mica(vh, mica_thick);
+                    let reflected = sheen_scale * (
+                        radiance * tint_env
+                        + direct_mica * tint_dir * vec3<f32>(1.0, 0.98, 0.95));
+                    let peak = max(reflected.r, max(reflected.g, reflected.b));
+                    var mica_glaze = reflected / (1.0 + peak);
+                    let axis = visible_axis(dry_substrate[cat].r3.w, wet_paint, dry_paint);
+                    let flake = flake_sample(pixel, axis, reflection_N);
+                    let ray = reflect(-V, flake.xyz);
+                    let world = vec3<f32>(dot(ray, camera_right), dot(ray, camera_down), dot(ray, center_V));
+                    let grain = clamp(roughness * 0.55, 0.12, 0.45);
+                    let flake_direct = oil_specular(flake.xyz, L, V, H, grain, 1.0);
+                    let light = studio_environment(world, grain) + vec3<f32>(flake_direct);
+                    let sparkle = light * tint_env * sheen_scale;
+                    let response = sparkle / (1.0 + max(sparkle.r, max(sparkle.g, sparkle.b)));
+                    mica_glaze = mix(mica_glaze, response, (0.20 + 0.45 * flake.w) * (1.0 - roughness));
+                    sheen = mix(sheen, coverage * mica_glaze, 0.95 * mica_frac);
+                    diffuse_factor *= 1.0 - coverage * mica_frac * (0.45 + 0.35 * max(tint_env.r, max(tint_env.g, tint_env.b)));
+                }
+                let fraction = min(1.0, metals.x + metals.y);
+                if (fraction > 0.0) {
+                    let weight = metals.y / (metals.x + metals.y);
+                    let vh = dot(V,H);
+                    let direct_metal = oil_specular(reflection_N,L,V,H,roughness,1.0);
+                    let reflected = sheen_scale * (
+                        radiance * mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight)
+                        + direct_metal * mix(metal_fresnel(1u,vh),metal_fresnel(2u,vh),weight) * vec3<f32>(1.0,0.98,0.95));
+                    let peak = max(reflected.r, max(reflected.g, reflected.b));
+                    var metallic = reflected / (1.0 + peak);
+                    if (preview_mode == 0u) {
+                        let axis = visible_axis(dry_substrate[cat].r3.w,wet_paint,dry_paint);
+                        let flake = flake_sample(pixel,axis,reflection_N);
+                        let ray = reflect(-V,flake.xyz);
+                        let world = vec3<f32>(dot(ray,camera_right),dot(ray,camera_down),dot(ray,center_V));
+                        let grain = clamp(roughness*0.55,0.12,0.45);
+                        var flake_direct = oil_specular(flake.xyz,L,V,H,grain,1.0);
+                        // Keep individual glints. Approximate the unresolved population
+                        // in the brush frame only for front-lit, oriented metal.
+                        let nh = dot(reflection_N,H);
+                        if ((dab.mode.w & 16u) != 0u && axis != 255u && nh > 0.0 &&
+                            dot(reflection_N,L) > 0.0 && nv > 0.0 && dot(flake.xyz,L) > 0.0 && dot(flake.xyz,V) > 0.0) {
+                            let angle = (f32(axis)+0.5)*3.14159265/255.0;
+                            let stroke = vec3<f32>(cos(angle),sin(angle),0.0);
+                            let along = normalize(stroke-reflection_N*dot(stroke,reflection_N));
+                            let across = cross(reflection_N,along);
+                            let slopes = abs(vec2<f32>(dot(H,along),dot(H,across)))/max(nh,0.0001);
+                            // Fade out before the edge of the training domain.
+                            let blend = 0.65*(1.0-smoothstep(0.55,0.75,max(slopes.x,slopes.y)));
+                            if (blend > 0.0) {
+                                let avg = neural_flakes(vec4<f32>(slopes/0.75,(grain-0.12)/0.33,1.0));
+                                flake_direct = mix(flake_direct,avg/(1.0-avg),blend);
+                            }
+                        }
+                        let light = studio_environment(world,grain) + vec3<f32>(flake_direct);
+                        let tint = mix(metal_fresnel(1u,nv),metal_fresnel(2u,nv),weight);
+                        let sparkle = light * tint * sheen_scale;
+                        let response = sparkle / (1.0 + max(sparkle.r,max(sparkle.g,sparkle.b)));
+                        metallic = mix(metallic,response,(0.20+0.45*flake.w)*(1.0-roughness));
+                    }
+                    sheen = mix(sheen, coverage * metallic, fraction);
+                    diffuse_factor *= 1.0 - coverage * fraction;
+                }
             }
-            if ((dab.mode.w & 32u) != 0u) {
+            if (reflections_only) {
                 textureStore(output, vec2<i32>(output_pixel), vec4<f32>(srgb(clamp(sheen, vec3<f32>(0.0), vec3<f32>(1.0))),1.0));
                 return;
             }
