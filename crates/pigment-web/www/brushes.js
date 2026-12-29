@@ -47,6 +47,15 @@ export function paintTip(drawing, color, share) {
   paint.setAttribute("fill", color ?? "none");
 }
 
+/** A glass jar with a lid. The paint is `.paint`. */
+export const JAR = `<svg viewBox="0 0 40 36" width="27" height="24" aria-hidden="true">
+  <rect x="5" y="31" width="30" height="4" rx="2" fill="#111"/>
+  <rect x="3.5" y="9.5" width="33" height="23" rx="4" fill="rgb(56 57 57)" stroke="rgb(113 119 116)"/>
+  <path d="M5.5 14V28" stroke="rgb(145 150 143)"/><path d="M8 31H32" stroke="rgb(96 99 95)"/>
+  <rect x="7" y="12" width="27" height="18" rx="1" fill="#171717"/><rect class="paint" x="8" y="13" width="25" height="16"/>
+  <rect x="6.5" y="2.5" width="27" height="7.5" rx="2" fill="rgb(49 48 46)" stroke="rgb(109 103 93)"/>
+  <path d="M9 4H31" stroke="rgb(124 115 100)"/><path d="M11 5.5V8.5M15.5 5.5V8.5M20 5.5V8.5M24.5 5.5V8.5M29 5.5V8.5" stroke="rgb(83 79 71)"/></svg>`;
+
 /** The desktop's swatch: flat color with a few pale bristle marks. */
 export const swatch = (rgb) =>
   `<svg viewBox="0 0 35 23" width="35" height="23" aria-hidden="true"><rect width="35" height="23" fill="rgb(${rgb})"/><path d="M3.5 15.6 19.6 3.7M5.6 18.9 25.6 3.7M11.9 20 30.5 6M18.2 19.8 32.2 9" stroke="#fff" stroke-opacity=".125" stroke-width=".7"/></svg>`;

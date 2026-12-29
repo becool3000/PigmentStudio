@@ -1,6 +1,6 @@
 // Input and controls. The paint itself lives in the Rust crate beside this folder.
 import start, { Painter } from "./pkg/pigment_web.js";
-import { brushDrawing, paintTip, swatch } from "./brushes.js";
+import { brushDrawing, JAR, paintTip, swatch } from "./brushes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
@@ -40,6 +40,7 @@ for (const { slot, name, rgb } of JSON.parse(Painter.pigments())) {
   button.title = "Dip the brush";
   button.onclick = () => {
     painter.dip(slot);
+    sample(false);
     showTool();
   };
   $("pigments").append(button);
@@ -76,6 +77,7 @@ function showTool() {
   $("undo").textContent = `Undo (${painter.undo_depth()})`;
   document.querySelectorAll('[data-do="undo"]').forEach((e) => (e.disabled = !painter.undo_depth()));
   showLoads();
+  showJars();
   sizeRing();
 }
 
@@ -104,6 +106,75 @@ function showLoads() {
   }
 }
 
+// Custom jars. While `sampling` is on, the next tap on the canvas or palette fills one.
+
+let sampling = false;
+function sample(on, message = on ? "Tap a color on the canvas or palette to fill a jar." : "") {
+  sampling = on;
+  document.body.classList.toggle("sampling", on);
+  document.querySelector('#mixing [data-do="sample"]').setAttribute("aria-pressed", on);
+  $("jar-status").textContent = message;
+}
+
+function fillJar(x, y) {
+  const slot = painter.fill_jar(surface === palette, x, y);
+  if (slot === undefined) {
+    sample(false, "Custom jar shelf full (64 jars). Empty a jar to make room.");
+    return;
+  }
+  const source = surface === palette ? "palette mixture" : "canvas color";
+  sample(false, `Filled Jar ${slot + 1} with ${source}.`);
+  showTool();
+  // The narrow dock turns to the pigments, so that the new jar can be seen.
+  if (!wide.matches) showTab("pigments");
+  jarRows.get(slot).scrollIntoView({ block: "nearest" });
+}
+
+const jarRows = new Map();
+function jarRow(slot) {
+  const row = document.createElement("div");
+  const dip = document.createElement("button");
+  dip.innerHTML = JAR;
+  dip.append(`Jar ${slot + 1}`);
+  dip.title = "Dip the brush (+25% load)";
+  dip.onclick = () => {
+    painter.dip_jar(slot);
+    sample(false);
+    showTool();
+  };
+  const empty = document.createElement("button");
+  empty.textContent = "×";
+  empty.title = `Empty Jar ${slot + 1}`;
+  empty.setAttribute("aria-label", empty.title);
+  empty.onclick = () => {
+    painter.empty_jar(slot);
+    sample(false, `Emptied Jar ${slot + 1}.`);
+    showTool();
+  };
+  row.append(dip, empty);
+  return row;
+}
+
+let shownJars = "";
+function showJars() {
+  const jars = painter.jars();
+  if (shownJars === String(jars)) return;
+  shownJars = String(jars);
+  const full = new Set();
+  for (let i = 0; i < jars.length; i += 4) {
+    const [slot, r, g, b] = jars.slice(i, i + 4);
+    full.add(slot);
+    if (!jarRows.has(slot)) jarRows.set(slot, jarRow(slot));
+    const row = jarRows.get(slot);
+    row.querySelector(".paint").setAttribute("fill", `rgb(${r} ${g} ${b})`);
+    // Slots arrive in order. Moving a row that is already in place would drop its focus.
+    const at = $("jars").children[full.size - 1];
+    if (at !== row) $("jars").insertBefore(row, at ?? null);
+  }
+  for (const [slot, row] of jarRows) if (!full.has(slot)) row.remove();
+  $("no-jars").hidden = full.size > 0;
+}
+
 // Actions. Buttons and menu entries name theirs in data-do.
 
 async function save(transparent) {
@@ -123,7 +194,11 @@ async function save(transparent) {
 const actions = {
   png: () => save(false),
   cutout: () => save(true),
-  undo: () => painter.undo(),
+  undo: () => {
+    painter.undo();
+    sample(false);
+  },
+  sample: () => sample(!sampling),
   clear: () => painter.clear(),
   "clear-palette": () => painter.clear_palette(),
   dry: () => painter.dry(),
@@ -163,8 +238,12 @@ addEventListener("click", (event) => {
   if (event.detail > 0) event.target.closest?.("button, summary")?.blur();
 });
 document.querySelectorAll("#tabs button").forEach((tab) => {
-  tab.onclick = () => ($("dock").dataset.tab = tab.dataset.tab);
+  tab.onclick = () => showTab(tab.dataset.tab);
 });
+function showTab(name) {
+  $("dock").dataset.tab = name;
+  placeCare();
+}
 // The narrow dock keeps the brush care above the pigments too, as on the desktop.
 const wide = matchMedia("(min-width: 1180px)");
 function placeCare() {
@@ -172,14 +251,16 @@ function placeCare() {
   else $("mixing").after($("care"));
 }
 wide.addEventListener("change", placeCare);
-$("tabs").addEventListener("click", placeCare);
 
 $("size").oninput = () => { painter.set_size(Number($("size").value)); showTool(); };
 addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]")) return;
   const key = event.key.toLowerCase();
   const command = event.ctrlKey || event.metaKey;
-  if (key === "escape") closeMenus();
+  if (key === "escape") {
+    closeMenus();
+    sample(false);
+  }
   else if (command && key === "z") run("undo");
   else if (command && key === "d") run("dry");
   else if (key === " " && !event.target.closest("button, summary, input")) run("dock");
@@ -238,6 +319,7 @@ pad.addEventListener("keydown", (event) => {
   const [angle, height] = painter.light();
   aim(angle + step[0], height + step[1]);
 });
+
 // Strokes
 
 let active = null; // the pointer that holds the brush
@@ -261,6 +343,9 @@ function paint(event) {
     painting = false;
   } else if (painting) {
     painter.extend(x, y, pressure, event.timeStamp);
+  } else if (sampling) {
+    active = null;
+    fillJar(x, y);
   } else {
     painter.begin(pen, surface === palette, x, y, pressure, event.timeStamp);
     painting = true;
@@ -368,6 +453,7 @@ function frame(now) {
     return;
   }
   showLoads();
+  showJars();
   recent = recent.concat(frames).slice(-240);
   if (now - shownAt > 250 && !$("hud").hidden && !resultShown) {
     shownAt = now;

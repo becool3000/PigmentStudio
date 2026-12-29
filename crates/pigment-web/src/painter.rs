@@ -4,11 +4,11 @@ use crate::{
     cabinet::PIGMENTS,
     gpu::{
         encode_png, unpad_rgba, Brush, BrushService, CanvasDims, Command, Dab, ExportKind,
-        Lighting, PaintGpu, Surface, BRUSH_LANES, MAX_COMMANDS,
+        Lighting, PaintGpu, Surface, MAX_COMMANDS,
     },
     screen::Screen,
     stroke::{Sample, Source, Stroke},
-    workbench::Workbench,
+    workbench::{Workbench, CUSTOM_JAR_COUNT},
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use wasm_bindgen::prelude::*;
@@ -16,9 +16,11 @@ use wasm_bindgen::prelude::*;
 const SIDE: u32 = 1024;
 /// `paint.wgsl` binds this many storage buffers. WebGPU promises only eight.
 const STORAGE_BUFFERS: u32 = 10;
-/// The atlas holds the color of every brush lane in one row beside the palette.
-const LANES: CanvasDims = CanvasDims {
-    width: BRUSH_LANES as u32,
+/// One row beside the palette holds the color of every brush lane, then of every custom jar.
+const SAMPLES_LEFT: u32 = 512;
+const FIRST_JAR: usize = 544 - SAMPLES_LEFT as usize;
+const SAMPLES: CanvasDims = CanvasDims {
+    width: (FIRST_JAR + CUSTOM_JAR_COUNT) as u32,
     height: 1,
 };
 /// Frames that may wait for the graphics card before the next one is held back.
@@ -59,10 +61,10 @@ pub struct Painter {
     undo_depth: usize,
     /// The light moved, so the whole canvas needs shading again.
     relight: bool,
-    /// The paint on the brushes changed, so the page needs their colors again.
-    brushes_changed: bool,
-    /// The color on every brush lane as RGBA. Alpha is zero on an empty lane.
-    lane_colors: Arc<Mutex<Vec<u8>>>,
+    /// The paint on the brushes or in the jars changed, so the page needs the colors again.
+    samples_changed: bool,
+    /// The row of brush and jar colors as RGBA. Alpha is zero on an empty brush lane.
+    samples: Arc<Mutex<Vec<u8>>>,
     /// When the oldest input that is not painted yet arrived.
     input_at: Option<f64>,
     timings: Arc<Mutex<Timings>>,
@@ -148,8 +150,8 @@ impl Painter {
             workbench,
             undo_depth: 0,
             relight: false,
-            brushes_changed: true,
-            lane_colors: Default::default(),
+            samples_changed: true,
+            samples: Default::default(),
             input_at: None,
             timings: Default::default(),
             errors,
@@ -216,24 +218,75 @@ impl Painter {
         let Some(&material) = self.paint.rack_sheen.get(slot) else {
             return;
         };
-        let load = &mut self.workbench.session.loads[self.brush.index()];
-        *load = (*load + 0.25).min(1.);
+        self.add_load();
         self.commands.push(Command::ServiceMaterial(
             self.brush,
             BrushService::DipRack(slot),
             material,
         ));
-        self.brushes_changed = true;
+        self.samples_changed = true;
     }
 
     /// The color of the paint on each brush as RGBA. Alpha is zero while a brush is clean.
     pub fn brush_colors(&self) -> Vec<u8> {
-        let lanes = locked(&self.lane_colors);
+        let lanes = locked(&self.samples);
         let color = |brush: &Brush| {
             let lane = brush.load_start() as usize + usize::from(brush.is_directional());
             lanes.get(lane * 4..lane * 4 + 4).unwrap_or(&[0; 4])
         };
         Brush::ALL.iter().flat_map(color).copied().collect()
+    }
+
+    /// Fills the next free jar with the paint at a point on the canvas or the palette. Returns
+    /// its slot, or nothing when every jar is full.
+    pub fn fill_jar(&mut self, palette: bool, x: f32, y: f32) -> Option<usize> {
+        let slot = self.workbench.session.jars.iter().position(|full| !full)?;
+        self.end();
+        self.snapshot();
+        self.workbench.session.jars[slot] = true;
+        self.commands.push(Command::SaveSwatch(
+            slot,
+            surface(palette),
+            [x as u32, y as u32],
+        ));
+        self.samples_changed = true;
+        Some(slot)
+    }
+
+    pub fn dip_jar(&mut self, slot: usize) {
+        if !self.jar_is_full(slot) {
+            return;
+        }
+        self.end();
+        self.snapshot();
+        self.add_load();
+        self.commands
+            .push(Command::Service(self.brush, BrushService::DipCustom(slot)));
+        self.samples_changed = true;
+    }
+
+    pub fn empty_jar(&mut self, slot: usize) {
+        if !self.jar_is_full(slot) {
+            return;
+        }
+        self.end();
+        self.snapshot();
+        self.workbench.session.jars[slot] = false;
+        self.commands.push(Command::RemoveSwatch(slot));
+        self.samples_changed = true;
+    }
+
+    /// Four numbers for each full jar: its slot, then red, green and blue.
+    pub fn jars(&self) -> Vec<u8> {
+        let samples = locked(&self.samples);
+        (0..CUSTOM_JAR_COUNT)
+            .filter(|&slot| self.jar_is_full(slot))
+            .flat_map(|slot| {
+                let at = (FIRST_JAR + slot) * 4;
+                let color = samples.get(at..at + 3).unwrap_or(&[0; 3]);
+                [slot as u8, color[0], color[1], color[2]]
+            })
+            .collect()
     }
 
     pub fn clean_brush(&mut self) {
@@ -242,7 +295,7 @@ impl Painter {
         self.workbench.session.loads[self.brush.index()] = 0.;
         self.commands
             .push(Command::Service(self.brush, BrushService::Wipe(0.)));
-        self.brushes_changed = true;
+        self.samples_changed = true;
     }
 
     pub fn dry(&mut self) {
@@ -285,7 +338,7 @@ impl Painter {
         if self.undo_depth > 0 && self.workbench.undo() {
             self.undo_depth -= 1;
             self.commands.push(Command::Undo);
-            self.brushes_changed = true;
+            self.samples_changed = true;
         }
     }
 
@@ -295,11 +348,7 @@ impl Painter {
         self.end();
         self.snapshot();
         self.input_at.get_or_insert(at);
-        let surface = if palette {
-            Surface::Palette
-        } else {
-            Surface::Canvas
-        };
+        let surface = surface(palette);
         self.use_paint(surface, 1, pressure);
         self.stroke = Some(Stroke::start_full_dims(
             if pen { Source::Pen } else { Source::Mouse },
@@ -334,7 +383,7 @@ impl Painter {
             stroke.finish(&mut self.commands);
             // Setting the flow that is already off samples the brush colors again.
             self.commands.push(Command::AutoFlow(self.brush, false));
-            self.brushes_changed = true;
+            self.samples_changed = true;
         }
     }
 
@@ -375,15 +424,15 @@ impl Painter {
                             .map_err(|error| JsError::new(&error))?;
                     }
                 }
-                let colors = std::mem::take(&mut self.brushes_changed)
-                    .then(|| self.copy_brush_colors(&mut encoder));
+                let colors = std::mem::take(&mut self.samples_changed)
+                    .then(|| self.copy_samples(&mut encoder));
                 last = Some((self.copy_fence(&mut encoder), colors));
             }
             self.queue.submit([encoder.finish()]);
             if let Some((fence, colors)) = last {
                 self.watch(fence, started);
                 if let Some(colors) = colors {
-                    self.read_brush_colors(colors);
+                    self.read_samples(colors);
                 }
             }
         }
@@ -454,6 +503,14 @@ impl Painter {
     }
 }
 
+fn surface(palette: bool) -> Surface {
+    if palette {
+        Surface::Palette
+    } else {
+        Surface::Canvas
+    }
+}
+
 /// Hands the page what `finish` makes of the pixels in `buffer`, once they are there.
 fn read(
     buffer: wgpu::Buffer,
@@ -484,6 +541,16 @@ fn read(
 }
 
 impl Painter {
+    fn jar_is_full(&self, slot: usize) -> bool {
+        self.workbench.session.jars.get(slot) == Some(&true)
+    }
+
+    /// Every dip adds a quarter, as on the desktop.
+    fn add_load(&mut self) {
+        let load = &mut self.workbench.session.loads[self.brush.index()];
+        *load = (*load + 0.25).min(1.);
+    }
+
     fn snapshot(&mut self) {
         let limit = self.paint.dims.max_history();
         if self.undo_depth == limit {
@@ -505,19 +572,19 @@ impl Painter {
         *load = (*load - used).max(0.);
     }
 
-    fn copy_brush_colors(&self, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {
+    fn copy_samples(&self, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {
         let y = self.paint.dims.height;
         self.paint
-            .readback_region(&self.device, encoder, 512, y, LANES)
+            .readback_region(&self.device, encoder, SAMPLES_LEFT, y, SAMPLES)
     }
 
-    fn read_brush_colors(&self, copy: wgpu::Buffer) {
-        let colors = self.lane_colors.clone();
+    fn read_samples(&self, copy: wgpu::Buffer) {
+        let colors = self.samples.clone();
         let buffer = copy.clone();
         copy.slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 if result.is_ok() {
-                    *locked(&colors) = unpad_rgba(&buffer.slice(..).get_mapped_range(), LANES);
+                    *locked(&colors) = unpad_rgba(&buffer.slice(..).get_mapped_range(), SAMPLES);
                 }
             });
     }

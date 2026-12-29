@@ -95,6 +95,14 @@ section h3 { margin-bottom: 5px; }
   content: ""; position: absolute; inset: 0 0 75%; pointer-events: none; border-bottom: 1px solid rgb(215 215 215);
   background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgb(215 215 215) calc(12.5% - 1px) 12.5%);
 }
+#jar-status { margin-top: 6px; }
+#jar-status:empty { display: none; }
+body.sampling canvas { cursor: pointer; }
+body.sampling #ring { display: none; }
+#pigments + hr { margin: 10px 0 8px; }
+#no-jars { color: var(--muted); font-style: italic; }
+#jars > div { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+#jars button:first-child { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; }
 #care label { display: flex; align-items: center; gap: 8px; }
 #care input { flex: 1; min-width: 0; accent-color: var(--teal); }
 #size-text { min-width: 50px; padding: 3px 8px; text-align: right; background: var(--card); border: 1px solid var(--trim); border-radius: 5px; font-variant-numeric: tabular-nums; }
