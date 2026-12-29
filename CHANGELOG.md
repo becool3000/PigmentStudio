@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Browser installation
+
+- Added a standalone web app, offline painter cache and touch layout with collapsible menus, lighting and tools.
+
 ### 0.7.5 Phase E
 
 - Added an on-demand portfolio with The Last Match and Last Train Home I. Step through 32 frames of Harbour Light and Marsh Wind and download each transparent sprite sheet. The gallery works without WebGPU.

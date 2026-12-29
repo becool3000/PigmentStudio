@@ -2,6 +2,10 @@
 
 ## Browser checks in 0.7.5
 
+On phones and tablets open Menu > Help > Install Pigment Studio while connected. Use the browser installation option where available. On iPhone or iPad try Share > Add to Home Screen in Safari. Launch the installed app online once before testing offline. Painting needs WebGPU. Portfolio media and downloads from itch.io need a connection.
+
+Use Tools to hide the dock for a larger canvas and Light to aim the light. Rotate to put the tools alongside the painting on wider screens. Use the pen-only option when resting a hand on the canvas. Save a Windows recording before closing the app or switching to the installed copy. Offline caching stores the application files only.
+
 Choose **Paint something** to start with a loaded brush. **Portfolio** opens separately and works without WebGPU. Play The Last Match with sound or scrub Last Train Home I under **Agent painting**. **Game assets** shows two [sprite loops](GAME_ASSET_PRODUCTION.md#sprite-loops-in-075) with individual transparent sheet downloads.
 
 The videos are previews. Choose **Paint along** below a video to open the live flower study on a separate WebGPU canvas. Pause and change speed to inspect the pigment and stroke count. **Take over** stops the live study and leaves the marks editable. Export transparent PNG for sprites.

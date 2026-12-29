@@ -305,7 +305,8 @@ document.querySelectorAll("[data-do]").forEach((button) => (button.onclick = () 
 menus.forEach((menu) => {
   menu.addEventListener("click", (event) => event.target.closest("button") && closeMenus());
   // With one menu open, the others open below the pointer.
-  menu.addEventListener("pointerenter", () => {
+  menu.addEventListener("pointerenter", event => {
+    if (event.pointerType !== "mouse") return;
     if (menus.some((other) => other.open && other !== menu)) {
       closeMenus(menu);
       menu.open = true;
@@ -410,8 +411,8 @@ let testing = false;
 
 function place(event) {
   const box = surface.getBoundingClientRect();
-  const scale = surface.width / box.width;
-  return [(event.clientX - box.left) * scale, (event.clientY - box.top) * scale];
+  return [(event.clientX - box.left) * surface.width / box.width,
+          (event.clientY - box.top) * surface.height / box.height];
 }
 
 function paint(event) {

@@ -146,3 +146,42 @@ a { color: var(--teal); text-underline-offset: 3px; }
 #start-options a, #progress { margin-inline: 8px; }
 #recovery { position: absolute; bottom: 1rem; left: 1rem; padding: 8px; background: var(--panel); }
 #playback select { padding: 4px; }
+
+.mobile { display:none }
+@media (max-width: 1024px), (pointer: coarse) {
+  body { display:grid; height:100dvh; grid-template-columns:minmax(0,1fr) auto; padding-bottom:env(safe-area-inset-bottom) }
+  header { padding:4px }
+  #toolbar { padding:0; gap:4px }
+  .mobile { display:block }
+  #start-options, #fps, #menus, #rail { display:none }
+  #menus.expanded, #rail.expanded {
+    display:flex; position:fixed; inset:56px 6px auto auto; z-index:5; max-height:calc(100dvh - 64px);
+    overflow:auto; padding:10px; background:var(--panel); border:1px solid var(--bronze); border-radius:8px;
+  }
+  #menus.expanded { left:6px; flex-direction:column; align-items:stretch; flex-wrap:nowrap }
+  #menus details > div { position:static; min-width:0 }
+  #menus details button { white-space:normal }
+  #menus kbd { display:none }
+  #menus a { display:flex; align-items:center; justify-content:center; margin:0; text-align:center }
+  button, summary, #menus a, #pigments button, #care label, #jars button { min-height:44px; touch-action:manipulation }
+  summary { display:flex; align-items:center }
+  #toolbar button { padding:3px 6px }
+  main { height:auto; max-height:none; min-width:0; grid-template-columns:minmax(0,1fr); padding:4px }
+  #easel { width:min(100cqw,100cqh) }
+  #notice { margin:0; padding:8px; font-size:14px; overflow:auto }
+  #dock { overflow:hidden }
+  #tabs button { flex:1 }
+  #light { margin:10px }
+  #toolbar #playback { max-width:100% }
+  #toolbar #progress { margin:0 }
+  #toolbar #status { max-width:100% }
+  .column { overscroll-behavior:contain }
+  canvas { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+  #status:empty { display:none }
+}
+@media (max-width:1024px) and (orientation:portrait), (max-width:540px) {
+  body { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
+  #dock { width:100%; height:clamp(170px,38dvh,520px); border-left:0; border-top:1px solid var(--trim) }
+  #pigments { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #slab { max-width:480px; margin-inline:auto }
+}

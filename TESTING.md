@@ -288,3 +288,9 @@ Run `node scripts/web-studies.cjs` to exercise pause, speed and completion of bo
 ### Portfolio
 
 Serve crates/pigment-web/www on port 8931 and run `node scripts/web-portfolio.cjs` with Playwright installed. Pass msedge for Edge. The gallery test checks deferred video requests, reduced motion, frame wrap, download integrity, narrow layout and both videos. Inspect light and dark backgrounds at actual size. To rebuild the two sprite sheets with FFmpeg on PATH use `python scripts/portfolio-sprites.py` after a Windows release build.
+
+### Installable painter
+
+Serve the complete built www directory over HTTPS or localhost, including pkg. Increment the cache version in sw.js whenever deploying changed painter files, including the WASM bundle. Close existing tabs after saving art to allow activation. For development unregister the worker and clear its cache when working on the shell.
+
+Run `node scripts/web-pwa.cjs` and pass msedge for Edge on the same local server. Tests emulate six touch viewports and compare the canvas before and after offline reload. Portfolio files stay online. On real devices verify home screen installation, safe areas, pen pressure, palm rejection, downloads and offline relaunch after the first connected launch. Never rely on same-tab recovery across launches.
