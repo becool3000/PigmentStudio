@@ -336,6 +336,8 @@ const LIVE_OPERATIONS: &[&str] = &[
 /// What `--serve` can do.
 const SERVE_OPERATIONS: &[&str] = &[
     "ping",
+    "open_project",
+    "load_project",
     "load_recording",
     "save_recording",
     "apply",

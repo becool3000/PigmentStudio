@@ -165,6 +165,10 @@ pub enum ServeRequest {
         #[serde(default)]
         mp4: bool,
     },
+    #[serde(alias = "load_project")]
+    OpenProject {
+        path: PathBuf,
+    },
     LoadRecording {
         #[serde(default)]
         path: Option<String>,
@@ -258,7 +262,7 @@ pub enum ServeRequest {
         name: Option<String>,
         #[serde(default)]
         visible: Option<bool>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "pixel_offset")]
         offset: Option<[i32; 2]>,
         /// How far away the plate is for the camera.
         #[serde(default)]
@@ -295,7 +299,7 @@ pub enum ServeRequest {
         drawing: String,
         #[serde(default)]
         hold: Option<u32>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "pixel_offset")]
         offset: Option<[i32; 2]>,
         #[serde(default)]
         position: Option<usize>,
@@ -644,6 +648,30 @@ pub struct ServeSession {
     batch_undo: VecDeque<BatchUndo>,
     stroke_undo: VecDeque<StrokeUndo>,
     plates: Plates<plate_requests::Progress>,
+}
+
+fn pixel_offset<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<[i32; 2]>, D::Error> {
+    use serde::de::Error;
+    let Some(value) = Option::<serde_json::Value>::deserialize(input)? else {
+        return Ok(None);
+    };
+    let pair = value
+        .as_array()
+        .filter(|a| a.len() == 2)
+        .ok_or_else(|| D::Error::custom("offset must be [x, y] in whole pixels, e.g. [12, -3]"))?;
+    let mut result = [0; 2];
+    for (i, v) in pair.iter().enumerate() {
+        result[i] = v
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or_else(|| {
+                D::Error::custom(format!(
+                    "offset[{i}] ({}) must be a whole pixel integer, got {v}. Example: [12, -3]",
+                    ["x", "y"][i]
+                ))
+            })?;
+    }
+    Ok(Some(result))
 }
 
 impl ServeSession {
@@ -1289,6 +1317,7 @@ impl ServeSession {
                 id,
                 expected_revision,
             } => self.undo_batch(&id, expected_revision),
+            ServeRequest::OpenProject { path } => self.open_project(&path),
             ServeRequest::LoadRecording { path, recording } => {
                 let (mut recording, base_dir) = if let Some(path) = path {
                     let path = PathBuf::from(path);

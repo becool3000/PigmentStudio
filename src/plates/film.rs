@@ -205,6 +205,14 @@ impl<E: PerPlate> Plates<E> {
             "active": self.active_id(), "frame": self.frame + 1, "frames": self.frames(),
             "fps": self.fps, "back_to_front": plates,
         });
+        if in_full {
+            let used = self.kept_bytes();
+            reply["drawing_memory"] = json!({
+                "used_bytes": used,
+                "limit_bytes": MOST_KEPT_BYTES,
+                "remaining_bytes": MOST_KEPT_BYTES.saturating_sub(used),
+            });
+        }
         if !self.camera.is_empty() {
             let board = self.list[0].distance;
             reply["camera"] = (self.camera).describe(self.frames(), self.fps, dims, board);
@@ -408,12 +416,11 @@ impl<E: PerPlate> Plates<E> {
                 "A painting has at most {MOST_DRAWINGS} drawings on glass."
             ));
         }
-        if self.kept_bytes() > MOST_KEPT_BYTES {
-            return Err(
-                "The drawings fill the graphics memory. Use a smaller canvas, or longer holds \
-                 and cycles instead of new drawings."
-                    .into(),
-            );
+        let used = self.kept_bytes();
+        if used > MOST_KEPT_BYTES {
+            return Err(format!(
+                "Drawing memory uses {used} bytes (limit {MOST_KEPT_BYTES}). Use a smaller canvas, longer holds or cycles instead of new drawings."
+            ));
         }
         // An empty drawing continues with the palette of the one before it.
         self.switch_plate(plate, easel);

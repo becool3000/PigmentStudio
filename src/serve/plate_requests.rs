@@ -48,12 +48,47 @@ impl PerPlate for Progress {
         Vec::new()
     }
 
+    fn restored(&mut self, recording: &mut super::Recording) {
+        recording.ensure_stroke_ids();
+        self.applied_len = recording.events.len();
+        self.tile_state = recording.tile.unwrap_or(false);
+    }
+
     fn open(_: &[bool], _: &[u8]) -> Self {
         Self::default()
     }
 }
 
 impl ServeSession {
+    pub(super) fn open_project(&mut self, path: &std::path::Path) -> Result<Value, String> {
+        // Decode all sections before replacing any part of the current film.
+        let (meta, bytes) = crate::project::read_project(path)?;
+        let dims = crate::gpu::CanvasDims::new(meta.canvas_width, meta.canvas_height);
+        self.start_undo_boundary();
+        self.book = None;
+        self.checkpoints.clear();
+        self.ink = None;
+        self.plates = Plates::default();
+        self.paint.drop_coats();
+        self.paint.resize_canvas(dims);
+        self.paint.metal_preview = crate::gpu::MetalPreview::Off;
+        self.paint.reflection_only = false;
+        meta.lighting.apply_to(&mut self.paint, true);
+        self.paint.layers = meta.layers.into();
+        self.tile_state = meta.tile;
+        self.paint.tile = meta.tile;
+        self.base_dir = path.parent().map(std::path::Path::to_owned);
+        self.recording = meta.recording;
+        self.recording.ensure_stroke_ids();
+        self.applied_len = self.recording.events.len();
+        let coats = meta
+            .plates
+            .and_then(|plates| self.plates.open(&self.device, &self.queue, plates));
+        self.submit(&[Command::LoadProject(bytes), Command::SetCoats(coats)]);
+        self.paint.clear_undo_history();
+        self.run_plates(PlateRequest::List, None)
+    }
+
     pub(super) fn run_plates(
         &mut self,
         request: PlateRequest,

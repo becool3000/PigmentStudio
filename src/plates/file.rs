@@ -306,13 +306,15 @@ impl<E: PerPlate> Plates<E> {
                     dried,
                     painted: drawing.wet,
                 });
-                let parked = if let Some(recording) = drawing.recording {
+                let parked = if let Some(mut recording) = drawing.recording {
                     let wet = (drawing.wet).map(|bounds| Arc::new(Film::open(bounds, buffer())));
                     let ground = (index == 0).then(|| Ground {
                         dry_canvas: buffer(),
                         dry_substrate: buffer(),
                     });
                     let (palette, state) = (part(), part());
+                    let mut extra = E::open(&drawing.jars, &states[&state]);
+                    extra.restored(&mut recording);
                     Some(Parked {
                         coats,
                         wet,
@@ -322,7 +324,7 @@ impl<E: PerPlate> Plates<E> {
                             state: buffers[state].clone(),
                         }),
                         history: UndoHistory::default(),
-                        extra: E::open(&drawing.jars, &states[&state]),
+                        extra,
                         recording,
                         turn: 0,
                     })

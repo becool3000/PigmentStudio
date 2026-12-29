@@ -47,6 +47,8 @@ pub trait PerPlate {
     fn jars(&self) -> Vec<bool>;
     /// `state` is the content of [`Desk::state`].
     fn open(jars: &[bool], state: &[u8]) -> Self;
+    /// The saved paint already contains every event in this drawing.
+    fn restored(&mut self, _recording: &mut Recording) {}
 }
 
 /// Without anything to keep, for paintings outside the workbench.
