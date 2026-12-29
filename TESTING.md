@@ -287,4 +287,4 @@ Run `node scripts/web-studies.cjs` to exercise pause, speed and completion of bo
 
 ### Portfolio
 
-Serve crates/pigment-web/www on port 8931 and run `node scripts/web-portfolio.cjs` with Playwright installed. Pass msedge for Edge. The gallery test checks deferred video requests, reduced motion, frame wrap, download integrity, narrow layout and all three video players. Inspect light and dark backgrounds at actual size. To rebuild the two sprite sheets with FFmpeg on PATH use `python scripts/portfolio-sprites.py` after a Windows release build.
+Serve crates/pigment-web/www on port 8931 and run `node scripts/web-portfolio.cjs` with Playwright installed. Pass msedge for Edge. The gallery test checks deferred video requests, reduced motion, frame wrap, download integrity, narrow layout and both videos. Inspect light and dark backgrounds at actual size. To rebuild the two sprite sheets with FFmpeg on PATH use `python scripts/portfolio-sprites.py` after a Windows release build.

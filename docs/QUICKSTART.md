@@ -2,7 +2,7 @@
 
 ## Browser checks in 0.7.5
 
-Choose **Paint something** to start with a loaded brush. **Portfolio** opens separately and works without WebGPU. Play The Last Match with sound, scrub Last Train Home I under **Agent painting**, or loop First Flight under **Animated painting**. **Game assets** shows two [sprite loops](GAME_ASSET_PRODUCTION.md#sprite-loops-in-075) with individual transparent sheet downloads.
+Choose **Paint something** to start with a loaded brush. **Portfolio** opens separately and works without WebGPU. Play The Last Match with sound or scrub Last Train Home I under **Agent painting**. **Game assets** shows two [sprite loops](GAME_ASSET_PRODUCTION.md#sprite-loops-in-075) with individual transparent sheet downloads.
 
 The videos are previews. Choose **Paint along** below a video to open the live flower study on a separate WebGPU canvas. Pause and change speed to inspect the pigment and stroke count. **Take over** stops the live study and leaves the marks editable. Export transparent PNG for sprites.
 

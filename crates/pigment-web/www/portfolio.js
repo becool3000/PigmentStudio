@@ -5,9 +5,6 @@ const works = {
   train: ["Last Train Home I", "Agent timelapse  /  11,286 strokes",
     "Watch the platform emerge from the fog, from the first broad washes to the last flecks of snow.",
     "This timelapse uses 301 captures from the Windows recording. Scrub through the painted passes or try the editable flower study below."],
-  flight: ["First Flight", "Animated painting  /  24 frames",
-    "A white bird lifts over the marsh in the last light of day.",
-    "Watch the wing shapes against the still water. This short loop plays continuously until paused."],
   assets: ["The Marsh Road", "Two oil loops  /  20 fps",
     "A ship’s lantern swings from its ring as a gust moves through the reeds. Step through the brushwork to see the flame lean and the dragonfly hover.",
     "Each transparent sheet holds one 1.6-second loop. Slice 256 × 256 cells, eight across and four down. Read left to right with no spacing or margin."]
@@ -60,7 +57,6 @@ function selectWork() {
   if (!sheet) {
     video.poster = "portfolio/"+id+".webp";
     video.src = $("direct").href = "portfolio/"+id+".mp4";
-    video.loop = id === "flight";
     video.setAttribute("aria-label",works[id][0]);
     video.defaultPlaybackRate = video.playbackRate = 1;
     play.textContent = "Play";

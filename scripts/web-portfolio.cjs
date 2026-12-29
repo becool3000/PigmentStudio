@@ -12,6 +12,7 @@ const fs = require("node:fs");
     await page.goto("http://127.0.0.1:8931/portfolio.html#assets");
     await page.waitForSelector("#sprites div");
     assert.deepEqual(movies,[]);
+    assert.deepEqual(await page.locator("#choices a").evaluateAll(links=>links.map(a=>a.hash)),["#match","#train","#assets"]);
     assert.equal(await page.locator("#sprites div").count(),2);
     assert.equal(await page.textContent("#toggle"),"Play loops");
     await page.click("#prev");
@@ -32,7 +33,7 @@ const fs = require("node:fs");
     await page.setViewportSize({width:375,height:800});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.setViewportSize({width:1360,height:800});
-    for (const work of ["match","flight","train"]) {
+    for (const work of ["match","train"]) {
       await page.click('a[href="#'+work+'"]');
       await page.waitForFunction(id=>document.querySelector("video").poster.endsWith(id+".webp"),work);
       await page.click("#play");

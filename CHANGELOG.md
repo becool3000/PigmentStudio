@@ -6,7 +6,7 @@ All notable changes to Pigment Studio are documented in this file.
 
 ### 0.7.5 Phase E
 
-- Added an on-demand portfolio with The Last Match, First Flight and Last Train Home I. Step through 32 frames of Harbour Light and Marsh Wind and download each transparent sprite sheet. The gallery works without WebGPU.
+- Added an on-demand portfolio with The Last Match and Last Train Home I. Step through 32 frames of Harbour Light and Marsh Wind and download each transparent sprite sheet. The gallery works without WebGPU.
 
 ### 0.7.5 Phase D
 
