@@ -2,6 +2,8 @@
 
 For 0.7.5 see [session safety](AGENT_TOOLS.md#session-safety-in-075) and [browser checks](QUICKSTART.md#browser-checks-in-075). Allow a frame for brush meters to reconcile with GPU pigment after lift. Check the current undo count before relying on it.
 
+In the browser, pause the flowering branch study before the first flower. Compare the dry leaves with wet petal overlaps. Take over and add a highlight from a clean brush. For game pickups check the transparent silhouette at sprite size. Follow the browser checks above to move the strokes to Windows for material maps or animation.
+
 Try the [landscape and five-pigment palette lessons](QUICKSTART.md) before a full painting. Inspect the mixtures and choose which edges to soften.
 
 For headless stream_film with one animated plate see [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073).

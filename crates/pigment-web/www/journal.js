@@ -103,3 +103,34 @@ export function journal(raw, side, warn) {
   }
   return {painter,restore,log};
 }
+
+export function recording(log, side, blue, light) {
+  const events = [];
+  const brushes = ["round","flat","filbert","fan","palette_knife","soft_mop"];
+  const flags = ["round_pressure","bristle_sweep","filbert_sweep","fan_sweep","knife_sweep","mop_sweep"];
+  let index = 0;
+  const service = (kind,params) => events.push({type:"service",brush:brushes[index],action:{kind,...params}});
+  for (let i=0;i<2;i++) service("dip_rack",{slot:blue});
+  const surface = palette => palette ? "palette" : "canvas";
+  for (const [op,a,b,c,d] of committed(log)) {
+    switch(op) {
+      case "pick_brush": index = a; break;
+      case "dip": service("dip_rack",{slot:a}); break;
+      case "dip_jar": service("dip_custom",{slot:a}); break;
+      case "clean_brush": service("wipe",{fraction:0}); break;
+      case "fill_jar": events.push({type:"save_swatch",slot:d,surface:surface(a),x:Math.trunc(b),y:Math.trunc(c)}); break;
+      case "empty_jar": events.push({type:"remove_swatch",slot:a}); break;
+      case "clear": case "clear_palette": events.push({type:"clear",surface:surface(op==="clear_palette")}); break;
+      case "dry": events.push({type:"dry_canvas"}); break;
+      case "stroke": {
+        const sample = ([x,y,pressure,t]) => ({x,y,pressure,timestamp_ms:Math.trunc(t)});
+        events.push({type:"stroke",brush:brushes[index],diameter:a,surface:surface(b[1]),
+          auto_follow:!b[1],[flags[index]]:true,samples:[sample(b.slice(2)),...c.map(sample)]});
+        break;
+      }
+    }
+  }
+  return {format:"pigment-studio-recording-v3",canvas_width:side,canvas_height:side,
+    lighting:{enabled:true,impasto_depth:1,canvas_weave:.35,specular_sheen:1,
+      light_angle_deg:light[0],light_elevation_deg:light[1],neural_gloss:true},events};
+}

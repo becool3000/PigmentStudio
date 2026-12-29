@@ -2,6 +2,16 @@
 
 ## Browser checks in 0.7.5
 
+Choose **Paint something** to start with a loaded brush. **Watch an agent paint** and **Explore game assets** open separate tabs. Pause and change speed to inspect the pigment and stroke count. **Take over** stops playback and leaves the marks editable. Export transparent PNG for sprites.
+
+For an editable Windows handoff, finish the stroke and choose **File > Save Windows recording (.json)**. Keep a PNG for comparison. From the folder containing the executable and recording run the following in PowerShell.
+
+```powershell
+.\pigment-studio-ink.exe --render painting.json --out continued.pigment
+```
+
+Open continued.pigment on Windows or use open_project in a fresh agent session. Use a fresh output name each time. The recording carries committed strokes, palette, jar operations, drying and light settings. Undo history and the current tool selection stay in the browser.
+
 Use File > New 512 px canvas for a smaller working set in a separate tab. Reload the original tab after GPU loss. Recovery uses session storage and replays completed edits only. Undo depth may change. Closing the tab, blocked storage or a full quota can lose work. Save an export before leaving.
 
 When comparing platforms, start with the same brush, two phthalo blue dips and the same pressure. Match the palette, dry steps and jar order too. Use the automated comparison in a source checkout before judging by eye.

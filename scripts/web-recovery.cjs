@@ -5,6 +5,14 @@ const assert = require("node:assert/strict");
   try {
     const page=await browser.newPage();
     page.on("pageerror",e=>console.error(e));
+    await page.addInitScript(() => {
+      const request = GPUAdapter.prototype.requestDevice;
+      GPUAdapter.prototype.requestDevice = async function(...args) {
+        const device = await request.apply(this,args);
+        window.loseDevice = () => device.destroy();
+        return device;
+      };
+    });
     await page.goto("http://127.0.0.1:8931/?compact");
     await page.waitForFunction(()=>window.pigment);
     const capture=()=>page.evaluate(async()=>{
@@ -30,9 +38,20 @@ const assert = require("node:assert/strict");
     });
     const painted=await capture();
     assert.notEqual(blank[0],painted[0]);
-    await page.reload();
+    await page.evaluate(()=>window.loseDevice());
+    await page.waitForSelector("#notice button",{timeout:10000});
+    page.once("dialog",dialog=>dialog.accept());
+    await Promise.all([page.waitForEvent("load"),page.click("#notice button")]);
     await page.waitForFunction(()=>window.pigment);
     assert.deepEqual(await capture(),painted);
+    const download=page.waitForEvent("download");
+    await page.evaluate(()=>document.querySelector('[data-do="recording"]').click());
+    await (await download).saveAs("target/web-handoff.json");
+    await page.evaluate(async()=>{
+      const p=window.pigment.painter;
+      const png=await p.png(false);
+      return Array.from(png);
+    }).then(bytes=>require("node:fs").writeFileSync("target/web-handoff.png",Buffer.from(bytes)));
     console.log("Compact canvas, jar, undo and reload passed");
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

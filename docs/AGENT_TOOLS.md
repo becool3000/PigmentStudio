@@ -257,4 +257,10 @@ Check `ok` on every response. A failed request retains the readable `error` stri
 
 ## Cross-platform checks
 
+Follow [Browser checks](QUICKSTART.md#browser-checks-in-075) to convert a downloaded recording. Start a new --serve process in the output folder. Send the request below and verify the canvas size and stroke count before continuing.
+
+```json
+{"op":"open_project","path":"continued.pigment"}
+```
+
 From a development checkout use scripts/web-parity.ps1 with the local web build served on port 8931. Browser probes 0 and 1 return raw brush and jar bytes. Probes 2 and 3 sample canvas and palette at (200,200). These are diagnostic calls only. Use brush_state and inspect_pixel in Windows sessions.

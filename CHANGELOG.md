@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Phase D
+
+- Watch a flowering branch or three game pickups painted in a separate tab. Pause, change speed or take over. Save the strokes as a Windows recording and continue painting on desktop.
+
 ### 0.7.5 Phase C
 
 - Reduced WebGPU storage requirements to eight bindings. Added a 512 px canvas and recovery of completed edits on same-tab reload when session storage is available.

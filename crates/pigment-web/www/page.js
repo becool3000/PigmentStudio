@@ -1,5 +1,5 @@
 // Input and controls. The paint itself lives in the Rust crate beside this folder.
-import { journal } from "./journal.js";
+import { journal, recording } from "./journal.js";
 import start, { Painter } from "./pkg/pigment_web.js";
 import { brushDrawing, JAR, paintTip, swatch } from "./brushes.js";
 
@@ -29,6 +29,8 @@ function fail(message) {
   for (const part of [document.querySelector("header"), $("rail"), $("dock")]) part.inert = true;
 }
 
+const params = new URLSearchParams(location.search);
+const demo = params.has("assets") ? "assets" : params.has("watch") ? "watch" : null;
 const speedPage = new URLSearchParams(location.search).has("speed-test");
 let failed = false;
 let dirty = false;
@@ -44,9 +46,15 @@ try {
     throw new Error("This browser has no WebGPU. Try a current version of Chrome or Edge.");
   }
   await start();
-  painter = await Painter.create(canvas, palette, !speedPage && location.search.includes("compact"));
+  painter = await Painter.create(canvas, palette, !speedPage && !demo && params.has("compact"));
+  // wgpu 24 drops its WebGPU loss closure before the promise resolves.
+  // Subscribe to the configured device directly where the browser exposes it.
+  const device = canvas.getContext("webgpu").getConfiguration?.()?.device;
+  device?.lost.then(info => {
+    if (!failed) fail("Graphics device lost. " + info.message);
+  });
   if (!speedPage) {
-    historyLog = journal(painter,canvas.width,message => {
+    historyLog = journal(painter,canvas.width + (demo || ""),message => {
       $("recovery").textContent = message;
       $("recovery").hidden = false;
     });
@@ -242,6 +250,20 @@ async function save(transparent) {
 }
 
 const actions = {
+  paint: () => {
+    $("start-options").hidden = true;
+    $("status").textContent = "Your brush holds blue. Dip into yellow and mix on the palette.";
+  },
+  recording: () => {
+    const pigments = JSON.parse(Painter.pigments());
+    const blue = pigments.find(p => p.name === "Phthalo Blue").slot;
+    const data = recording(historyLog.log,canvas.width,blue,painter.light());
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+    link.download = "painting.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+  },
   compact: () => window.open("?compact", "_blank", "noopener"),
   png: () => save(false),
   cutout: () => save(true),
@@ -265,7 +287,7 @@ const actions = {
   about: () => $("about").showModal(),
 };
 function run(action) {
-  if (failed || testing || filling || speedPage) return;
+  if (failed || testing || filling || speedPage || active !== null) return;
   if (["clear","clear-palette","dry","clean","undo"].includes(action)) dirty = true;
   actions[action]();
   showTool();
@@ -306,7 +328,7 @@ wide.addEventListener("change", placeCare);
 
 $("size").oninput = () => { painter.set_size(Number($("size").value)); showTool(); };
 addEventListener("keydown", (event) => {
-  if (failed || speedPage || document.querySelector("dialog[open]")) return;
+  if (failed || testing || speedPage || document.querySelector("dialog[open]")) return;
   const key = event.key.toLowerCase();
   const command = event.ctrlKey || event.metaKey;
   if (key === "escape") {
@@ -607,4 +629,52 @@ if (speedPage) {
   $("status").textContent = "Separate test canvas. Close this tab to return to your painting.";
   for (const el of [document.querySelector("header"), $("dock"), $("rail")]) el.inert = true;
   await benchmark();
+}
+
+if (demo && !speedPage && !historyLog.log.length) {
+  const {study} = await import("./studies.js");
+  const marks = study(demo);
+  const pigments = JSON.parse(Painter.pigments());
+  const controls = [$("rail"),$("dock"),$("menus"),...document.querySelectorAll("#toolbar > button")];
+  let paused = false, stop = false;
+  testing = true;
+  controls.forEach(el => el.inert = true);
+  $("start-options").hidden = true;
+  $("playback").hidden = false;
+  $("pause").onclick = () => {
+    paused = !paused;
+    $("pause").textContent = paused ? "Resume" : "Pause";
+  };
+  $("take").onclick = () => { stop = true; };
+  try {
+    let last = -1;
+    for (const [i,{pigment,size,path,dry}] of marks.entries()) {
+      let elapsed = 0;
+      while (!stop && !failed && (paused || elapsed < 265 || !painter.is_idle())) {
+        await new Promise(resolve => setTimeout(resolve,25));
+        if (!paused) elapsed += 25 * parseFloat($("rate").value);
+      }
+      if (stop || failed) break;
+      if (dry) painter.dry();
+      if (pigment !== last) painter.clean_brush();
+      painter.dip(pigment);
+      last = pigment;
+      painter.set_size(size);
+      const t = performance.now();
+      path.forEach(([x,y,pressure=.86],j) => {
+        if (!j) painter.begin(true,false,x,y,pressure,t);
+        else painter.extend(x,y,pressure,t+j*60);
+      });
+      painter.end();
+      $("progress").textContent = (i+1)+" / "+marks.length+"   "+pigments.find(p=>p.slot===pigment).name;
+      showTool();
+    }
+  } finally {
+    testing = false;
+    controls.forEach(el => el.inert = false);
+    $("playback").hidden = true;
+    $("start-options").hidden = false;
+    $("status").textContent = demo === "assets" ? "Export transparent PNG for sprites. Windows adds normal and roughness maps." : "Add your own strokes or save a Windows recording from File.";
+    showTool();
+  }
 }

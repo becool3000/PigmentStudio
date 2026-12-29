@@ -149,10 +149,6 @@ impl Painter {
             locked(&seen).push(error.to_string());
         }));
 
-        let lost = errors.clone();
-        device.set_device_lost_callback(move |_, reason| {
-            locked(&lost).push(format!("Device lost: {reason}"))
-        });
         let mut paint = PaintGpu::new_sized(&device, dims.width, dims.height);
         let workbench = Workbench::default();
         paint.lighting = workbench.lighting;

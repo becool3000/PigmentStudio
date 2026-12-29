@@ -1,11 +1,13 @@
 # Current tasks
 
+- [x] 0.7.5 Phase D. Live flower and game pickup studies, pause, speed, takeover and Windows recording download. Verified 512 px browser JSON to native PNG within 1/255 and reopened a converted project with two strokes. Edge forced device destruction and recovery passed. Targeted desktop tests passed (17). Release 120 Hz p95 was 4.34 ms for 1,183 presented frames.
+
 - [x] 0.7.5 Phase C implementation. Eight storage bindings, compact canvas and same-tab recovery. Chrome passed reload with palette, jar, stroke and undo. Hardware validation below remains open.
 
 - [x] 0.7.5 Phase B. Shared oil tools and DX12/browser parity check. Chrome passed 29 actions with eight retained undo steps and maximum channel delta 1.
 
 - [x] 0.7.5 Phase A. Isolated browser benchmark, guarded jar sampling, fresh inspection, GPU brush load feedback, touch controls, presentation retries and memory-budgeted interactive undo. Passed 16 targeted desktop tests and the Chrome and Edge regression runs. Browser p95 was 14.8 and 15.3 ms respectively with synthetic input. The desktop 120 Hz benchmark presented 1,196 of 1,200 frames at 2.73 ms p95.
-- [ ] Validate 0.7.5 on physical pen and touch hardware, Windows scaling at 100% and 150%, delayed desktop jar cancellation and forced GPU loss.
+- [ ] Validate 0.7.5 on physical pen and touch hardware, Windows scaling at 100% and 150%, delayed desktop jar cancellation, integrated GPUs, Firefox, Safari and actual driver resets.
 
 - [x] Browser prototype. Six oil brushes, eight pigments, pen pressure, undo, dry and clear on a 1024 × 1024 canvas. A 32-event painting with all brushes, wet mixing and a glaze matched the DX12 render within 1/255 on every pixel (99.97% identical). The 120 Hz stroke ran at 60 frames per second on the RX 5700 XT in Chromium 156, 13.2 ms median and 20.9 ms p95 from input to finished paint. Desktop renders kept their bytes, all 211 enabled tests passed (three needed a rerun alone after running out of graphics memory) and the release 120 Hz benchmark measured 2.79 ms p95.
 - [x] Browser prototype: mixing palette, light pad, PNG export and the desktop's layout. A 22-event painting with palette mixing, clean-brush pickup and a moved light matched the DX12 render within 1/255 on every pixel, as color and as transparent PNG. The 120 Hz stroke stayed at 60 frames per second, 13.2 ms median and 20.7 ms p95 from input to finished paint, also while the light moved. All 211 enabled desktop tests passed.
