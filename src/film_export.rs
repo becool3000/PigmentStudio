@@ -128,6 +128,15 @@ impl Plan {
         fps: u32,
         frames: u32,
     ) -> Result<Self, String> {
+        Self::checked(request, canvas, fps, frames, false)
+    }
+    fn checked(
+        request: Request,
+        canvas: CanvasDims,
+        fps: u32,
+        frames: u32,
+        resuming: bool,
+    ) -> Result<Self, String> {
         let Request {
             effects,
             out,
@@ -163,7 +172,9 @@ impl Plan {
         if max_edge == Some(0) {
             return Err("max_edge must be positive.".into());
         }
-        if kind == Kind::Images && std::fs::read_dir(&out).is_ok_and(|mut dir| dir.next().is_some())
+        if !resuming
+            && kind == Kind::Images
+            && std::fs::read_dir(&out).is_ok_and(|mut dir| dir.next().is_some())
         {
             return Err("The folder for the images already has something in it. \
                         Name a new one."
@@ -705,5 +716,137 @@ mod tests {
         assert_eq!(&bytes[4..8], b"ftyp");
         assert!(bytes.windows(4).any(|part| part == b"avc1"));
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+}
+
+/// Stream temporary poses through the same animated image and video encoders.
+pub(crate) struct Stream {
+    plan: Plan,
+    writer: Option<Writer>,
+    pending: std::collections::VecDeque<std::thread::JoinHandle<Result<(), String>>>,
+}
+impl Stream {
+    pub(crate) fn new(
+        request: Request,
+        canvas: CanvasDims,
+        fps: u32,
+        frames: u32,
+        first: u32,
+    ) -> Result<Self, String> {
+        let out = request.out.clone();
+        let images = Kind::of(&out)? == Kind::Images;
+        if first > 1 && !images {
+            return Err("Resume requires numbered PNG output".into());
+        }
+        if !images && out.exists() {
+            return Err("Choose a new film filename".into());
+        }
+        let plan = Plan::checked(request, canvas, fps, frames, first > 1)?;
+        if images && first > 1 {
+            for n in 1..first {
+                let path = out.join(format!("frame-{n:04}.png"));
+                let mut png = png::Decoder::new(BufReader::new(File::open(path).map_err(text)?))
+                    .read_info()
+                    .map_err(text)?;
+                let size = plan.size;
+                if png.info().width != size.width || png.info().height != size.height {
+                    return Err("Resume frame dimensions differ".into());
+                }
+                while png.next_row().map_err(text)?.is_some() {}
+                png.finish().map_err(text)?;
+            }
+        }
+
+        if images {
+            std::fs::create_dir_all(&plan.out).map_err(text)?;
+            for n in first..=frames {
+                if plan.out.join(format!("frame-{n:04}.png")).exists() {
+                    return Err(format!("Frame {n} already exists"));
+                }
+            }
+        }
+        let writer = (!images).then(|| start(plan.clone()));
+        Ok(Self {
+            plan,
+            writer,
+            pending: Default::default(),
+        })
+    }
+    fn join_one(&mut self) -> Result<(), String> {
+        if let Some(h) = self.pending.pop_front() {
+            h.join().map_err(|_| "Frame writer stopped")??;
+        }
+        Ok(())
+    }
+    pub(crate) fn frame(
+        &mut self,
+        n: u32,
+        paint: &mut PaintGpu,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<(), String> {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let key = self.plan.effects.at(n);
+        let copy = paint.readback_film(
+            device,
+            queue,
+            &mut encoder,
+            self.plan.effects.transparent,
+            key.map(|k| (k.angle, k.elevation, k.tilt)),
+        );
+        queue.submit([encoder.finish()]);
+        let rx = PaintGpu::map_bytes_async(copy);
+        let _ = device.poll(wgpu::Maintain::Wait);
+        if let Some(writer) = &self.writer {
+            return writer.pictures.send(Picture::New(rx)).map_err(|_| {
+                writer
+                    .result
+                    .recv()
+                    .ok()
+                    .and_then(Result::err)
+                    .unwrap_or_else(|| "Film writer stopped".into())
+            });
+        }
+        if self.pending.len() == 2 {
+            self.join_one()?;
+        }
+        let plan = self.plan.clone();
+        self.pending.push_back(std::thread::spawn(move || {
+            let pixels = gpu::unpad_rgba(&rx.recv().map_err(text)??, plan.canvas);
+            let pixels = if plan.size == plan.canvas {
+                pixels
+            } else if plan.effects.transparent {
+                gpu::scale_alpha(&pixels, plan.canvas, plan.size)
+            } else {
+                gpu::downsample_rgba(&pixels, plan.canvas, plan.size)
+            };
+            let tmp = tempfile::NamedTempFile::new_in(&plan.out)
+                .map_err(text)?
+                .into_temp_path();
+            gpu::write_png_sized(&tmp, &pixels, plan.size, true).map_err(text)?;
+            tmp.persist_noclobber(plan.out.join(format!("frame-{n:04}.png")))
+                .map_err(text)?;
+            Ok(())
+        }));
+        Ok(())
+    }
+    pub(crate) fn finish(mut self) -> Result<Value, String> {
+        if let Some(writer) = self.writer.take() {
+            drop(writer.pictures);
+            return writer.result.recv().map_err(text)?;
+        }
+        while !self.pending.is_empty() {
+            self.join_one()?;
+        }
+        Ok(
+            json!({"out":self.plan.out,"frames":self.plan.frames,"fps":self.plan.fps,"width":self.plan.size.width,"height":self.plan.size.height}),
+        )
+    }
+}
+impl Drop for Stream {
+    fn drop(&mut self) {
+        while let Some(h) = self.pending.pop_front() {
+            let _ = h.join();
+        }
     }
 }

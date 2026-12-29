@@ -234,3 +234,7 @@ Use `python scripts/benchmark-passes.py target/release/pigment-studio-ink.exe re
 ## Procedural painting
 
 Run `cargo test --locked dx12_procedural_recipes_round_trip -- --test-threads=1` for all seven tools, file reuse, seed changes, strict validation and recording replay. Run the JSON examples in `guide PROCEDURAL_PAINTING.md` in a fresh headless workspace. Inspect the two wet passes before reusing the recipe. Check the same seed against an identical starting canvas and brush state.
+
+## Streaming animation (0.7.3)
+
+Run `python scripts/test-streaming.py target/release/pigment-studio-ink.exe` on Windows with DX12. The test exports a moving grass plate as PNG and MP4, checks plate restoration, rejects overwrites and missing or damaged prefix frames, resumes at frame five and compares all eight PNGs byte for byte with editable interpolation.

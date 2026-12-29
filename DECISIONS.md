@@ -4,6 +4,7 @@ The research branch uses session-only canvas tilt for appearance inspection. The
 
 | Status | Decision | Rationale |
 | --- | --- | --- |
+| Adopted | Stream one interpolated drawing at a time through the existing painter and film writer. | Key drawings and static plates stay resident. Bounded PNG encoding overlaps readback without retaining the entire sequence. Keep editable interpolation for authoring. |
 | Accepted | Build natively in Rust with `wgpu` on Direct3D 12. | High-throughput compute shaders for Kubelka-Munk spectral evaluation and low-overhead presentation on Windows. |
 | Accepted | Use Kubelka-Munk spectral math (31-band CIE 1931 D65) instead of RGB blending. | Realistic subtractive color mixing where yellow and blue yield vibrant green, and tinting strength reflects physical pigments. |
 | Accepted for prototype | Give each catalog pigment an editable estimated sheen category, clearly marked as low-confidence metadata. | No measured swatches are available. Keep estimates user-tunable and persisted locally. Convert categories to bounded reflection-strength and roughness lighting inputs, then mass-weight the resulting eight-channel profile at display time. Pigment masses and spectral color mixing stay unchanged; the eight-channel catalog profile is an approximation where multiple paints share a color recipe. |

@@ -92,6 +92,16 @@ impl Plan {
         from: Key<'_>,
         to: Key<'_>,
     ) -> Result<Self, String> {
+        Self::sample(request, plate, position, from, to, None)
+    }
+    pub(crate) fn sample(
+        request: &Request,
+        plate: &str,
+        position: usize,
+        from: Key<'_>,
+        to: Key<'_>,
+        only: Option<u32>,
+    ) -> Result<Self, String> {
         if !(1..=MOST).contains(&request.count) {
             return Err(format!("count has to be from 1 to {MOST}."));
         }
@@ -142,7 +152,7 @@ impl Plan {
             }
             .into());
         }
-        let poses = (1..=request.count)
+        let poses = (only.unwrap_or(1)..=only.unwrap_or(request.count))
             .map(|number| {
                 let share = (request.ease).at(number as f32 / (request.count + 1) as f32);
                 let nearer = if share < 0.5 { from } else { to };

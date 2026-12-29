@@ -955,3 +955,19 @@ impl<E: PerPlate> Plates<E> {
 pub fn stack_films(dims: CanvasDims, films: Vec<(Arc<Film>, [i32; 2])>) -> Vec<Command> {
     stack(dims.canvas_bounds(), dims, None, films)
 }
+
+// Temporarily park the user's restoration slot while streaming scratch drawings.
+impl<E: PerPlate> Plates<E> {
+    pub(crate) fn stream_guard(&mut self) -> impl FnOnce(&mut Self) {
+        let removed = self.removed.take();
+        let drawn = self.drawn;
+        move |plates| {
+            plates.removed = removed;
+            plates.drawn = drawn;
+            plates.stale = true;
+        }
+    }
+    pub(crate) fn release_scratch(&mut self) {
+        self.removed = None;
+    }
+}

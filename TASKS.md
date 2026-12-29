@@ -1,5 +1,8 @@
 # Current tasks
 
+- [x] 0.7.3 stream interpolated animation on one glass plate. DX12 matched all eight editable frames and resumed PNG output. Watcher completed 20 frames from 1600x900 artwork at 720x405, peak process working set 5.48 GiB (not a VRAM measurement). Release 120 Hz benchmark p95 3.35 ms over 1,200 samples.
+- [ ] Check pen response and display scaling at 100% and 150% with the 0.7.3 build.
+
 - [x] 0.7.2 procedural oil and reusable recipes. Seven seeded tools expand into editable strokes. DX12 verified deterministic replay, seed changes, transformed layered recipes, clipping and invalid input rejection.
 
 - [x] Defer headless canvas shading until the pass ends. Verified 26 targeted tests, exact VII output, queue worker recovery and 2.76 ms p95 on the release 120 Hz desktop benchmark. See [measurements](docs/PERFORMANCE_071.md).

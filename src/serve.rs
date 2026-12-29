@@ -18,6 +18,7 @@ mod plate_requests;
 mod portrait;
 mod procedural;
 mod production;
+mod streaming;
 pub(crate) mod stroke_changes;
 mod stroke_report;
 pub(crate) mod vision;
@@ -451,6 +452,7 @@ pub enum ServeRequest {
         expected_revision: Option<u64>,
     },
     /// Writes the film as a GIF, an MP4 or numbered images.
+    StreamFilm(streaming::Options),
     RenderFilm {
         #[serde(default)]
         transparent: bool,
@@ -1734,6 +1736,7 @@ impl ServeSession {
                 }
                 Ok(serde_json::json!({ "files": files }))
             }
+            ServeRequest::StreamFilm(options) => self.stream_film(options),
             ServeRequest::RenderFilm {
                 transparent,
                 light_keys,

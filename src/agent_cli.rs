@@ -363,6 +363,7 @@ const SERVE_OPERATIONS: &[&str] = &[
     "change_film",
     "set_camera",
     "add_in_betweens",
+    "stream_film",
     "render_film",
     "inspect_pixel",
     "inspect_region",

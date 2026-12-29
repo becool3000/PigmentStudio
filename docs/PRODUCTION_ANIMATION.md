@@ -23,3 +23,18 @@ Call plan_scene with representative full-frame poses. Reuse the returned scene i
 Use change_mix on a copied pose for an eased pigment transition with add_in_betweens. Keep the order of brush loads and stroke IDs intact. Board ink is a fixed foreground overlay. Use dark oil for lines that move on the glass. Test metallic strokes on their plate under two light angles.
 
 For delivery use render_film with light_keys and optionally transparent true for PNG frames. Test transparency on the intended background. Save the .pigment project and the export request. See [animation tools](AGENT_TOOLS.md#animation-production-tools) for exact parameters.
+
+## Streaming between keys in 0.7.3
+
+Use headless `stream_film` when only one glass plate moves. Keep the board and other plates static, with no camera keys. Select the animated plate. Make at least two poses by copying a drawing and changing its strokes, pigment loads or offset. Use a hold for stillness. Save a .pigment copy of your keys first.
+
+```json
+{"op":"stream_film","out":"creek.gif","count":9,"ease":"both","looped":true,"max_edge":720}
+{"op":"stream_film","out":"frames","count":9,"ease":"both","looped":true,"transparent":true}
+```
+
+Choose a new .gif, .mp4 or PNG directory. The current frame rate and pose holds are preserved. Count adds 1 to 60 temporary drawings per gap. Looped adds the closing transition without duplicating the first key. Two single-frame keys with count 9 and looped true produce 20 frames. Use up to 3,600 frames. Light keys use the final frame numbers. Transparent output requires PNGs and a hidden board. The canvas and key poses still need to fit in memory. Only one generated drawing is retained at a time and two PNG encoders can work in parallel.
+
+For an interrupted PNG sequence, inspect the last contiguous set of completed frames. Reissue the identical request with `start_frame` set to the first missing frame, counted from 1. Studio decodes earlier PNGs and checks dimensions. It refuses to overwrite later files. Move any later frames aside first. Use a fresh directory when the artwork, timing or settings have changed. Resume does not compare the content of earlier images to the current keys. A failed GIF or MP4 export must restart from the beginning.
+
+For editable in-betweens use add_in_betweens. Use render_film for cameras or multiple animated plates. Independent recording sequences can still use [Batch production](BATCH_PRODUCTION.md).

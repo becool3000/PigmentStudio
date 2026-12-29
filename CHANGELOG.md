@@ -4,6 +4,12 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.3]
+
+- Stream temporary in-betweens from one animated plate to GIF, MP4 or numbered PNGs.
+- Reuse static artwork, encode PNGs in parallel and resume a sequence from a chosen frame.
+- Follow the streaming examples in /pigment and guide PRODUCTION_ANIMATION.md.
+
 ## [0.7.2]
 
 - Paint grass, foliage, fur, water, clouds, texture and scumble with seeded oil strokes.

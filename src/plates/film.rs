@@ -248,6 +248,14 @@ impl<E: PerPlate> Plates<E> {
         request: &in_betweens::Request,
         recording: &Recording,
     ) -> Result<Plan, String> {
+        self.plan_sample(request, recording, None)
+    }
+    pub(crate) fn plan_sample(
+        &self,
+        request: &in_betweens::Request,
+        recording: &Recording,
+        only: Option<u32>,
+    ) -> Result<Plan, String> {
         let from = request.from.as_deref().unwrap_or(self.drawing_id());
         let (plate, from) = self
             .find_drawing(from)
@@ -278,7 +286,17 @@ impl<E: PerPlate> Plates<E> {
                 events: &parked.map_or(recording, |parked| &parked.recording).events,
             }
         };
-        Plan::new(request, &self.list[plate].id, from + 2, key(from), key(to))
+        match only {
+            None => Plan::new(request, &self.list[plate].id, from + 2, key(from), key(to)),
+            Some(n) => Plan::sample(
+                request,
+                &self.list[plate].id,
+                from + 2,
+                key(from),
+                key(to),
+                Some(n),
+            ),
+        }
     }
 
     fn new_drawing_id(&mut self) -> String {

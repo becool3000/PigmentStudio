@@ -17,6 +17,8 @@ For several independent recorded assets, prepare one job per PNG and run `python
 
 ## Animation
 
+For a single moving glass plate read [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073). Use stream_film with count and optional looped for temporary in-betweens. Resume PNGs with start_frame only when the keys and settings match. Keep cameras and multiple moving plates on render_film.
+
 Read [Production animation](PRODUCTION_ANIMATION.md) and the [animation requests](AGENT_TOOLS.md#animation-production-tools). Use plan_scene once per shot and reuse scene with each plan_target crop origin. Measure stationary regions with inspect_flicker on eight frames first. For pigment transitions change_mix on a copied pose before add_in_betweens. Board ink stays in front. Paint moving lines in oil. Supply light_keys to render_film for a light and tilt sweep. For transparent delivery use transparent true with a new PNG folder. Save the project, scene object and export settings.
 
 ## Production painting

@@ -1,5 +1,7 @@
 # Agent tools for looking, painting and remembering
 
+For headless stream_film with one animated plate see [Streaming between keys](PRODUCTION_ANIMATION.md#streaming-between-keys-in-073).
+
 See [Procedural painting](PROCEDURAL_PAINTING.md) for seven seeded oil tools, save_recipe, load_recipe and reusable layered paint_recipe events. Use `guide PROCEDURAL_PAINTING.md` from Studio.
 
 See [Batch production](BATCH_PRODUCTION.md) for bulk_apply, its profile, and --production with status, pause and resume. These tools are for headless work.

@@ -51,7 +51,7 @@ Copy-Item target\release\pigment-studio-ink.exe, README.md, CHANGELOG.md, LICENS
 # Studio is a window program: only waiting for the process makes PowerShell wait for it.
 $compile = Start-Process target\release\pigment-studio-ink.exe -ArgumentList '--compile-shaders', "$files\shaders" -Wait -PassThru -WindowStyle Hidden
 if ($compile.ExitCode -ne 0 -or -not (Get-ChildItem "$files\shaders\*.dxbc")) { throw 'Compiling the shaders failed.' }
-Copy-Item docs\RECORDING_FORMAT.md, docs\recording-v1.schema.json, docs\PAINTING_GUIDE.md, docs\BATCH_PRODUCTION.md, docs\AGENT_TOOLS.md, docs\PROCEDURAL_PAINTING.md "$files\docs"
+Copy-Item docs\RECORDING_FORMAT.md, docs\recording-v1.schema.json, docs\PAINTING_GUIDE.md, docs\BATCH_PRODUCTION.md, docs\AGENT_TOOLS.md, docs\PROCEDURAL_PAINTING.md, docs\PRODUCTION_ANIMATION.md "$files\docs"
 Copy-Item demos\studio-essentials-mixing-matrix.pigment "$files\demos"
 
 $tool = @('run', '--quiet', '--locked', '-p', 'pigment-update', '--features', 'release-tool', '--bin', 'pigment-release', '--')
