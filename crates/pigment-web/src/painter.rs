@@ -228,11 +228,10 @@ impl Painter {
         let Some(&material) = self.paint.rack_sheen.get(slot) else {
             return;
         };
-        self.add_load();
-        self.commands.push(Command::ServiceMaterial(
+        self.commands.push(self.workbench.session.dip(
             self.brush,
             BrushService::DipRack(slot),
-            material,
+            Some(material),
         ));
         self.samples_changed = true;
     }
@@ -273,11 +272,10 @@ impl Painter {
         if point != [palette as u32, x as u32, y as u32] || !*locked(&verified) {
             return None;
         }
-        let slot = self.workbench.session.jars.iter().position(|full| !full)?;
+        let slot = self.workbench.session.free_jar()?;
         self.end();
         self.snapshot();
-        self.workbench.session.jars[slot] = true;
-        self.commands.push(Command::SaveSwatch(
+        self.commands.push(self.workbench.session.fill_jar(
             slot,
             surface(palette),
             [x as u32, y as u32],
@@ -292,9 +290,11 @@ impl Painter {
         }
         self.end();
         self.snapshot();
-        self.add_load();
-        self.commands
-            .push(Command::Service(self.brush, BrushService::DipCustom(slot)));
+        self.commands.push(self.workbench.session.dip(
+            self.brush,
+            BrushService::DipCustom(slot),
+            None,
+        ));
         self.samples_changed = true;
     }
 
@@ -304,8 +304,7 @@ impl Painter {
         }
         self.end();
         self.snapshot();
-        self.workbench.session.jars[slot] = false;
-        self.commands.push(Command::RemoveSwatch(slot));
+        self.commands.push(self.workbench.session.empty_jar(slot));
         self.samples_changed = true;
     }
 
@@ -325,9 +324,7 @@ impl Painter {
     pub fn clean_brush(&mut self) {
         self.end();
         self.snapshot();
-        self.workbench.session.loads[self.brush.index()] = 0.;
-        self.commands
-            .push(Command::Service(self.brush, BrushService::Wipe(0.)));
+        self.commands.push(self.workbench.session.clean(self.brush));
         self.samples_changed = true;
     }
 
@@ -384,19 +381,13 @@ impl Painter {
         self.snapshot();
         self.input_at.get_or_insert(at);
         let surface = surface(palette);
-        self.use_paint(surface, 1, pressure);
-        self.stroke = Some(Stroke::start_full_dims(
-            if pen { Source::Pen } else { Source::Mouse },
-            sample(x, y, pressure, at),
-            self.size(),
-            surface,
+        self.stroke = Some(self.workbench.start_oil(
             self.brush,
-            self.workbench.angle.to_radians(),
-            // As on the desktop, a brush follows its path only on the canvas.
-            surface == Surface::Canvas,
-            self.workbench.session.loads[self.brush.index()],
-            self.paint.tile,
+            if pen { Source::Pen } else { Source::Mouse },
+            surface,
+            sample(x, y, pressure, at),
             true,
+            self.paint.tile,
             self.paint.dims,
             &mut self.commands,
         ));
@@ -410,15 +401,14 @@ impl Painter {
         let before = self.commands.len();
         let surface = stroke.surface;
         stroke.extend(sample(x, y, pressure, at), &mut self.commands);
-        self.use_paint(surface, self.commands.len() - before, pressure);
+        self.workbench
+            .consume(self.brush, surface, self.commands.len() - before, pressure);
     }
 
     pub fn end(&mut self) {
         if let Some(stroke) = self.stroke.take() {
-            let surface = stroke.surface;
-            let before = self.commands.len();
-            stroke.finish(&mut self.commands);
-            self.use_paint(surface, self.commands.len() - before, 1.);
+            self.workbench
+                .finish_oil(self.brush, stroke, &mut self.commands);
             // Setting the flow that is already off samples the brush colors again.
             self.commands.push(Command::AutoFlow(self.brush, false));
             self.samples_changed = true;
@@ -429,16 +419,7 @@ impl Painter {
     /// waits here while the graphics card is behind. Returns whether it drew anything.
     pub fn frame(&mut self) -> Result<bool, JsError> {
         if let Some(Ok(Ok(bytes))) = self.load_result.as_ref().map(|r| r.try_recv()) {
-            for brush in Brush::ALL {
-                let lanes = brush.load_lanes();
-                let stride = crate::gpu::PIGMENT_BYTES;
-                let mass: f32 = bytes[lanes.start as usize * stride..lanes.end as usize * stride]
-                    .chunks_exact(stride)
-                    .flat_map(|p| p[..32].chunks_exact(4))
-                    .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
-                    .sum();
-                self.workbench.session.loads[brush.index()] = (mass / 184000.).clamp(0., 1.);
-            }
+            self.workbench.session.reconcile(&bytes);
             self.load_result = None;
         }
         if locked(&self.timings).waiting >= MOST_WAITING {
@@ -561,6 +542,24 @@ impl Painter {
         }))
     }
 
+    /// Raw read-only probes for the desktop comparison.
+    pub fn probe(&mut self, index: usize) -> Result<js_sys::Promise, JsError> {
+        self.paint_waiting()?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let buffer = match index {
+            0 => self.paint.readback_brush_state(&self.device, &mut encoder),
+            1 => self.paint.readback_custom_jars(&self.device, &mut encoder),
+            _ => self.paint.swatch_readback(
+                &self.device,
+                &mut encoder,
+                surface(index == 3),
+                [200, 200],
+            ),
+        };
+        self.queue.submit([encoder.finish()]);
+        Ok(read(buffer, |rows| Ok(rows.to_vec())))
+    }
+
     /// The painting or the palette as RGBA bytes. Checks compare them with the desktop's.
     pub fn pixels(&mut self, palette: bool) -> Result<js_sys::Promise, JsError> {
         self.paint_waiting()?;
@@ -620,33 +619,12 @@ impl Painter {
         self.workbench.session.jars.get(slot) == Some(&true)
     }
 
-    /// Every dip adds a quarter, as on the desktop.
-    fn add_load(&mut self) {
-        let load = &mut self.workbench.session.loads[self.brush.index()];
-        *load = (*load + 0.25).min(1.);
-    }
-
     fn snapshot(&mut self) {
         self.sample_point = None;
         self.load_result = None;
-        let limit = self.paint.dims.max_history();
-        if self.undo_depth == limit {
-            self.workbench.history.pop_front();
-        }
-        self.undo_depth = (self.undo_depth + 1).min(limit);
-        self.workbench.snapshot();
-        self.commands.push(Command::Snapshot);
-    }
-
-    /// The load meter runs down with each contact on the canvas, as on the desktop.
-    fn use_paint(&mut self, surface: Surface, contacts: usize, pressure: f32) {
-        if surface == Surface::Palette {
-            return;
-        }
-        let size = (self.size() / 64.).clamp(0.4, 2.);
-        let used = (0.0008 * size * pressure).min(0.002) * contacts as f32;
-        let load = &mut self.workbench.session.loads[self.brush.index()];
-        *load = (*load - used).max(0.);
+        self.workbench
+            .remember(self.paint.dims.max_history(), &mut self.commands);
+        self.undo_depth = self.workbench.history.len();
     }
 
     fn copy_samples(&self, encoder: &mut wgpu::CommandEncoder) -> wgpu::Buffer {

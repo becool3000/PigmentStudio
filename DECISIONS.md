@@ -245,3 +245,7 @@ Wet transfer reads the paint buffers. Only the viewer needs the shaded canvas te
 ## Procedural oil recipes
 
 Expand seeded layers before normal agent validation and recording. The recording stays self-contained. File access is explicit through headless save_recipe and load_recipe. Only inline data enters paint requests. Lighting stays an optional suggestion so applying a patch does not relight the whole scene.
+
+## Shared oil tools
+
+Workbench owns oil stroke setup, completion, load estimates, verified load reconciliation and snapshot bookkeeping. Session owns jar and brush service transitions. Keep pointer policy, asynchronous readback and presentation in each host. Compare host behavior with the DX12 fixture in TESTING.md.

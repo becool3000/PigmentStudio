@@ -4,6 +4,10 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+### 0.7.5 Phase B
+
+- Shared oil brush, jar and history rules between Windows and the browser. Added automated canvas, palette and paint-state comparison.
+
 ### 0.7.5 Phase A
 
 - Isolate the browser speed test, guard jar sampling, submit pending paint before inspection and restore finger painting after pen use.

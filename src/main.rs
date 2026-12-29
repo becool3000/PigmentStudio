@@ -1737,7 +1737,6 @@ impl Studio {
         let limit = self.paint.dims.max_history();
         if self.undo_marks.len() == limit {
             self.undo_marks.remove(0);
-            self.workbench.history.pop_front();
         }
         self.undo_marks.push(UndoMark {
             event_count: self.recording.events.len(),
@@ -1745,8 +1744,7 @@ impl Studio {
             moved: None,
         });
         self.gpu_undo_depth = (self.gpu_undo_depth + 1).min(limit);
-        self.workbench.snapshot();
-        self.commands.push(Command::Snapshot);
+        self.workbench.remember(limit, &mut self.commands);
     }
 
     fn undo_label(&self) -> String {
@@ -1839,19 +1837,14 @@ impl Studio {
             }
             _ => service,
         };
-        let dose = if matches!(
+        if matches!(
             service,
             BrushService::DipRackLane(..)
                 | BrushService::DipCustomLane(..)
                 | BrushService::DipMetal(_, Some(_))
         ) {
             self.disable_flat_auto_flow();
-            0.25 / 3.0
-        } else {
-            0.25
-        };
-        let load = &mut self.workbench.session.loads[self.brush.index()];
-        *load = (*load + dose).min(1.0);
+        }
         let material = match service {
             BrushService::DipRack(slot) | BrushService::DipRackLane(slot, _) => self
                 .paint
@@ -1869,15 +1862,12 @@ impl Studio {
             brush: self.brush.into(),
             action: service.into(),
         });
-        self.commands.push(match material {
-            Some(material) => Command::ServiceMaterial(self.brush, service, material.values()),
-            None => Command::Service(self.brush, service),
-        });
+        self.commands.push(self.workbench.session.dip(
+            self.brush,
+            service,
+            material.map(|m| m.values()),
+        ));
         self.workbench_status.clear();
-        self.workbench.session.feed_ready[self.brush.index()] = true;
-        if self.workbench.session.auto_flow[self.brush.index()] {
-            self.workbench.session.loads[self.brush.index()] = 1.0;
-        }
         self.paint.layers.active = gpu::ActiveLayer::Paint;
         self.ink_selected = false;
         self.workbench.sampling = false;
@@ -1933,7 +1923,7 @@ impl Studio {
     fn clean_brush(&mut self) {
         self.end_stroke();
         self.snapshot();
-        self.workbench.session.loads[self.brush.index()] = 0.0;
+        let clean = self.workbench.session.clean(self.brush);
         let action = BrushService::Wipe(0.0);
         self.recording.events.push(RecordedEvent::Service {
             material: None,
@@ -1941,7 +1931,7 @@ impl Studio {
             brush: self.brush.into(),
             action: action.into(),
         });
-        self.commands.push(Command::Service(self.brush, action));
+        self.commands.push(clean);
         if self.workbench.session.auto_flow[self.brush.index()] {
             self.recording.events.push(RecordedEvent::AutoFlow {
                 brush: self.brush.into(),
@@ -1969,7 +1959,7 @@ impl Studio {
     }
 
     fn free_jar(&self) -> Option<usize> {
-        self.workbench.session.jars.iter().position(|full| !full)
+        self.workbench.session.free_jar()
     }
 
     fn fill_jar(&mut self, surface: Surface, [x, y]: [u32; 2]) {
@@ -1978,7 +1968,6 @@ impl Studio {
         };
         self.workbench.sampling = false;
         self.snapshot();
-        self.workbench.session.jars[slot] = true;
         self.recording.events.push(RecordedEvent::SaveSwatch {
             slot,
             surface: surface.into(),
@@ -1986,7 +1975,7 @@ impl Studio {
             y,
         });
         self.commands
-            .push(Command::SaveSwatch(slot, surface, [x, y]));
+            .push(self.workbench.session.fill_jar(slot, surface, [x, y]));
         self.reveal_jar = Some(slot);
         let source = match surface {
             Surface::Palette => "palette mixture",
@@ -2136,34 +2125,13 @@ impl Studio {
                     &mut self.commands,
                 )
             } else {
-                if surface == Surface::Canvas {
-                    let dep = (0.0008
-                        * (self.workbench.sizes[self.brush.size_index()] / 64.0).clamp(0.4, 2.0)
-                        * pressure)
-                        .min(0.002);
-                    let load = &mut self.workbench.session.loads[self.brush.index()];
-                    *load = (*load - dep).max(0.0);
-                }
-                let load_ratio = self.workbench.session.loads[self.brush.index()];
-                Stroke::start_full_dims(
-                    source,
-                    sample,
-                    self.workbench.sizes[self.brush.size_index()],
-                    surface,
+                self.workbench.start_oil(
                     self.brush,
-                    self.workbench.angle.to_radians(),
-                    self.auto_follow && surface == Surface::Canvas,
-                    load_ratio,
+                    source,
+                    surface,
+                    sample,
+                    self.auto_follow,
                     self.paint.tile,
-                    matches!(
-                        self.brush,
-                        Brush::Round
-                            | Brush::PaletteKnife
-                            | Brush::Flat
-                            | Brush::Filbert
-                            | Brush::Fan
-                            | Brush::SoftMop
-                    ),
                     self.paint.dims,
                     &mut self.commands,
                 )
@@ -2233,18 +2201,11 @@ impl Studio {
                 &mut self.commands,
             );
             if !self.ink_selected
-                && surface == Surface::Canvas
-                && !self.workbench.session.auto_flow[self.brush.index()]
+                && !self.splatter_selected
+                && self.paint.layers.active != gpu::ActiveLayer::Sketch
             {
-                let dabs = self.commands.len() - before;
-                if dabs > 0 {
-                    let dep = (0.0008
-                        * (self.workbench.sizes[self.brush.size_index()] / 64.0).clamp(0.4, 2.0)
-                        * pressure)
-                        .min(0.002);
-                    let load = &mut self.workbench.session.loads[self.brush.index()];
-                    *load = (*load - dabs as f32 * dep).max(0.0);
-                }
+                self.workbench
+                    .consume(self.brush, surface, self.commands.len() - before, pressure);
             }
         }
     }
@@ -2257,7 +2218,6 @@ impl Studio {
         self.rag_gesture = None;
         self.move_tool.cancel_drag();
         if let Some(stroke) = self.stroke.take() {
-            let before = self.commands.len();
             let surface = stroke.surface;
             let is_charcoal =
                 self.paint.layers.active == gpu::ActiveLayer::Sketch && surface == Surface::Canvas;
@@ -2268,7 +2228,12 @@ impl Studio {
             let round_pressure = stroke.has_round_pressure();
             let splatter =
                 !is_charcoal && !ink && self.splatter_selected && surface == Surface::Canvas;
-            stroke.finish(&mut self.commands);
+            if ink || is_charcoal || splatter {
+                stroke.finish(&mut self.commands);
+            } else {
+                self.workbench
+                    .finish_oil(self.brush, stroke, &mut self.commands);
+            }
             if !self.active_stroke_samples.is_empty() {
                 let samples = std::mem::take(&mut self.active_stroke_samples);
                 if splatter {
@@ -2309,15 +2274,6 @@ impl Studio {
                         tile: Some(self.paint.tile && surface == Surface::Canvas),
                         samples,
                     });
-                }
-            }
-            if !self.ink_selected && surface == Surface::Canvas {
-                let dabs = self.commands.len() - before;
-                if dabs > 0 {
-                    let dep = 0.0008
-                        * (self.workbench.sizes[self.brush.size_index()] / 64.0).clamp(0.4, 2.0);
-                    let load = &mut self.workbench.session.loads[self.brush.index()];
-                    *load = (*load - dabs as f32 * dep).max(0.0);
                 }
             }
         }
@@ -4791,17 +4747,7 @@ impl Studio {
             let _ = self.device.poll(wgpu::Maintain::Poll);
             match readback.try_recv() {
                 Ok(Ok(bytes)) => {
-                    for brush in Brush::ALL {
-                        let lanes = brush.load_lanes();
-                        let mass: f32 = bytes[lanes.start as usize * gpu::PIGMENT_BYTES
-                            ..lanes.end as usize * gpu::PIGMENT_BYTES]
-                            .chunks_exact(gpu::PIGMENT_BYTES)
-                            .flat_map(|p| p[..32].chunks_exact(4))
-                            .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
-                            .sum();
-                        self.workbench.session.loads[brush.index()] =
-                            (mass / 184_000.).clamp(0., 1.);
-                    }
+                    self.workbench.session.reconcile(&bytes);
                     self.load_readback = None;
                 }
                 Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -5140,8 +5086,7 @@ impl Studio {
                     {
                         self.end_stroke();
                         self.snapshot();
-                        self.workbench.session.jars[slot] = false;
-                        self.commands.push(Command::RemoveSwatch(slot));
+                        self.commands.push(self.workbench.session.empty_jar(slot));
                         self.workbench_status = format!("Emptied {name}.");
                     }
                 });

@@ -2,6 +2,7 @@ use super::*;
 use gpu::Dab;
 
 mod relight;
+mod web_parity;
 
 #[test]
 fn canvas_zoom_anchors_at_the_cursor_and_pan_moves_the_view() {

@@ -254,3 +254,7 @@ Use plain bulk_apply for maximum throughput. Monitored painting checks for cance
 ### Interpret errors
 
 Check `ok` on every response. A failed request retains the readable `error` string and adds `details` with a code and suggestion. Common field errors include a field path such as `events[1].diameter`, allowed values and a short received value where available. Indices in field paths start at zero. Use invalid_json for malformed lines, invalid_request for unsupported syntax, invalid_field to correct inputs, revision_conflict to refresh state, cancelled for partial work and operation_failed for other errors. A preflight result can still have ready false when the request itself succeeded.
+
+## Cross-platform checks
+
+From a development checkout use scripts/web-parity.ps1 with the local web build served on port 8931. Browser probes 0 and 1 return raw brush and jar bytes. Probes 2 and 3 sample canvas and palette at (200,200). These are diagnostic calls only. Use brush_state and inspect_pixel in Windows sessions.

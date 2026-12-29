@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] 0.7.5 Phase B. Shared oil tools and DX12/browser parity check. Chrome passed 29 actions with eight retained undo steps and maximum channel delta 1.
+
 - [x] 0.7.5 Phase A. Isolated browser benchmark, guarded jar sampling, fresh inspection, GPU brush load feedback, touch controls, presentation retries and memory-budgeted interactive undo. Passed 16 targeted desktop tests and the Chrome and Edge regression runs. Browser p95 was 14.8 and 15.3 ms respectively with synthetic input. The desktop 120 Hz benchmark presented 1,196 of 1,200 frames at 2.73 ms p95.
 - [ ] Validate 0.7.5 on physical pen and touch hardware, Windows scaling at 100% and 150%, delayed desktop jar cancellation and forced GPU loss. Browser crash recovery remains a later milestone.
 

@@ -2,6 +2,8 @@
 
 ## Browser checks in 0.7.5
 
+When comparing platforms, start with the same brush, two phthalo blue dips and the same pressure. Match the palette, dry steps and jar order too. Use the automated comparison in a source checkout before judging by eye.
+
 Use Fill Jar and tap a painted spot once. Escape cancels the pending selection. Wait for the result before clearing or undoing. Touch painting works after pen use. Enable **Ignore touch while painting with a pen** before resting a hand on the canvas. The setting ignores finger strokes until unchecked.
 
 Export a PNG before leaving. A browser close warning depends on user interaction and cannot restore your artwork. The View menu opens its speed test in a separate tab. Keep the test visible and close that tab when finished. On a GPU error, keep the painting tab open. The app retries presentation failures, but a lost device may require restarting from an earlier export.

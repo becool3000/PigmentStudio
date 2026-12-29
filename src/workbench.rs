@@ -1,4 +1,5 @@
-use crate::gpu::BRUSH_COUNT;
+use crate::gpu::{self, Brush, BrushService, Command, Surface, BRUSH_COUNT};
+use crate::stroke::{Sample, Source, Stroke};
 use std::collections::VecDeque;
 
 pub const CUSTOM_JAR_COUNT: usize = 64;
@@ -51,7 +52,116 @@ impl Default for Workbench {
     }
 }
 
+impl Session {
+    pub fn free_jar(&self) -> Option<usize> {
+        self.jars.iter().position(|full| !full)
+    }
+    pub fn fill_jar(&mut self, slot: usize, surface: Surface, point: [u32; 2]) -> Command {
+        self.jars[slot] = true;
+        Command::SaveSwatch(slot, surface, point)
+    }
+    pub fn empty_jar(&mut self, slot: usize) -> Command {
+        self.jars[slot] = false;
+        Command::RemoveSwatch(slot)
+    }
+    pub fn dip(
+        &mut self,
+        brush: Brush,
+        service: BrushService,
+        material: Option<[f32; 2]>,
+    ) -> Command {
+        let i = brush.index();
+        let split = matches!(
+            service,
+            BrushService::DipRackLane(..)
+                | BrushService::DipCustomLane(..)
+                | BrushService::DipMetal(_, Some(_))
+        );
+        let dose = if split { 0.25 / 3. } else { 0.25 };
+        self.loads[i] = if self.auto_flow[i] {
+            1.
+        } else {
+            (self.loads[i] + dose).min(1.)
+        };
+        self.feed_ready[i] = true;
+        match material {
+            Some(m) => Command::ServiceMaterial(brush, service, m),
+            None => Command::Service(brush, service),
+        }
+    }
+    pub fn clean(&mut self, brush: Brush) -> Command {
+        self.loads[brush.index()] = 0.;
+        Command::Service(brush, BrushService::Wipe(0.))
+    }
+    pub fn reconcile(&mut self, bytes: &[u8]) {
+        for brush in Brush::ALL {
+            let lanes = brush.load_lanes();
+            let stride = gpu::PIGMENT_BYTES;
+            let mass: f32 = bytes[lanes.start as usize * stride..lanes.end as usize * stride]
+                .chunks_exact(stride)
+                .flat_map(|p| p[..32].chunks_exact(4))
+                .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+                .sum();
+            self.loads[brush.index()] = (mass / gpu::BRUSH_CAPACITY).clamp(0., 1.);
+        }
+    }
+}
+
 impl Workbench {
+    pub fn remember(&mut self, limit: usize, commands: &mut Vec<Command>) {
+        if self.history.len() == limit {
+            self.history.pop_front();
+        }
+        self.snapshot();
+        commands.push(Command::Snapshot);
+    }
+
+    pub fn consume(&mut self, brush: Brush, surface: Surface, count: usize, pressure: f32) {
+        if surface == Surface::Palette || self.session.auto_flow[brush.index()] {
+            return;
+        }
+        let size = (self.sizes[brush.size_index()] / 64.).clamp(0.4, 2.);
+        let used = (0.0008 * size * pressure).min(0.002) * count as f32;
+        let load = &mut self.session.loads[brush.index()];
+        *load = (*load - used).max(0.);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_oil(
+        &mut self,
+        brush: Brush,
+        source: Source,
+        surface: Surface,
+        sample: Sample,
+        follow: bool,
+        tile: bool,
+        dims: gpu::CanvasDims,
+        commands: &mut Vec<Command>,
+    ) -> Stroke {
+        self.consume(brush, surface, 1, sample.pressure);
+        Stroke::start_full_dims(
+            source,
+            sample,
+            self.sizes[brush.size_index()],
+            surface,
+            brush,
+            self.angle.to_radians(),
+            follow && surface == Surface::Canvas,
+            self.session.loads[brush.index()],
+            tile,
+            true,
+            dims,
+            commands,
+        )
+    }
+
+    pub fn finish_oil(&mut self, brush: Brush, stroke: Stroke, commands: &mut Vec<Command>) {
+        let surface = stroke.surface;
+        let before = commands.len();
+        stroke.finish(commands);
+        self.consume(brush, surface, commands.len() - before, 1.);
+    }
+
     pub fn snapshot(&mut self) {
         if self.history.len() == MAX_UNDO {
             self.history.pop_front();
