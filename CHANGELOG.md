@@ -4,6 +4,9 @@ All notable changes to Pigment Studio are documented in this file.
 
 ## [Unreleased]
 
+- Add a browser prototype in `crates/pigment-web`. It paints with the six oil brushes and pen pressure through WebGPU, using the desktop's stroke code and shaders.
+- Contributions are now bug reports, testing and ideas. The project no longer accepts pull requests.
+
 ## [0.7.4]
 
 - Browse ten starter recipes with list_recipes and get_recipe. Follow [seven lessons](docs/QUICKSTART.md) with Claude Code, Codex or Gemini.

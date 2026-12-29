@@ -2,11 +2,12 @@
 
 Use standard Rust naming. Files, modules, functions, and fields use `snake_case`. Types and traits use `PascalCase`. Constants use `SCREAMING_SNAKE_CASE`.
 
-The repository is a Cargo workspace with four crates:
+The repository is a Cargo workspace with five crates:
 - `.` (`pigment-prototype` -> binary `pigment-studio-ink`, `GPL-3.0-only`)
 - `crates/pigment-engine` (`pigment-engine`, `MIT` — spectral Kubelka-Munk math & WGSL shaders)
 - `crates/pigment-blender` (`pigment-blender`, `MIT` — C-ABI native GPU bridge for Blender 4.2+)
 - `crates/pigment-update` (`pigment-update`, `GPL-3.0-only` — signed updates, plus the optional `pigment-release` publishing tool)
+- `crates/pigment-web` (`pigment-web`, `GPL-3.0-only` — browser prototype, built for `wasm32` only)
 
 | Path | Responsibility |
 | --- | --- |
@@ -49,6 +50,9 @@ The repository is a Cargo workspace with four crates:
 | `src/agent_skill.rs` | Installs and refreshes the `/pigment` skill for Claude Code. |
 | `src/updates.rs` | Background update check, toolbar button, update dialog and restart. |
 | `src/window_placement.rs` | Multi-monitor / DPI-safe window bounds persistence. |
+| `crates/pigment-web/src/lib.rs` | Compiles the desktop's paint, stroke and pigment modules for the browser, and stands in for the two types of its film modules. |
+| `crates/pigment-web/src/painter.rs`, `screen.rs` | The browser's painting session, undo, frames, timings and the canvas it draws on. |
+| `crates/pigment-web/www/` | The page: pointer input, controls and the 120 Hz test. `pkg/` is built and not committed. |
 | `src/tests.rs` | Unit and DX12 hardware integration tests. |
 
 ## Coordinate spaces and surfaces
@@ -59,6 +63,7 @@ The repository is a Cargo workspace with four crates:
 
 ## Performance and safety rules
 
+- `crates/pigment-web` compiles `src/gpu.rs`, `stroke.rs`, `splatter.rs`, `lens.rs`, `cabinet.rs`, `workbench.rs`, `pigment.rs` and `shader_progress.rs`. Mark anything there that needs files, threads, blocking waits or other desktop modules with `#[cfg(not(target_arch = "wasm32"))]`.
 - Only run one build at a time. Active Windows processes lock the output executable (`pigment-studio-ink.exe`), causing `os error 5 (Access is denied)` during linking. Close running instances before invoking `cargo build` or `cargo test`.
 - The user's Desktop shortcut opens their installed release, not a source build. Start source builds from `target\release\pigment-studio-ink.exe` for manual testing.
 - Keep the Win32 pointer subclass callback (`window_proc`) fast and non-blocking; do not allocate heavily inside input handlers.

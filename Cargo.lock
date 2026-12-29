@@ -2247,6 +2247,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pigment-web"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "egui",
+ "js-sys",
+ "pigment-engine",
+ "png",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
 name = "pin-project"
 version = "1.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"

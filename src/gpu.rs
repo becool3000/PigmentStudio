@@ -1,4 +1,5 @@
 use std::num::NonZeroU64;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use wgpu::util::DeviceExt;
@@ -1435,18 +1436,24 @@ impl PaintGpu {
                 cache: None,
             })
         };
+        // Browsers compile in the background and have no threads to share the work with.
+        #[cfg(target_arch = "wasm32")]
+        let compiled = crate::shader_progress::PAINT
+            .map(|entry| crate::shader_progress::track(progress, 0, || pipeline(entry)));
         // Compiling takes seconds when the shader cache is empty, so share the work.
-        let [flow_ink, flow_paint, gather, apply, display, choose_slots, service, preview] =
-            std::thread::scope(|scope| {
-                std::array::from_fn(|i| {
-                    scope.spawn(move || {
-                        crate::shader_progress::track(progress, i, || {
-                            pipeline(crate::shader_progress::PAINT[i])
-                        })
+        #[cfg(not(target_arch = "wasm32"))]
+        let compiled = std::thread::scope(|scope| {
+            std::array::from_fn(|i| {
+                scope.spawn(move || {
+                    crate::shader_progress::track(progress, i, || {
+                        pipeline(crate::shader_progress::PAINT[i])
                     })
                 })
-                .map(|thread| thread.join().expect("compile a paint shader"))
-            });
+            })
+            .map(|thread| thread.join().expect("compile a paint shader"))
+        });
+        let [flow_ink, flow_paint, gather, apply, display, choose_slots, service, preview] =
+            compiled;
         Self {
             dims,
             export16: std::sync::OnceLock::new(),
@@ -3250,6 +3257,7 @@ impl PaintGpu {
     }
 
     /// Fails without changing anything if there is no memory for the copy.
+    #[cfg(not(target_arch = "wasm32"))]
     fn readback_project(
         &self,
         device: &wgpu::Device,
@@ -3286,6 +3294,7 @@ impl PaintGpu {
 
     /// Restores a checkpoint outside the desktop undo ring. Each piece ends at
     /// a layer boundary or after CHECKPOINT_PIECE bytes, just as on readback.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn restore_checkpoint(
         &mut self,
         device: &wgpu::Device,
@@ -3332,6 +3341,7 @@ impl PaintGpu {
 
     /// Hands out the bytes of a project one after another, in pieces of at most
     /// [`PLATE_READBACK`], so the whole of it never has to fit in memory.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn read_project_in_pieces(
         &self,
         device: &wgpu::Device,
@@ -3352,6 +3362,7 @@ impl PaintGpu {
     }
 
     #[cfg(test)]
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn readback_project_bytes(
         &self,
         device: &wgpu::Device,
@@ -3486,6 +3497,7 @@ impl PaintGpu {
     }
 
     /// Renders `kind` and writes it as a PNG at [`PaintGpu::export_bits`] bits per channel.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn export_png(
         &self,
         device: &wgpu::Device,
@@ -3518,6 +3530,7 @@ impl PaintGpu {
         Self::map_readback(device, &buffer, |bytes| unpad_rgba(bytes, self.dims))
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn readback_gif_frames(
         &mut self,
         device: &wgpu::Device,
@@ -3538,6 +3551,7 @@ impl PaintGpu {
         frames
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn preview_gif_frame(
         &mut self,
         queue: &wgpu::Queue,
@@ -3562,6 +3576,7 @@ impl PaintGpu {
     }
 
     // Keep the live preview and final export on the same display shader and frame path.
+    #[cfg(not(target_arch = "wasm32"))]
     fn render_gif_frames(
         &mut self,
         queue: &wgpu::Queue,
@@ -3755,6 +3770,7 @@ impl PaintGpu {
     }
 
     /// Read just the requested rows of the wet atlas, keeping the staging allocation bounded.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wet_map(
         &self,
         device: &wgpu::Device,
@@ -3886,6 +3902,7 @@ impl PaintGpu {
         self.update_display_atlas(encoder, [bounds]);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn sample_diagnostics(
         &self,
         device: &wgpu::Device,
@@ -3900,6 +3917,7 @@ impl PaintGpu {
             .expect("diagnostic GPU readback failed")
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn encode_diagnostics(
         &self,
         device: &wgpu::Device,
@@ -3978,6 +3996,7 @@ impl PaintGpu {
         staging
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn decode_diagnostics(slice: &[u8]) -> crate::notes::GpuDiagnostics {
         const LOAD_END: usize = 72 + BRUSH_LOAD_BYTES;
         const SUBSTRATE_END: usize = LOAD_END + 64;
@@ -4290,6 +4309,7 @@ pub fn export(buffer: wgpu::Buffer, path: PathBuf) -> Receiver<Result<PathBuf, S
 
 /// A buffer to read paint back with, or an error if there is no memory for it. Without this,
 /// wgpu ends the program and all unsaved paint is lost.
+#[cfg(not(target_arch = "wasm32"))]
 fn readback_buffer(device: &wgpu::Device, label: &str, size: u64) -> Result<wgpu::Buffer, String> {
     // wgpu reports a buffer that doesn't fit in memory as either kind.
     device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
@@ -4340,6 +4360,7 @@ const _: () = assert!(PLATE_READBACK.is_multiple_of(CHECKPOINT_PIECE as u64));
 
 /// The paint of a project on its way to a file: a copy of the painting itself, and the paint
 /// of the plates, which stays in graphics memory until it is written.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct ProjectPaint {
     painting: Vec<wgpu::Buffer>,
     plates: Vec<wgpu::Buffer>,
@@ -4349,6 +4370,7 @@ pub struct ProjectPaint {
     queue: wgpu::Queue,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl ProjectPaint {
     /// `plates` holds the paint that [`crate::plates::Plates::save`] returned. It goes through
     /// a buffer of at most `most` bytes, usually [`PLATE_READBACK`]. Takes all the graphics
@@ -4428,6 +4450,7 @@ fn read_through(
 }
 
 /// Writes a project on another thread. The file replaces an older one only when it is whole.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save_project(
     paint: ProjectPaint,
     meta: crate::project::ProjectMeta,
@@ -4440,6 +4463,7 @@ pub fn save_project(
     result
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn export_sized(
     buffer: wgpu::Buffer,
     dims: CanvasDims,
@@ -4467,6 +4491,7 @@ pub fn export_sized(
     result
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn export_palette(
     buffer: wgpu::Buffer,
     occupied: [bool; crate::workbench::CUSTOM_JAR_COUNT],
@@ -4523,6 +4548,7 @@ struct ExportedJar {
     ratios: Vec<(&'static str, f32)>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn write_palette(
     path: &std::path::Path,
     channels: &[[f32; 8]],
@@ -4537,6 +4563,7 @@ fn write_palette(
     export_named_palette(path, &entries)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn export_named_palette(
     path: &std::path::Path,
     entries: &[(String, [f32; 8])],
@@ -4594,6 +4621,7 @@ pub fn export_named_palette(
     Ok(())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_png_sized(
     path: &std::path::Path,
     pixels: &[u8],
@@ -4628,6 +4656,7 @@ pub enum PngChannels {
 }
 
 /// Writes RGBA samples as a 16-bit PNG. PNG stores 16-bit samples big-endian.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_png16_sized(
     path: &std::path::Path,
     pixels: &[u16],
@@ -4638,6 +4667,7 @@ pub fn write_png16_sized(
 }
 
 /// Writes the chosen channels of RGBA samples as a 16-bit PNG.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_png16_channels(
     path: &std::path::Path,
     pixels: &[u16],
@@ -4677,6 +4707,7 @@ pub fn write_png16_channels(
 }
 
 /// Builds every pipeline of the app, including those that are normally built on first use.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn compile_everything(device: &wgpu::Device) {
     PaintGpu::new(device);
     Export16::new(device);

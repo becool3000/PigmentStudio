@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pigment Studio in the browser</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="easel">
+    <canvas id="canvas" width="1024" height="1024" aria-label="Painting canvas"></canvas>
+    <div id="ring" hidden></div>
+    <p id="notice" role="status">Preparing the paint…</p>
+  </div>
+</main>
+<aside>
+  <h1>Pigment Studio</h1>
+  <p class="lead">Oil paint in your browser. Dip the brush in a pigment, then paint. A pen changes the stroke with pressure.</p>
+
+  <section>
+    <h2>Pigments</h2>
+    <div id="pigments"></div>
+    <div class="meter"><span>Paint on brush</span><meter id="load" min="0" max="1" value="0"></meter></div>
+  </section>
+
+  <section>
+    <h2>Brush</h2>
+    <div id="brushes"></div>
+    <label class="size">Size <input id="size" type="range" min="4" max="200" step="1"><output id="size-text"></output></label>
+  </section>
+
+  <section class="actions">
+    <button id="clean">Clean brush</button>
+    <button id="undo">Undo</button>
+    <button id="dry">Dry canvas</button>
+    <button id="clear">Clear</button>
+  </section>
+
+  <section>
+    <h2>Speed</h2>
+    <p id="timing">Paint a stroke to see how long it takes.</p>
+    <button id="benchmark">Run 10-second test</button>
+  </section>
+</aside>
+<script type="module" src="page.js"></script>
+</body>
+</html>

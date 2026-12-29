@@ -49,6 +49,10 @@ Studio checks GitHub Releases on a background thread after the desktop window pr
 
 The download is unpacked beside the program and used only after its signature, size and SHA-256 pass. After the usual unsaved-painting prompt the window closes, the files are swapped and the new version starts with the saved painting. The old process waits until the new window has presented a frame, and otherwise restores the previous files and reopens. Paintings in the program folder are never replaced. See [Releasing](docs/RELEASING.md).
 
+## Browser prototype
+
+`crates/pigment-web` is an experiment beside the desktop app. One page paints on a 1024 × 1024 canvas through WebGPU with the six oil brushes, eight pigments, pen pressure, undo, dry and clear. It compiles the desktop's stroke, pigment and GPU files and uses the same `paint.wgsl`. It has no mixing palette, layers, saving or animation yet. Pointer events replace the Win32 pen input, with the same pressure thresholds.
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for long-term directions and [TASKS.md](TASKS.md) for completed milestones and remaining hardware tablet checks.

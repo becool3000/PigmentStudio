@@ -223,6 +223,22 @@ rustflags = [
 
 The usual `cargo` commands then work unchanged. The libraries take about 650 MB, and the cache can be deleted afterwards.
 
+## Browser prototype
+
+This needs `rustup target add wasm32-unknown-unknown` and [wasm-pack](https://github.com/rustwasm/wasm-pack). Build and serve the page from the project root:
+
+```powershell
+wasm-pack build crates/pigment-web --target web --no-typescript --no-pack --out-dir www/pkg --locked --target-dir ../../target/web
+```
+
+```powershell
+python -m http.server 8931 --bind 127.0.0.1 --directory crates/pigment-web/www
+```
+
+Open http://localhost:8931 in Chrome or Edge. With the setup from [Building without Visual Studio](#building-without-visual-studio), first set `LIB` to its three library folders, separated by semicolons. Cargo does not pass the `rustflags` on to build scripts when it builds for a browser.
+
+Paint with each brush, mix two pigments wet, dry, undo and clear. With a tablet, check light and firm pressure, hovering without contact, and a hand resting on the screen. **Run 10-second test** paints the stroke of the desktop's `--benchmark` and shows the time from input to finished paint. Keep the page in view, because browsers slow hidden pages down.
+
 ## Painting skill
 
 Run `cargo test --locked agent_skill` for installing, keeping edited files, refreshing after an update and following a moved Studio. To try it without touching your own skills, set `CLAUDE_CONFIG_DIR` to an empty folder, run `skill install`, then run `python <folder>\skills\pigment\scripts\studio.py cli guide`.

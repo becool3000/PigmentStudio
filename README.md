@@ -90,13 +90,14 @@ The DX12 tests require a compatible GPU. Close any running copy of Pigment Studi
 ## Workspace & License
 
 - **Desktop App (`pigment-studio-ink`):** Licensed under [GNU GPL version 3 only](LICENSE).
+- **Browser prototype (`crates/pigment-web`):** GPL version 3 only. See [Browser prototype](TESTING.md#browser-prototype).
 - **Engine & Blender Bridge (`crates/pigment-engine`, `crates/pigment-blender`):** Licensed under MIT.
 
 Third-party dependencies and bundled fonts keep their own licenses. Official binary releases include third-party notices.
 
 ## Contribute
 
-Windows tablet testing and macOS and Linux ports are welcome. The current build uses Direct3D 12 and Win32 pointer input. See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [CONVENTIONS.md](CONVENTIONS.md).
+Bug reports, Windows tablet testing and ideas are welcome. The project does not accept code contributions. The current build uses Direct3D 12 and Win32 pointer input. See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md), and [CONVENTIONS.md](CONVENTIONS.md).
 
 ### Metal preview
 

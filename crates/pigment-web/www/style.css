@@ -1,0 +1,74 @@
+:root {
+  color-scheme: dark;
+  --room: #17181a;
+  --panel: #222427;
+  --raised: #2e3135;
+  --line: #4a4238;
+  --bronze: #c09a63;
+  --teal: #3fb5a8;
+  --text: #ece8e1;
+  --quiet: #b0aba2;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  background: var(--room);
+  color: var(--text);
+  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+main { display: grid; place-items: center; padding: 20px; min-height: 0; }
+#easel {
+  position: relative;
+  width: min(100%, calc(100vh - 40px));
+  aspect-ratio: 1;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--bronze), 0 14px 40px #0009;
+}
+#canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#ring {
+  position: absolute; left: 0; top: 0;
+  border: 1px solid #fff; border-radius: 50%;
+  mix-blend-mode: difference; pointer-events: none;
+}
+#notice {
+  position: absolute; inset: 0; margin: 0; padding: 32px;
+  display: grid; place-items: center; text-align: center;
+  background: var(--panel); font-size: 17px;
+}
+[hidden] { display: none !important; }
+aside {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  padding: 20px;
+  overflow-y: auto;
+}
+h1 { margin: 0; font-size: 20px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--bronze); }
+.lead { margin: 6px 0 0; color: var(--quiet); }
+section { margin-top: 22px; }
+button {
+  font: inherit; color: inherit; background: var(--raised);
+  border: 1px solid transparent; border-radius: 5px;
+  min-height: 38px; padding: 6px 10px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--bronze); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+button[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+button:disabled { opacity: .5; cursor: default; }
+#pigments, #brushes, .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#pigments button { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 13px; line-height: 1.2; }
+#pigments i { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #fff3; }
+.meter, .size { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.meter span { flex: none; }
+meter, input[type="range"] { flex: 1; min-width: 0; accent-color: var(--teal); }
+output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+#timing { margin: 0 0 10px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: pre-line; }
+#benchmark { width: 100%; }
+@media (max-width: 760px) {
+  body { display: block; height: auto; }
+  main { padding: 12px; }
+  #easel { width: min(100%, 70vh); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
