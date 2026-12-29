@@ -2203,8 +2203,9 @@ version = "0.3.3"
 
 [[package]]
 name = "pigment-prototype"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
+ "ab_glyph",
  "base64 0.22.1",
  "bytemuck",
  "clipboard-win",

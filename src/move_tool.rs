@@ -611,7 +611,10 @@ impl Studio {
         self.workbench_status = self.start_change(changes).err().unwrap_or_default();
     }
 
-    fn start_change(&mut self, changes: Vec<(usize, RecordedEvent)>) -> Result<(), String> {
+    pub(crate) fn start_change(
+        &mut self,
+        changes: Vec<(usize, RecordedEvent)>,
+    ) -> Result<(), String> {
         let tool = &mut self.move_tool;
         tool.known_events = self.recording.events.len();
         tool.mover

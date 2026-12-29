@@ -70,6 +70,32 @@ struct BatchUndo {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ServeRequest {
+    ListFonts,
+    ListText,
+    MeasureText {
+        style: Box<crate::lettering::Style>,
+    },
+    TextToMask {
+        style: Box<crate::lettering::Style>,
+        out: PathBuf,
+    },
+    AddText {
+        style: Box<crate::lettering::Style>,
+        expected_revision: Option<u64>,
+    },
+    PaintText {
+        style: Box<crate::lettering::Style>,
+        expected_revision: Option<u64>,
+    },
+    EditText {
+        index: usize,
+        style: Box<crate::lettering::Style>,
+        expected_revision: Option<u64>,
+    },
+    DeleteText {
+        index: usize,
+        expected_revision: Option<u64>,
+    },
     Workspace {
         request: Box<workspace::Request>,
     },
@@ -1305,6 +1331,50 @@ impl ServeSession {
         Ok(result)
     }
 
+    fn check_label(&self, index: usize) -> Result<(), String> {
+        let Some(old @ RecordedEvent::Lettering { .. }) = self.recording.events.get(index) else {
+            return Err("index must identify a lettering event from list_text".into());
+        };
+        self.guard_regions(std::slice::from_ref(old))?;
+        Ok(())
+    }
+
+    fn put_label(
+        &mut self,
+        style: crate::lettering::Style,
+        edit: Option<usize>,
+        expected: Option<u64>,
+    ) -> Result<serde_json::Value, String> {
+        if let Some(rev) = expected {
+            self.check_revision(rev)?;
+        }
+        if let Some(index) = edit {
+            self.check_label(index)?;
+        }
+        let (layer, mut result) = style.layout(self.paint.dims)?;
+        if result["spans"] == 0 {
+            return Err("Text falls entirely outside the canvas. Check measure_text.".into());
+        }
+        let event = RecordedEvent::Lettering {
+            layer: Box::new(layer),
+        };
+        self.plates.check_event(&event)?;
+        result["region_contacts"] =
+            serde_json::json!(self.guard_regions(std::slice::from_ref(&event))?);
+        let index = edit.unwrap_or(self.recording.events.len());
+        self.change_recording(|r| {
+            if edit.is_some() {
+                r.events[index] = event;
+            } else {
+                r.events.push(event);
+            }
+            Ok(index)
+        })?;
+        result["index"] = serde_json::json!(index);
+        result["revision"] = serde_json::json!(self.revision);
+        Ok(result)
+    }
+
     fn execute(&mut self, req: ServeRequest) -> Result<serde_json::Value, String> {
         if self.portrait.is_some() {
             self.guard_portrait(&req)?;
@@ -1342,6 +1412,70 @@ impl ServeSession {
             self.start_undo_boundary();
         }
         match req {
+            ServeRequest::ListFonts => Ok(serde_json::json!({"fonts":crate::lettering::fonts()})),
+            ServeRequest::ListText => {
+                let labels: Vec<_> = self
+                    .recording
+                    .events
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, e)| {
+                        if let RecordedEvent::Lettering { layer } = e {
+                            Some(serde_json::json!({"index":index,"style":layer.style}))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                Ok(serde_json::json!({"labels":labels,"revision":self.revision}))
+            }
+            ServeRequest::MeasureText { style } => Ok(style.layout(self.paint.dims)?.1),
+            ServeRequest::TextToMask { style, out } => {
+                let (layer, info) = style.layout(self.paint.dims)?;
+                if out
+                    .extension()
+                    .is_none_or(|ext| !ext.eq_ignore_ascii_case("png"))
+                {
+                    return Err("Mask output must end in .png".into());
+                }
+                layer.save_mask(self.paint.dims, &out)?;
+                Ok(info)
+            }
+            ServeRequest::AddText {
+                mut style,
+                expected_revision,
+            } => {
+                style.relief = 0.;
+                self.put_label(*style, None, expected_revision)
+            }
+            ServeRequest::PaintText {
+                mut style,
+                expected_revision,
+            } => {
+                if style.relief == 0. {
+                    style.relief = 3.;
+                }
+                self.put_label(*style, None, expected_revision)
+            }
+            ServeRequest::EditText {
+                index,
+                style,
+                expected_revision,
+            } => self.put_label(*style, Some(index), expected_revision),
+            ServeRequest::DeleteText {
+                index,
+                expected_revision,
+            } => {
+                if let Some(rev) = expected_revision {
+                    self.check_revision(rev)?;
+                }
+                self.check_label(index)?;
+                self.change_recording(|r| {
+                    r.events.remove(index);
+                    Ok(index)
+                })?;
+                Ok(serde_json::json!({"deleted":index,"revision":self.revision}))
+            }
             ServeRequest::Workspace { request } => self.workspace(*request),
             ServeRequest::WorkflowStart { workflow, out } => {
                 self.start_portrait(&workflow, out, false)
@@ -2258,4 +2392,60 @@ pub(crate) fn pixel_inspection(
         "dry_material": material_values(d.dry_sheen),
         "surface_material": material_values(d.surface_sheen),
     })
+}
+
+#[cfg(all(test, windows))]
+mod lettering_tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn lettering_on_dx12_can_edit_delete_and_undo() {
+        let mut s = ServeSession::new().unwrap();
+        fn call(s: &mut ServeSession, v: Value) -> Result<Value, String> {
+            s.handle_inner(serde_json::from_value(v).unwrap())
+        }
+        fn pixels(s: &ServeSession) -> Vec<u8> {
+            s.paint.readback_project_bytes(&s.device, &s.queue).unwrap()
+        }
+        call(
+            &mut s,
+            json!({"op":"set_canvas_size","width":384,"height":256}),
+        )
+        .unwrap();
+        let blank = pixels(&s);
+        let rev = s.revision;
+        let style = json!({"text":"Rain","size":62,"x":48,"y":52,"outline":2,"shadow":[3,5]});
+        call(&mut s, json!({"op":"measure_text","style":style})).unwrap();
+        assert!(call(
+            &mut s,
+            json!({"op":"add_text","style":{"text":"A","x":-500}})
+        )
+        .is_err());
+        assert_eq!(rev, s.revision);
+        let placed = call(
+            &mut s,
+            json!({"op":"paint_text","style":style,"expected_revision":rev}),
+        )
+        .unwrap();
+        let original = pixels(&s);
+        assert!(original != blank);
+        let idx = placed["index"].clone();
+        assert!(call(
+            &mut s,
+            json!({"op":"delete_text","index":idx,"expected_revision":rev})
+        )
+        .is_err());
+        call(&mut s, json!({"op":"edit_text","index":idx,"style":style})).unwrap();
+        let flat = pixels(&s);
+        assert!(flat != original);
+        call(&mut s, json!({"op":"delete_text","index":idx})).unwrap();
+        assert!(pixels(&s) == blank);
+        call(&mut s, json!({"op":"undo_strokes"})).unwrap();
+        assert!(pixels(&s) == flat);
+        call(&mut s, json!({"op":"undo_strokes"})).unwrap();
+        assert!(pixels(&s) == original);
+        let list = call(&mut s, json!({"op":"list_text"})).unwrap();
+        assert_eq!(list["labels"][0]["style"]["relief"], 3.0);
+    }
 }

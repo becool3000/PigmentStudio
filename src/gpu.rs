@@ -689,6 +689,15 @@ impl Dab {
         1.3 + 2.8 * pressure
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn lettering(bounds: [u32; 4], recipe: [f32; 8], relief: f32, angle: f32) -> Self {
+        let mut dab = Self::operation(bounds, 20);
+        dab.brush.copy_from_slice(&recipe[..4]);
+        dab.axis.copy_from_slice(&recipe[4..]);
+        dab.sweep = [relief, angle.sin(), angle.cos(), 0.];
+        dab
+    }
+
     pub fn operation(bounds: [u32; 4], operation: u32) -> Self {
         Self {
             bounds,
@@ -2231,7 +2240,7 @@ impl PaintGpu {
         use UndoLayer::*;
         let layers: &[UndoLayer] = match dab.mode[0] {
             0 if self.may_have_flakes => &[Paint, Substrate],
-            0 | 2 | 3 | 7 | 13 | 18 => &[Paint],
+            0 | 2 | 3 | 7 | 13 | 18 | 20 => &[Paint],
             4 => &[Paint, Ink, Dry, Substrate],
             9 | 10 => &[Ink],
             14 => &[Paint, Dry, Substrate],
@@ -2595,7 +2604,7 @@ impl PaintGpu {
                     } else {
                         preview_needed = true;
                     }
-                    if matches!(dab.mode[0], 0 | 18) && dab.bounds[1] < self.dims.height {
+                    if matches!(dab.mode[0], 0 | 18 | 20) && dab.bounds[1] < self.dims.height {
                         self.mark_painted(if dab.mode[3] != 0 {
                             self.dims.canvas_bounds()
                         } else {

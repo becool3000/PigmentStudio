@@ -18,6 +18,7 @@ mod html_viewer;
 mod in_betweens;
 mod inspection;
 mod lens;
+mod lettering;
 mod live_agent;
 mod move_tool;
 mod notes;
@@ -1310,6 +1311,7 @@ struct Studio {
     saving_note: Option<Receiver<Result<notes::Note, String>>>,
     adapter_info: wgpu::AdapterInfo,
     note_tool: bool,
+    lettering: lettering::Editor,
     move_tool: move_tool::MoveTool,
     notes_manager_open: bool,
     show_shortcuts: bool,
@@ -1538,6 +1540,7 @@ impl Studio {
             saving_note: None,
             adapter_info: adapter.get_info(),
             note_tool: false,
+            lettering: Default::default(),
             move_tool: Default::default(),
             notes_manager_open: false,
             show_shortcuts: false,
@@ -1721,6 +1724,7 @@ impl Studio {
         self.placement_result = None;
         self.paint.clear_undo_history();
         self.move_tool.reset();
+        self.lettering = Default::default();
         self.plates = Default::default();
         self.slide_tool = Default::default();
         self.film.start_over();
@@ -4100,6 +4104,10 @@ impl Studio {
 
                 ui.menu_button("Tools", |ui| {
                     menu_open = true;
+                    if ui.button("Lettering...").clicked() {
+                        self.lettering.open = true;
+                        ui.close_menu();
+                    }
                     let on_paint = self.paint.layers.active == gpu::ActiveLayer::Paint;
                     for (b, label) in [
                         (Brush::Round, "Round Brush"),
@@ -4707,6 +4715,7 @@ impl Studio {
             self.pigment_info_ui(ctx);
             self.sheen_menu_ui(ctx);
             self.guide_ui(ctx);
+            self.lettering_ui(ctx);
             self.notes_manager_ui(ctx);
             self.new_painting_ui(ctx);
             self.texture_set_ui(ctx);

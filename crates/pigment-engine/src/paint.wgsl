@@ -661,6 +661,18 @@ fn apply(@builtin(global_invocation_id) id: vec3<u32>) {
             }
         }
         canvas[at] = paint;
+    } else if (dab.mode.x == 20u) {
+        // A stencil supplies fresh oil without borrowing a brush or disturbing its load.
+        var mass = 3.0;
+        if (dab.sweep.x > 0.0) {
+            let p = vec2<f32>(pixel);
+            let along = dot(p, dab.sweep.zy);
+            let across = dot(p, vec2<f32>(-dab.sweep.y, dab.sweep.z));
+            let groove = across + 1.4 * sin(along * 0.063 + across * 0.12);
+            mass = dab.sweep.x * (1.0 + 0.32*sin(groove*2.7) + 0.24*sin(groove*0.72));
+        }
+        let fresh = Pigments(dab.brush, dab.axis, vec4<f32>(0.42,0.53,0.0,0.0), vec4<f32>(0.0));
+        canvas[at] = add(paint, scale(fresh, mass));
     } else if (dab.mode.x == 2u) {
             let tube = state.slots[pixel.x / 64u];
             if (tube == 0u) { return; }

@@ -346,10 +346,11 @@ impl ServeSession {
             }
             if matches!(
                 e,
-                RecordedEvent::Stroke {
-                    surface: SurfaceKind::Canvas,
-                    ..
-                }
+                RecordedEvent::Lettering { .. }
+                    | RecordedEvent::Stroke {
+                        surface: SurfaceKind::Canvas,
+                        ..
+                    }
             ) {
                 compile_into(
                     std::slice::from_ref(e),

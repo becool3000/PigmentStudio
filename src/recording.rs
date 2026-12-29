@@ -206,6 +206,9 @@ impl Default for PaintTransfer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RecordedEvent {
+    Lettering {
+        layer: Box<crate::lettering::Layer>,
+    },
     AutoFlow {
         brush: BrushKind,
         enabled: bool,
@@ -658,6 +661,9 @@ pub(crate) fn compile_into(
             flush(commands, *tile_state);
         }
         match event {
+            RecordedEvent::Lettering { layer } => {
+                layer.compile(dims, commands, |cmds| flush(cmds, *tile_state))?;
+            }
             RecordedEvent::Service {
                 brush,
                 action,

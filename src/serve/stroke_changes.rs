@@ -564,7 +564,16 @@ impl ServeSession {
             }
         };
         self.start_batch_undo_boundary();
-        if let Err(err) = self.replay_from(from) {
+        // Appending a label doesn't invalidate any existing paint or checkpoint.
+        let repaint = if from == before.len() && self.applied_len == from {
+            if let Some(ink) = self.ink.take() {
+                self.paint.resume_ink(&self.queue, ink);
+            }
+            self.advance_to_end()
+        } else {
+            self.replay_from(from)
+        };
+        if let Err(err) = repaint {
             self.recording.events = before;
             self.replay_from(from)?;
             return Err(err);

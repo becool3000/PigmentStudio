@@ -384,6 +384,14 @@ pub(crate) const SERVE_OPERATIONS: &[&str] = &[
     "inspect_tile",
     "inspect_scale",
     "inspect_composite",
+    "list_fonts",
+    "measure_text",
+    "text_to_mask",
+    "list_text",
+    "add_text",
+    "paint_text",
+    "edit_text",
+    "delete_text",
     "change_mix",
     "plan_scene",
     "inspect_flicker",
@@ -421,6 +429,11 @@ fn serve_capabilities(example: &Value) -> Value {
         "arguments": ["--serve"],
         "transport": "One JSON request and one JSON response per line on stdin/stdout. Keep the process open between calls.",
         "operations": SERVE_OPERATIONS,
+        "lettering": {
+            "guide":"AGENT_TOOLS.md#lettering-in-076",
+            "example":{"op":"paint_text","style":{"text":"Pocket","x":42,"y":32,"size":92,"recipe":[1,0,0,12,0,0,0,0],"relief":3}},
+            "editing":"Read list_text first. Pass the full style and event index to edit_text. Use expected_revision and undo_strokes."
+        },
         "reliability": {
             "guide":"AGENT_TOOLS.md",
             "autosave":{"op":"set_autosave","enabled":true,"directory":"recovery","interval_seconds":120,"keep":3},
