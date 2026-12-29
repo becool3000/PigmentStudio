@@ -5942,6 +5942,22 @@ fn undo_limits_follow_canvas_dimensions() {
 }
 
 #[test]
+fn dx12_history_budget_keeps_latest_complete_step() {
+    let mut rig = Rig::new();
+    let expected = rig.canvas(&[
+        Command::Initialize,
+        Command::Snapshot,
+        Command::Service(Brush::Round, BrushService::Dip(1)),
+        mark(200., 200., Surface::Canvas, Brush::Round),
+    ]);
+    rig.canvas(&[Command::Snapshot, Command::Clear(Surface::Canvas)]);
+    assert_eq!(rig.paint.trim_history(0), 1);
+    assert_eq!(rig.paint.trim_history(0), 0);
+    assert_eq!(rig.canvas(&[Command::Undo]), expected);
+    assert!(!rig.paint.can_undo());
+}
+
+#[test]
 fn dx12_clearing_undo_history_prevents_old_canvas_restores() {
     let mut rig = Rig::new();
     rig.canvas(&[Command::Initialize, Command::Snapshot]);

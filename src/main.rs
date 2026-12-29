@@ -3698,6 +3698,14 @@ impl Studio {
                 return;
             }
             let typing = showing_dialog || ctx.wants_keyboard_input();
+            if !typing && self.workbench.sampling && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.workbench.sampling=false;
+                if self.jar_sample.take().is_some() {
+                    self.placement_result=None;
+                    self.placement_pending=false;
+                }
+                self.workbench_status.clear();
+            }
             let can_undo = !self.placement_pending && !self.restoring_undo && self.replay_queue.is_empty()
                 && (self.gpu_undo_depth > 0
                     || self.slide_tool.can_undo()
@@ -4015,11 +4023,11 @@ impl Studio {
                         ui.close_menu();
                     }
                     ui.separator();
-                    if ui.button("Clear Paint Canvas").clicked() {
+                    if ui.add_enabled(!self.placement_pending, egui::Button::new("Clear Paint Canvas")).clicked() {
                         self.clear_paint_canvas();
                         ui.close_menu();
                     }
-                    if ui.button("Clear Mixing Palette").clicked() {
+                    if ui.add_enabled(!self.placement_pending, egui::Button::new("Clear Mixing Palette")).clicked() {
                         self.end_stroke();
                         self.snapshot();
                         self.recording.events.push(RecordedEvent::Clear {
@@ -4911,7 +4919,11 @@ impl Studio {
         }
 
         ui.horizontal_wrapped(|ui| {
-            if workbench_art::fill_jar_button(ui, self.workbench.sampling)
+            if ui
+                .add_enabled_ui(!self.placement_pending, |ui| {
+                    workbench_art::fill_jar_button(ui, self.workbench.sampling)
+                })
+                .inner
                 .on_hover_text(
                     "Then tap a mixed color on the canvas or palette to fill a custom jar",
                 )
@@ -6829,6 +6841,16 @@ impl Studio {
             self.document.changed();
         }
         self.commands.drain(..count);
+        if count > 0 && self.commands.is_empty() && self.undo_marks.len() == self.gpu_undo_depth {
+            for _ in 0..self.paint.trim_history(768 << 20) {
+                if self.undo_marks.is_empty() {
+                    break;
+                }
+                self.undo_marks.remove(0);
+                self.workbench.history.pop_front();
+                self.gpu_undo_depth -= 1;
+            }
+        }
         if count > 0 && self.commands.is_empty() && self.stroke.is_none() {
             // Some buttons wait for paint work, and this frame's layout still saw it.
             self.window.request_redraw();

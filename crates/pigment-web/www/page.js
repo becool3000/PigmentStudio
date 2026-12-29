@@ -14,11 +14,21 @@ const PEN_STARTS = 16 / 1024;
 const PEN_ENDS = 8 / 1024;
 
 function fail(message) {
+  failed = true;
   notice.textContent = message;
   notice.hidden = false;
   for (const part of [document.querySelector("header"), $("rail"), $("dock")]) part.inert = true;
 }
 
+const speedPage = new URLSearchParams(location.search).has("speed-test");
+let failed = false;
+let dirty = false;
+addEventListener("beforeunload", event => {
+  if (dirty && !speedPage) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 let painter;
 try {
   if (!navigator.gpu) {
@@ -109,8 +119,11 @@ function showLoads() {
 // Custom jars. While `sampling` is on, the next tap on the canvas or palette fills one.
 
 let sampling = false;
+let sampleId = 0;
 let filling = false; // while the graphics card looks for paint at the tapped point
 function sample(on, message = on ? "Tap a color on the canvas or palette to fill a jar." : "") {
+  sampleId++;
+  filling = false;
   sampling = on;
   document.body.classList.toggle("sampling", on);
   document.querySelector('#mixing [data-do="sample"]').setAttribute("aria-pressed", on);
@@ -123,20 +136,25 @@ async function fillJar(x, y) {
     sample(false, "Custom jar shelf full (64 jars). Empty a jar to make room.");
     return;
   }
+  const id = ++sampleId;
   filling = true;
   try {
     const [found] = await painter.has_paint(mixture, x, y);
+    if (id !== sampleId || failed) return;
     if (!found) {
       sample(true, "There is no paint there. Tap a color to fill a jar.");
       return;
     }
   } catch {
+    if (id !== sampleId) return;
     sample(true, "Could not check the paint. Try again.");
     return;
   } finally {
-    filling = false;
+    if (id === sampleId) filling = false;
   }
   const slot = painter.fill_jar(mixture, x, y);
+  if (slot == null) return sample(true, "Painting changed. Tap again.");
+  dirty = true;
   const source = mixture ? "palette mixture" : "canvas color";
   sample(false, `Filled Jar ${slot + 1} with ${source}.`);
   showTool();
@@ -162,6 +180,7 @@ function jarRow(slot) {
   empty.title = `Empty Jar ${slot + 1}`;
   empty.setAttribute("aria-label", empty.title);
   empty.onclick = () => {
+    dirty = true;
     painter.empty_jar(slot);
     sample(false, `Emptied Jar ${slot + 1}.`);
     showTool();
@@ -224,12 +243,13 @@ const actions = {
   },
   fps: () => showHud($("hud").hidden),
   dock: () => ($("dock").hidden = !$("dock").hidden),
-  benchmark: () => benchmark(),
+  benchmark: () => window.open("?speed-test", "_blank", "noopener"),
   shortcuts: () => $("shortcuts").showModal(),
   about: () => $("about").showModal(),
 };
 function run(action) {
-  if (testing || filling) return;
+  if (failed || testing || filling || speedPage) return;
+  if (["clear","clear-palette","dry","clean","undo"].includes(action)) dirty = true;
   actions[action]();
   showTool();
 }
@@ -269,7 +289,7 @@ wide.addEventListener("change", placeCare);
 
 $("size").oninput = () => { painter.set_size(Number($("size").value)); showTool(); };
 addEventListener("keydown", (event) => {
-  if (document.querySelector("dialog[open]")) return;
+  if (failed || speedPage || document.querySelector("dialog[open]")) return;
   const key = event.key.toLowerCase();
   const command = event.ctrlKey || event.metaKey;
   if (key === "escape") {
@@ -340,7 +360,7 @@ pad.addEventListener("keydown", (event) => {
 let active = null; // the pointer that holds the brush
 let surface = canvas; // what it paints on
 let painting = false; // false while a pen touches without enough pressure
-let penSeen = false;
+let activeType = "";
 let testing = false;
 
 function place(event) {
@@ -362,6 +382,7 @@ function paint(event) {
     active = null;
     fillJar(x, y);
   } else {
+    dirty = true;
     painter.begin(pen, surface === palette, x, y, pressure, event.timeStamp);
     painting = true;
   }
@@ -376,10 +397,14 @@ function lift(event) {
 }
 
 function press(event) {
-  penSeen ||= event.pointerType === "pen";
+  if (failed || speedPage) return;
+  if (event.pointerType === "pen" && event.button === 0 && activeType === "touch" && active !== null) {
+    lift({ pointerId: active });
+  }
   // A hand that rests on the screen beside the pen does not paint.
   if (testing || filling || active !== null || event.button !== 0) return;
-  if (event.pointerType === "touch" && penSeen) return;
+  if (event.pointerType === "touch" && $("pen-only").checked) return;
+  activeType = event.pointerType;
   event.preventDefault();
   active = event.pointerId;
   surface = event.currentTarget;
@@ -391,7 +416,10 @@ function press(event) {
 function drag(event) {
   if (event.pointerId !== active) return;
   const samples = event.getCoalescedEvents?.() ?? [];
-  (samples.length ? samples : [event]).forEach(paint);
+  for (const point of samples.length ? samples : [event]) {
+    if (active !== event.pointerId || filling || failed) break;
+    paint(point);
+  }
 }
 
 function showRing(event) {
@@ -454,14 +482,25 @@ function writeHud(text, ms) {
 }
 
 let shownAt = 0;
+let lastDepth = -1;
 let lastFrame = 0;
 let gap = 1000 / 60; // smoothed milliseconds between frames
 function frame(now) {
+  if (failed) return;
   requestAnimationFrame(frame);
   if (lastFrame) gap += (now - lastFrame - gap) * 0.05;
   lastFrame = now;
   if (test) feedTest(now);
-  painter.frame();
+  try { painter.frame(); } catch (error) {
+    fail(String(error));
+    return;
+  }
+  const [problem] = painter.take_errors();
+  if (problem) return fail("Graphics error. Keep this tab open. " + problem);
+  if (lastDepth !== painter.undo_depth()) {
+    lastDepth = painter.undo_depth();
+    showTool();
+  }
   const frames = readTimings();
   if (test) {
     test.frames.push(...frames);
@@ -478,8 +517,7 @@ function frame(now) {
       Math.max(gap - 1, paint),
     );
   }
-  const [problem] = painter.take_errors();
-  if (problem) fail(`The graphics card reported a problem. ${problem}`);
+
 }
 
 // The stroke of the desktop's --benchmark: 1,200 samples in 10 seconds.
@@ -503,12 +541,13 @@ function feedTest(now) {
 }
 
 export async function benchmark(seconds = 10) {
-  if (test || active !== null) return null;
+  if (!speedPage || testing || failed || active !== null) return null;
   testing = true;
   showHud(true);
   writeHud("Painting the test stroke…", 0);
   painter.seed_benchmark();
-  while (!painter.is_idle()) await new Promise(requestAnimationFrame);
+  while (!failed && !painter.is_idle()) await new Promise(requestAnimationFrame);
+  if (failed) throw new Error(notice.textContent);
   painter.take_timings();
   await new Promise((finish) => {
     test = { samples: seconds * RATE, sent: 0, frames: [], finish };
@@ -529,9 +568,16 @@ export async function benchmark(seconds = 10) {
 // The first frame waits until the browser has compiled the shaders.
 const started = performance.now();
 requestAnimationFrame(frame);
-while (!painter.is_idle()) await new Promise(requestAnimationFrame);
+while (!failed && !painter.is_idle()) await new Promise(requestAnimationFrame);
+if (failed) throw new Error(notice.textContent);
 notice.hidden = true;
 showTool();
 showLight();
 // For checks from the console.
 window.pigment = { painter, benchmark, readyAfter: performance.now() - started };
+if (speedPage) {
+  document.title = "Pigment Studio speed test";
+  $("status").textContent = "Separate test canvas. Close this tab to return to your painting.";
+  for (const el of [document.querySelector("header"), $("dock"), $("rail")]) el.inert = true;
+  await benchmark();
+}

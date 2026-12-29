@@ -59,6 +59,9 @@ pub struct Painter {
     brush: Brush,
     workbench: Workbench,
     undo_depth: usize,
+    load_result: Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>>,
+    sample_point: Option<([u32; 3], Arc<Mutex<bool>>)>,
+    retries: u8,
     /// The light moved, so the whole canvas needs shading again.
     relight: bool,
     /// The paint on the brushes or in the jars changed, so the page needs the colors again.
@@ -127,6 +130,10 @@ impl Painter {
             locked(&seen).push(error.to_string());
         }));
 
+        let lost = errors.clone();
+        device.set_device_lost_callback(move |_, reason| {
+            locked(&lost).push(format!("Device lost: {reason}"))
+        });
         let mut paint = PaintGpu::new_sized(&device, dims.width, dims.height);
         let workbench = Workbench::default();
         paint.lighting = workbench.lighting;
@@ -149,6 +156,9 @@ impl Painter {
             brush: Brush::Round,
             workbench,
             undo_depth: 0,
+            load_result: None,
+            sample_point: None,
+            retries: 0,
             relight: false,
             samples_changed: true,
             samples: Default::default(),
@@ -247,12 +257,22 @@ impl Painter {
             self.paint
                 .swatch_readback(&self.device, &mut encoder, surface(palette), point);
         self.queue.submit([encoder.finish()]);
-        Ok(read(sample, |masses| Ok(vec![holds_paint(masses).into()])))
+        let verified = Arc::new(Mutex::new(false));
+        self.sample_point = Some(([palette as u32, point[0], point[1]], verified.clone()));
+        Ok(read(sample, move |masses| {
+            let found = holds_paint(masses);
+            *locked(&verified) = found;
+            Ok(vec![found.into()])
+        }))
     }
 
     /// Fills the next free jar with the paint at a point on the canvas or the palette. Returns
-    /// its slot, or nothing when every jar is full. Ask `has_paint` first.
+    /// its slot, or nothing on stale, empty or unverified samples or a full shelf. Ask `has_paint` first.
     pub fn fill_jar(&mut self, palette: bool, x: f32, y: f32) -> Option<usize> {
+        let (point, verified) = self.sample_point.take()?;
+        if point != [palette as u32, x as u32, y as u32] || !*locked(&verified) {
+            return None;
+        }
         let slot = self.workbench.session.jars.iter().position(|full| !full)?;
         self.end();
         self.snapshot();
@@ -348,6 +368,8 @@ impl Painter {
 
     pub fn undo(&mut self) {
         self.end();
+        self.sample_point = None;
+        self.load_result = None;
         if self.undo_depth > 0 && self.workbench.undo() {
             self.undo_depth -= 1;
             self.commands.push(Command::Undo);
@@ -393,7 +415,10 @@ impl Painter {
 
     pub fn end(&mut self) {
         if let Some(stroke) = self.stroke.take() {
+            let surface = stroke.surface;
+            let before = self.commands.len();
             stroke.finish(&mut self.commands);
+            self.use_paint(surface, self.commands.len() - before, 1.);
             // Setting the flow that is already off samples the brush colors again.
             self.commands.push(Command::AutoFlow(self.brush, false));
             self.samples_changed = true;
@@ -403,6 +428,19 @@ impl Painter {
     /// Paints what arrived since the last frame. Call it once per animation frame. Input
     /// waits here while the graphics card is behind. Returns whether it drew anything.
     pub fn frame(&mut self) -> Result<bool, JsError> {
+        if let Some(Ok(Ok(bytes))) = self.load_result.as_ref().map(|r| r.try_recv()) {
+            for brush in Brush::ALL {
+                let lanes = brush.load_lanes();
+                let stride = crate::gpu::PIGMENT_BYTES;
+                let mass: f32 = bytes[lanes.start as usize * stride..lanes.end as usize * stride]
+                    .chunks_exact(stride)
+                    .flat_map(|p| p[..32].chunks_exact(4))
+                    .map(|v| f32::from_le_bytes(v.try_into().unwrap()))
+                    .sum();
+                self.workbench.session.loads[brush.index()] = (mass / 184000.).clamp(0., 1.);
+            }
+            self.load_result = None;
+        }
         if locked(&self.timings).waiting >= MOST_WAITING {
             return Ok(false);
         }
@@ -427,22 +465,45 @@ impl Painter {
             let mut last = None;
             if steps.peek().is_none() {
                 let changes = self.paint.take_changes();
+                let mut failed = None;
                 for (screen, changed) in [
                     (&self.canvas, changes.canvas),
                     (&self.palette, changes.palette),
                 ] {
                     if changed {
-                        screen
-                            .draw(&mut encoder)
-                            .map_err(|error| JsError::new(&error))?;
+                        if let Err(e) = screen.draw(&mut encoder) {
+                            failed = Some(e)
+                        }
                     }
+                }
+                // Always submit the paint, even when presentation must be retried.
+                if let Some(e) = failed {
+                    self.retries += 1;
+                    if self.retries < 3 {
+                        self.relight = true;
+                    } else {
+                        locked(&self.errors).push(e);
+                        self.retries = 0;
+                    }
+                } else {
+                    self.retries = 0;
                 }
                 let colors = std::mem::take(&mut self.samples_changed)
                     .then(|| self.copy_samples(&mut encoder));
-                last = Some((self.copy_fence(&mut encoder), colors));
+                let mass = colors
+                    .as_ref()
+                    .map(|_| self.paint.readback_brush_state(&self.device, &mut encoder));
+                last = Some((self.copy_fence(&mut encoder), colors, mass));
             }
             self.queue.submit([encoder.finish()]);
-            if let Some((fence, colors)) = last {
+            if let Some((fence, colors, mass)) = last {
+                if let Some(buffer) = mass {
+                    self.load_result = Some(PaintGpu::map_bytes_async(buffer));
+                }
+                for _ in 0..self.paint.trim_history(256 << 20) {
+                    self.workbench.history.pop_front();
+                    self.undo_depth = self.undo_depth.saturating_sub(1);
+                }
                 self.watch(fence, started);
                 if let Some(colors) = colors {
                     self.read_samples(colors);
@@ -455,6 +516,7 @@ impl Painter {
     /// Fills the canvas and the brush as the desktop's `--benchmark` does.
     pub fn seed_benchmark(&mut self) {
         self.end();
+        self.sample_point = None;
         self.set_size(64.);
         self.commands.extend([
             Command::SeedBenchmark,
@@ -500,7 +562,8 @@ impl Painter {
     }
 
     /// The painting or the palette as RGBA bytes. Checks compare them with the desktop's.
-    pub fn pixels(&self, palette: bool) -> js_sys::Promise {
+    pub fn pixels(&mut self, palette: bool) -> Result<js_sys::Promise, JsError> {
+        self.paint_waiting()?;
         let [x, y, width, height] = if palette {
             self.paint.dims.palette_bounds()
         } else {
@@ -512,7 +575,7 @@ impl Painter {
             .paint
             .readback_region(&self.device, &mut encoder, x, y, part);
         self.queue.submit([encoder.finish()]);
-        read(buffer, move |rows| Ok(unpad_rgba(rows, part)))
+        Ok(read(buffer, move |rows| Ok(unpad_rgba(rows, part))))
     }
 }
 
@@ -564,6 +627,8 @@ impl Painter {
     }
 
     fn snapshot(&mut self) {
+        self.sample_point = None;
+        self.load_result = None;
         let limit = self.paint.dims.max_history();
         if self.undo_depth == limit {
             self.workbench.history.pop_front();

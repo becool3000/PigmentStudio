@@ -1978,6 +1978,17 @@ impl PaintGpu {
         undo_bytes(&self.history)
     }
 
+    /// Retain the latest operation even if it alone exceeds the soft budget.
+    /// Call only after draining commands so CPU undo marks can be evicted in sync.
+    pub fn trim_history(&mut self, budget: u64) -> usize {
+        let mut removed = 0;
+        while self.history.len() > 1 && undo_bytes(&self.history) > budget {
+            self.history.pop_front();
+            removed += 1;
+        }
+        removed
+    }
+
     fn snapshot(&mut self, encoder: &mut wgpu::CommandEncoder) {
         if self.history.len() == self.dims.max_history() {
             self.history.pop_front();
