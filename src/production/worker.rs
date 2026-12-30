@@ -4,10 +4,11 @@ use crate::{gpu, recording};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Write},
-    os::windows::process::CommandExt,
     process::{Child, ChildStdout, Command, Stdio},
     time::Instant,
 };
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Stats {
     pub video: Option<(u64, u64)>,
@@ -18,7 +19,7 @@ pub struct Stats {
 
 pub fn serve() -> Result<(), String> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     });
     let (device, queue, adapter) = pollster::block_on(gpu::device(&instance, None))?;
@@ -69,9 +70,11 @@ pub struct Worker {
 
 impl Worker {
     pub fn start() -> std::io::Result<Self> {
-        let mut child = Command::new(std::env::current_exe()?)
-            .arg("--production-worker")
-            .creation_flags(0x08000000 | 0x00004000) // no console, below normal priority
+        let mut command = Command::new(std::env::current_exe()?);
+        command.arg("--production-worker");
+        #[cfg(windows)]
+        command.creation_flags(0x08000000 | 0x00004000); // no console, below normal priority
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

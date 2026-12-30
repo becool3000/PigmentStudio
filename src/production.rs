@@ -8,10 +8,11 @@ use std::{
     collections::{BTreeMap, HashSet, VecDeque},
     fs::{self, File},
     io::{self, BufReader},
-    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::Instant,
 };
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt;
 use worker::{Stats, Worker};
 
 const MIB: u64 = 1 << 20;
@@ -296,11 +297,11 @@ fn capacity(free: Option<u64>, active: usize, video: Option<(u64, u64)>, area: u
 }
 
 fn run(path: &Path) -> Result<(), String> {
-    let _lock = File::options()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
+    let mut lock_options = File::options();
+    lock_options.write(true).create(true).truncate(false);
+    #[cfg(windows)]
+    lock_options.share_mode(0);
+    let _lock = lock_options
         .open(sidecar(path, ".lock"))
         .map_err(|e| format!("Cannot lock queue (already running?): {e}"))?;
     let file = sidecar(path, ".state.json");

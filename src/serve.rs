@@ -732,7 +732,7 @@ fn pixel_offset<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<[i3
 impl ServeSession {
     pub fn new() -> Result<Self, String> {
         let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::DX12,
+            backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
             ..Default::default()
         });
         let (device, queue, adapter) =

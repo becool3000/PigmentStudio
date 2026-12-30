@@ -46,7 +46,7 @@ pub fn run(manifest_path: &Path, output: &Path) -> Result<(), String> {
     let mut recording = Recording::parse(&text)?;
 
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     });
     let (device, queue, _) = pollster::block_on(gpu::device(&instance, None))?;

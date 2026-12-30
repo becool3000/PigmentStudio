@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{io, io::Write, path::PathBuf};
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::{POINT, RECT},
     Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
@@ -7,9 +8,10 @@ use windows_sys::Win32::{
 };
 use winit::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::Window,
 };
+#[cfg(windows)]
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(520, 400);
 
@@ -60,12 +62,22 @@ impl WindowPlacement {
     }
 
     pub fn capture(window: &Window) -> Option<Self> {
-        let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
+        #[cfg(windows)]
+        {
+            let RawWindowHandle::Win32(handle) = window.window_handle().ok()?.as_raw() else {
+                return None;
+            };
+            // Winit's requested maximize flag can lag a native title-bar action.
+            let maximized = unsafe { IsZoomed(handle.hwnd.get() as _) } != 0;
+            if maximized {
+                return None;
+            }
+        }
+        #[cfg(not(windows))]
+        if window.is_maximized() {
             return None;
-        };
-        // Winit's requested maximize flag can lag a native title-bar action.
-        let maximized = unsafe { IsZoomed(handle.hwnd.get() as _) } != 0;
-        if maximized || window.is_minimized() == Some(true) || window.fullscreen().is_some() {
+        }
+        if window.is_minimized() == Some(true) || window.fullscreen().is_some() {
             return None;
         }
         let position = window.outer_position().ok()?;
@@ -79,32 +91,36 @@ impl WindowPlacement {
     }
 
     pub fn initial_position(self) -> PhysicalPosition<i32> {
+        #[cfg(windows)]
         if let Some(area) = self.work_area() {
             // Place the small hidden window on the target monitor before measuring its frame.
-            PhysicalPosition::new(area.left, area.top)
-        } else {
-            PhysicalPosition::new(self.x, self.y)
+            return PhysicalPosition::new(area.left, area.top);
         }
+        PhysicalPosition::new(self.x, self.y)
     }
 
     pub fn apply(self, window: &Window) {
-        let scale = window.scale_factor();
-        if let Some(area) = self.work_area() {
-            let inner = window.inner_size();
-            let outer = window.outer_size();
-            let frame = PhysicalSize::new(
-                outer.width.saturating_sub(inner.width),
-                outer.height.saturating_sub(inner.height),
-            );
-            let (position, size, minimum) = self.fit(area, scale, frame);
-            window.set_min_inner_size(Some(minimum.to_logical::<f64>(scale)));
-            let _ = window.request_inner_size(size);
-            window.set_outer_position(position);
-        } else {
-            let _ = window.request_inner_size(LogicalSize::new(self.width, self.height));
+        #[cfg(windows)]
+        {
+            let scale = window.scale_factor();
+            if let Some(area) = self.work_area() {
+                let inner = window.inner_size();
+                let outer = window.outer_size();
+                let frame = PhysicalSize::new(
+                    outer.width.saturating_sub(inner.width),
+                    outer.height.saturating_sub(inner.height),
+                );
+                let (position, size, minimum) = self.fit(area, scale, frame);
+                window.set_min_inner_size(Some(minimum.to_logical::<f64>(scale)));
+                let _ = window.request_inner_size(size);
+                window.set_outer_position(position);
+                return;
+            }
         }
+        let _ = window.request_inner_size(LogicalSize::new(self.width, self.height));
     }
 
+    #[cfg(windows)]
     fn work_area(self) -> Option<RECT> {
         let point = POINT {
             x: self.x,
@@ -120,6 +136,7 @@ impl WindowPlacement {
         (area.right > area.left && area.bottom > area.top).then_some(area)
     }
 
+    #[cfg(windows)]
     fn fit(
         self,
         area: RECT,
@@ -159,14 +176,24 @@ impl WindowPlacement {
 }
 
 fn preferences_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|root| {
-        PathBuf::from(root)
-            .join("Pigment Studio")
-            .join("window.json")
-    })
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA").map(|root| {
+            PathBuf::from(root)
+                .join("Pigment Studio")
+                .join("window.json")
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .map(|root| root.join("pigment-studio").join("window.json"))
+    }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

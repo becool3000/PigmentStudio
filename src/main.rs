@@ -23,7 +23,60 @@ mod live_agent;
 mod move_tool;
 mod notes;
 mod paint_material;
+#[cfg(windows)]
 mod pen;
+#[cfg(not(windows))]
+#[allow(dead_code)]
+mod pen {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Phase {
+        Hover,
+        HoverLeave,
+        Down,
+        Move,
+        Up,
+        Cancel,
+        MouseCaptureLost,
+        UiDown,
+        UiMove,
+        UiUp,
+        UiCancel,
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct PenSample {
+        pub position: [f32; 2],
+        pub pressure: f32,
+        pub timestamp_ms: u32,
+        pub phase: Phase,
+    }
+
+    pub struct PenInput;
+
+    impl PenInput {
+        pub fn track_hover(&self, _enabled: bool) {}
+        pub fn has_contact(&self) -> bool {
+            false
+        }
+        pub fn attach(_window: &winit::window::Window) -> Result<Self, String> {
+            Ok(Self)
+        }
+        pub fn surfaces(&self, _surfaces: [Option<egui::Rect>; 3], _overlay: Option<egui::Rect>) {}
+        pub fn update_windows(&self, _ctx: &egui::Context) {}
+        pub fn over_window(&self, _point: egui::Pos2) -> bool {
+            false
+        }
+        pub fn drain(&self) -> Vec<PenSample> {
+            Vec::new()
+        }
+        pub fn defer(&self, _samples: &[PenSample]) {}
+        pub fn trace(&self, _message: std::fmt::Arguments<'_>) {}
+        pub fn save_trace(&self) -> Result<std::path::PathBuf, String> {
+            Err("Windows Ink input tracing is not available on this platform.".into())
+        }
+        pub fn reset_contact(&self) {}
+    }
+}
 mod pigment;
 mod pigment_sheen;
 mod plates;
@@ -33,7 +86,14 @@ mod project;
 mod recent_paintings;
 mod recording;
 mod serve;
+#[cfg(windows)]
 mod shader_cache;
+#[cfg(not(windows))]
+mod shader_cache {
+    pub fn fill(_folder: &std::path::Path) -> Result<(), String> {
+        Err("Precompiling DX12 shaders is only supported on Windows.".into())
+    }
+}
 mod shader_progress;
 mod splatter;
 #[cfg(windows)]
@@ -542,7 +602,7 @@ fn open_file(path: &std::path::Path) -> Result<(), String> {
 
 fn instance() -> wgpu::Instance {
     wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     })
 }
@@ -3340,7 +3400,10 @@ impl Studio {
                         }
                     }
                     #[cfg(not(windows))]
-                    ui.ctx().copy_text(command);
+                    {
+                        ui.ctx().copy_text(command);
+                        self.agent_status = "Live command copied.".into();
+                    }
                 }
             }
             if let Some(attachment) = &self.agent_attachment {

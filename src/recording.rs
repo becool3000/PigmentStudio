@@ -1036,7 +1036,7 @@ pub fn render_modes_headless(
         .filter(|p| !p.as_os_str().is_empty());
 
     let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     });
     let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
@@ -1068,7 +1068,7 @@ pub fn texture_set_headless(
         .parent()
         .filter(|p| !p.as_os_str().is_empty());
     let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     });
     let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;
@@ -1578,7 +1578,7 @@ pub fn render_batch(manifest_path: &Path) -> Result<Vec<BatchJobOutput>, String>
     let manifest_dir = manifest_path.parent().filter(|p| !p.as_os_str().is_empty());
 
     let inst = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::DX12,
+        backends: wgpu::Backends::DX12 | wgpu::Backends::VULKAN | wgpu::Backends::METAL,
         ..Default::default()
     });
     let (device, queue, _) = pollster::block_on(gpu::device(&inst, None))?;

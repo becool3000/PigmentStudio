@@ -298,9 +298,17 @@ fn movie(r: &Run, w: u32, h: u32, mp4: bool) -> Result<(), String> {
     drop(out);
     fs::rename(tmp, &path).map_err(|e| e.to_string())?;
     if mp4 {
-        use std::os::windows::process::CommandExt;
-        let status = std::process::Command::new("ffmpeg.exe")
-            .creation_flags(0x08000000)
+        let mut command = std::process::Command::new(if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        });
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let status = command
             .args(["-nostdin", "-v", "error", "-y", "-ignore_loop", "1", "-i"])
             .arg(&path)
             .args([
