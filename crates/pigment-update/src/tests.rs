@@ -139,6 +139,7 @@ fn assert_untouched(folder: &Path) {
     assert!(!folder.join("docs/new.md").exists());
 }
 
+#[cfg(windows)]
 fn shell(script: &'static str) -> impl FnOnce(&Path) -> Command {
     move |_| {
         let mut command = Command::new("powershell");
@@ -147,7 +148,24 @@ fn shell(script: &'static str) -> impl FnOnce(&Path) -> Command {
     }
 }
 
+#[cfg(not(windows))]
+fn shell(script: &'static str) -> impl FnOnce(&Path) -> Command {
+    move |_| {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+}
+
+#[cfg(windows)]
 const REPORT: &str = "Set-Content -LiteralPath $env:PIGMENT_UPDATE_READY ok";
+#[cfg(not(windows))]
+const REPORT: &str = "printf ok > \"$PIGMENT_UPDATE_READY\"";
+
+#[cfg(windows)]
+const SLEEP: &str = "Start-Sleep 60";
+#[cfg(not(windows))]
+const SLEEP: &str = "sleep 60";
 
 #[test]
 fn versions_compare_by_number_not_by_text() {
@@ -262,6 +280,7 @@ fn an_update_replaces_the_program_and_keeps_paintings() {
     assert!(!folder.join(".pigment-update").exists());
 }
 
+#[cfg(windows)]
 #[test]
 fn a_running_program_can_be_replaced() {
     let trial = trial(|_, _| {});
@@ -386,7 +405,7 @@ fn a_version_that_crashes_is_rolled_back() {
 #[test]
 fn a_version_that_hangs_is_rolled_back() {
     let short = Duration::from_millis(500);
-    assert_rolls_back(shell("Start-Sleep 60"), short, "did not finish starting");
+    assert_rolls_back(shell(SLEEP), short, "did not finish starting");
 }
 
 #[test]
@@ -395,6 +414,7 @@ fn a_version_windows_cannot_run_is_rolled_back() {
     assert_rolls_back(|program| Command::new(program), PATIENCE, "");
 }
 
+#[cfg(windows)]
 #[test]
 fn a_locked_file_cancels_the_swap_without_blaming_the_version() {
     use std::os::windows::fs::OpenOptionsExt;
@@ -413,6 +433,49 @@ fn a_locked_file_cancels_the_swap_without_blaming_the_version() {
     drop(held);
     assert!(!failure.version_is_broken);
     assert_untouched(folder);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn tar_gz_unpack_strips_wrapper_dir_and_marks_program_executable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let archive_path = dir.path().join("release.tar.gz");
+    let target = dir.path().join("unpacked");
+    fs::create_dir_all(&target).unwrap();
+
+    let gz = flate2::write::GzEncoder::new(
+        fs::File::create(&archive_path).unwrap(),
+        flate2::Compression::default(),
+    );
+    let mut builder = tar::Builder::new(gz);
+    for (name, content) in [
+        (format!("pigment-studio-v0.7.6-linux-x86_64/{PROGRAM}"), b"#!/bin/sh\n" as &[u8]),
+        ("pigment-studio-v0.7.6-linux-x86_64/README.md".into(), b"hello" as &[u8]),
+    ] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, name, content).unwrap();
+    }
+    builder.into_inner().unwrap().finish().unwrap();
+
+    let files = download::unpack_tar_gz(&archive_path, &target).unwrap();
+    assert_eq!(files.len(), 2);
+    assert!(target.join("README.md").is_file());
+    let mode = fs::metadata(target.join(PROGRAM)).unwrap().permissions().mode();
+    assert_ne!(mode & 0o111, 0, "expected executable bit on {PROGRAM}");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn update_lock_blocks_second_holder_until_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = download::lock(dir.path()).unwrap();
+    assert!(download::lock(dir.path()).is_err());
+    drop(first);
+    assert!(download::lock(dir.path()).is_ok());
 }
 
 /// Uses the real GitHub download, so it needs internet and is not run by default.

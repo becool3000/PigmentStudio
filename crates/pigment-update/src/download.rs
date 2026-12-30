@@ -99,7 +99,11 @@ impl Feed {
         mut progress: impl FnMut(u64) -> bool,
     ) -> Result<Staged, String> {
         let mut staged = Staged::prepare(release, folder)?;
-        let archive = staged.work.path().join("package.zip");
+        let is_tar_gz = release.package.ends_with(".tar.gz");
+        let archive = staged
+            .work
+            .path()
+            .join(if is_tar_gz { "package.tar.gz" } else { "package.zip" });
         let url = format!(
             "{}/download/v{}/{}",
             self.base, release.version, release.package
@@ -139,7 +143,11 @@ impl Feed {
         }
         file.sync_all().map_err(disk)?;
         drop(file);
-        staged.files = unpack(&archive, &staged.new_files())?;
+        staged.files = if is_tar_gz {
+            unpack_tar_gz(&archive, &staged.new_files())?
+        } else {
+            unpack(&archive, &staged.new_files())?
+        };
         Ok(staged)
     }
 }
@@ -182,13 +190,21 @@ impl Staged {
     }
 }
 
-/// Holds the update folder for one process; Windows releases it if that process dies.
+/// Holds the update folder for one process; the OS releases it if that process dies.
 pub(crate) fn lock(root: &Path) -> io::Result<File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(false);
     #[cfg(windows)]
     std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
-    options.open(root.join("lock"))
+    let file = options.open(root.join("lock"))?;
+    #[cfg(not(windows))]
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => {
+            io::Error::new(io::ErrorKind::WouldBlock, "Update lock is already held")
+        }
+        std::fs::TryLockError::Error(error) => error,
+    })?;
+    Ok(file)
 }
 
 fn unpack(archive: &Path, target: &Path) -> Result<Vec<PathBuf>, String> {
@@ -214,7 +230,92 @@ fn unpack(archive: &Path, target: &Path) -> Result<Vec<PathBuf>, String> {
     if !files.iter().any(|path| path == Path::new(PROGRAM)) {
         return Err("The update package has no Studio program.".into());
     }
+    #[cfg(unix)]
+    ensure_executable(&target.join(PROGRAM))?;
     Ok(files)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn unpack_tar_gz(archive: &Path, target: &Path) -> Result<Vec<PathBuf>, String> {
+    let damaged = |error: io::Error| format!("The update package is damaged. {error}");
+    let file = File::open(archive).map_err(disk)?;
+    let decoder = flate2::read::GzDecoder::new(file);
+    let mut tar = tar::Archive::new(decoder);
+    let mut raw_entries: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut room = MAX_UNPACKED_BYTES;
+    for entry in tar.entries().map_err(damaged)? {
+        let mut entry = entry.map_err(damaged)?;
+        let kind = entry.header().entry_type();
+        if kind.is_dir() {
+            continue;
+        }
+        if !kind.is_file() {
+            return Err("The update package contains an unsupported file type.".into());
+        }
+        let raw_path = entry.path().map_err(damaged)?.into_owned();
+        let path_str = raw_path
+            .to_str()
+            .ok_or("The update package has an unsafe file name.")?;
+        let path = safe_path(path_str).ok_or("The update package has an unsafe file name.")?;
+        let mut bytes = Vec::new();
+        let written = io::copy(&mut entry.by_ref().take(room + 1), &mut bytes).map_err(damaged)?;
+        room = room
+            .checked_sub(written)
+            .ok_or("The update package is too large.")?;
+        raw_entries.push((path, bytes));
+    }
+
+    // Strip a single wrapping top-level directory (e.g. pigment-studio-v0.7.6-linux-x86_64/)
+    // so both flat and wrapped tarballs install directly into the target folder.
+    let strip_prefix = {
+        let mut tops = raw_entries
+            .iter()
+            .filter_map(|(path, _)| path.components().next().map(|c| c.as_os_str().to_owned()));
+        let first = tops.next();
+        let all_multi = raw_entries
+            .iter()
+            .all(|(path, _)| path.components().count() >= 2);
+        match first {
+            Some(prefix) if all_multi && tops.all(|t| t == prefix) => Some(prefix),
+            _ => None,
+        }
+    };
+
+    let mut files = Vec::with_capacity(raw_entries.len());
+    for (raw_path, bytes) in raw_entries {
+        let path = match &strip_prefix {
+            Some(prefix) => raw_path
+                .strip_prefix(prefix)
+                .map_err(|_| "The update package has an unsafe file name.")?
+                .to_path_buf(),
+            None => raw_path,
+        };
+        let destination = target.join(&path);
+        fs::create_dir_all(destination.parent().unwrap_or(target)).map_err(disk)?;
+        let mut out = File::create_new(&destination).map_err(disk)?;
+        out.write_all(&bytes).map_err(disk)?;
+        files.push(path);
+    }
+
+    if !files.iter().any(|path| path == Path::new(PROGRAM)) {
+        return Err("The update package has no Studio program.".into());
+    }
+    #[cfg(unix)]
+    ensure_executable(&target.join(PROGRAM))?;
+    Ok(files)
+}
+
+#[cfg(windows)]
+fn unpack_tar_gz(_archive: &Path, _target: &Path) -> Result<Vec<PathBuf>, String> {
+    Err("This update format is not supported on Windows.".into())
+}
+
+#[cfg(unix)]
+fn ensure_executable(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = fs::metadata(path).map_err(disk)?.permissions();
+    perms.set_mode(perms.mode() | 0o755);
+    fs::set_permissions(path, perms).map_err(disk)
 }
 
 fn safe_path(name: &str) -> Option<PathBuf> {

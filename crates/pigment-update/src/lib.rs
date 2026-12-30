@@ -14,9 +14,18 @@ use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
 pub const PROGRAM: &str = "pigment-studio-ink.exe";
+#[cfg(not(windows))]
+pub const PROGRAM: &str = "pigment-studio-ink";
+#[cfg(windows)]
 pub const MANIFEST: &str = "pigment-studio-update.json";
+#[cfg(not(windows))]
+pub const MANIFEST: &str = "pigment-studio-update-linux.json";
+#[cfg(windows)]
 pub const SIGNATURE: &str = "pigment-studio-update.json.minisig";
+#[cfg(not(windows))]
+pub const SIGNATURE: &str = "pigment-studio-update-linux.json.minisig";
 pub const RELEASES_PAGE: &str = "https://github.com/becool3000/PigmentStudio/releases/latest";
 const KEYS: &str = include_str!("../keys.txt");
 const FORMAT: u32 = 1;
@@ -57,7 +66,7 @@ impl Release {
         if self.format != FORMAT {
             return Err("This update needs a newer updater. Download it by hand.".into());
         }
-        let plain_name = self.package.ends_with(".zip")
+        let plain_name = (self.package.ends_with(".zip") || self.package.ends_with(".tar.gz"))
             && self
                 .package
                 .bytes()
